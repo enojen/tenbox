@@ -6,13 +6,17 @@ const TITLE_MAX_CHARS = 200;
 const task = { project: projectId("k7f3qa"), task: taskId("TEN-1") };
 
 test("a started task keeps a trimmed title and an http link", () => {
-  const body = taskStarted({ ...task, title: "  Login page ", url: "https://linear.app/x/TEN-1" });
+  const body = taskStarted({
+    ...task,
+    title: "  Login page ",
+    url: "https://tracker.example/TEN-1",
+  });
   expect(body).toEqual({
     type: "task.started",
     project: "k7f3qa",
     task: "TEN-1",
     title: "Login page",
-    url: "https://linear.app/x/TEN-1",
+    url: "https://tracker.example/TEN-1",
   });
 });
 

@@ -10,7 +10,7 @@ import { taskClosed } from "../../domain/event.ts";
 import type { TaskId } from "../../domain/ids.ts";
 import { taskDir } from "../../domain/taskDirs.ts";
 import { TASK_STATE } from "../../domain/tasks.ts";
-import { TASK_STATUS } from "../../domain/tracker.ts";
+import { TASK_STATUS } from "../../domain/trackers.ts";
 import { taskBranch, taskWorktreeDir } from "../../domain/worktrees.ts";
 import { events } from "../application/event.ts";
 import { projects } from "../application/projects.ts";

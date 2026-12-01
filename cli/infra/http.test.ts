@@ -1,6 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { z } from "zod";
-import { graphqlQuery } from "./graphql.ts";
 import { type Endpoint, http } from "./http.ts";
 
 const HTTP_SERVER_ERROR = 500;
@@ -14,9 +13,7 @@ const server = Bun.serve({
     if (route === "/echo")
       return Response.json({ answer: 1, method: request.method, hasBody: request.body !== null });
     if (route === "/html") return new Response("<html>");
-    if (route === "/graphql-errors")
-      return Response.json({ errors: [{ message: "a" }, { message: "b" }] });
-    return Response.json({ data: { issue: { id: "1" } } });
+    return Response.json({ other: true });
   },
 });
 
@@ -52,26 +49,7 @@ describe("http", () => {
     await expect(request).rejects.toMatchObject({ message: "Demo: the answer is not JSON" });
   });
   test("an answer of the wrong shape is rejected", async () => {
-    const request = http.post({ endpoint: endpoint("/graphql"), body: {}, schema: AnswerSchema });
+    const request = http.post({ endpoint: endpoint("/other"), body: {}, schema: AnswerSchema });
     await expect(request).rejects.toMatchObject({ message: "Demo: unexpected response" });
-  });
-});
-
-describe("graphqlQuery", () => {
-  const IssueData = z.object({ issue: z.object({ id: z.string() }) });
-
-  test("returns the validated data", async () => {
-    const request = { endpoint: endpoint("/graphql"), query: "q", variables: {}, data: IssueData };
-    const data = await graphqlQuery(request);
-    expect(data).toEqual({ issue: { id: "1" } });
-  });
-  test("GraphQL errors fail the query with every message", async () => {
-    const request = {
-      endpoint: endpoint("/graphql-errors"),
-      query: "q",
-      variables: {},
-      data: IssueData,
-    };
-    await expect(graphqlQuery(request)).rejects.toMatchObject({ message: "Demo: a; b" });
   });
 });

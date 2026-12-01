@@ -1,12 +1,11 @@
 import {
   AGENT_LABEL,
   newTaskOf,
-  parseTaskDraft,
+  parseTaskDraftFlags,
+  parseTaskDraftJson,
   type TaskDraft,
-  type TaskPlace,
-  type Tracker,
-  taskDraftOf,
-} from "../../domain/tracker.ts";
+} from "../../domain/tasks.ts";
+import type { TaskPlace, Tracker } from "../../domain/trackers.ts";
 import { manifests } from "../application/manifests.ts";
 import { projects } from "../application/projects.ts";
 import { tasks } from "../application/tasks.ts";
@@ -41,7 +40,8 @@ export async function newTask(input: NewTaskInput): Promise<TaskNewResult> {
 
 /** The draft from `--json` or the flags; inside a Claude Code session it gets the `agent` label. */
 export function draftOf(input: TaskDraftInput): TaskDraft {
-  const draft = input.json === undefined ? taskDraftOf(flagsOf(input)) : parseTaskDraft(input.json);
+  const draft =
+    input.json === undefined ? parseTaskDraftFlags(flagsOf(input)) : parseTaskDraftJson(input.json);
   if (!env().agent || draft.labels.includes(AGENT_LABEL)) return draft;
   return { ...draft, labels: [...draft.labels, AGENT_LABEL] };
 }

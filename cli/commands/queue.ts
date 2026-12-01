@@ -1,7 +1,7 @@
 import { noTrackerToWriteError } from "../../domain/errors/tools.ts";
 import type { TaskId } from "../../domain/ids.ts";
 import { TRACKER_KIND } from "../../domain/manifests.ts";
-import { TASK_STATUS } from "../../domain/tracker.ts";
+import { TASK_STATUS } from "../../domain/trackers.ts";
 import { projects } from "../application/projects.ts";
 import { env, log } from "../infra/env.ts";
 import { makeTracker } from "../infra/tracker/index.ts";

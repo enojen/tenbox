@@ -129,7 +129,7 @@ const HttpFailureSchema = z.object({
   detail: z.string().optional(),
   retryAfterSeconds: z.number().optional(),
 });
-export type HttpFailure = z.infer<typeof HttpFailureSchema>;
+type HttpFailure = z.infer<typeof HttpFailureSchema>;
 
 const ProblemSchema = z.object({ code: z.string(), detail: z.string() });
 type Problem = z.infer<typeof ProblemSchema>;
@@ -150,11 +150,7 @@ function retryAfterOf(response: Response): RetryAfter | NoFields {
   return Number.isInteger(seconds) && seconds > 0 ? { retryAfterSeconds: seconds } : {};
 }
 
-export function endpointError(
-  endpoint: Endpoint,
-  message: string,
-  details?: HttpFailure,
-): TenboxError {
+function endpointError(endpoint: Endpoint, message: string, details?: HttpFailure): TenboxError {
   return serviceError(endpoint.service, endpoint.errorCode, message, details);
 }
 

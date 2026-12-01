@@ -4,7 +4,7 @@ import { taskStarted } from "../../domain/event.ts";
 import type { TaskId } from "../../domain/ids.ts";
 import { sessionName } from "../../domain/sessions.ts";
 import { taskDir } from "../../domain/taskDirs.ts";
-import { TASK_STATUS } from "../../domain/tracker.ts";
+import { TASK_STATUS } from "../../domain/trackers.ts";
 import { taskBranch, taskWorktreeDir } from "../../domain/worktrees.ts";
 import { events } from "../application/event.ts";
 import { manifests } from "../application/manifests.ts";

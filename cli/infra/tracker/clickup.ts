@@ -2,27 +2,16 @@ import { z } from "zod";
 import { trackerAuthError, trackerError } from "../../../domain/errors/tools.ts";
 import { type StatusNames, TRACKER_KIND, type TrackerConfig } from "../../../domain/manifests.ts";
 import {
-  type CommentRequest,
-  isOptionalStatus,
   type NewTask,
   oldestFirst,
   STATUS_SKIPPED,
-  type StatusChange,
   type TaskRef,
   type TaskStatus,
   type Tracker,
   type TrackerComment,
   type TrackerTask,
-} from "../../../domain/tracker.ts";
+} from "../../../domain/trackers.ts";
 import { type Endpoint, http } from "../http.ts";
-import { findApiKey } from "./apiKeys.ts";
-
-const DEFAULT_NAMES = {
-  queued: "queued",
-  in_progress: "in progress",
-  review: "in review",
-  done: "done",
-} as const;
 
 const API = "https://api.clickup.com/api/v2";
 
@@ -73,7 +62,7 @@ interface Connection {
 interface StatusChoice {
   statuses: ClickupStatus[];
   status: TaskStatus;
-  names: StatusNames;
+  name: string;
   listId: string;
 }
 
@@ -82,7 +71,7 @@ interface StatusChoice {
  * `parent`, new tasks are its subtasks.
  */
 export function clickupTracker(config: TrackerConfig, parent?: string): Tracker {
-  const apiKey = findApiKey(config);
+  const apiKey = config.api_key || process.env.CLICKUP_API_KEY;
   if (!apiKey) {
     const message = "ClickUp: set tracker.api_key in tenbox.local.yaml or CLICKUP_API_KEY";
     throw trackerAuthError(message);
@@ -96,8 +85,7 @@ export function clickupTracker(config: TrackerConfig, parent?: string): Tracker 
   return {
     kind: TRACKER_KIND.clickup,
     getTask: (id) => getTask(connection, id),
-    updateStatus: (id, status) => setStatus(connection, { id, status }),
-    comment: (request) => addComment(connection, request),
+    updateStatus: (id, status) => updateTaskStatus(connection, id, status),
     comments: (id) => getComments(connection, id),
     findOpen: (title) => findOpenTask(connection, title),
     create: (task) => createTask(connection, task),
@@ -175,34 +163,26 @@ function toTrackerTask(task: Task): TrackerTask {
   };
 }
 
-async function setStatus(connection: Connection, change: StatusChange): Promise<string> {
-  const task = await fetchTask(connection, change.id);
+async function updateTaskStatus(
+  connection: Connection,
+  id: string,
+  status: TaskStatus,
+): Promise<string> {
+  const name = connection.names[status];
+  if (name === undefined) return STATUS_SKIPPED;
+  const task = await fetchTask(connection, id);
   const listId = task.list.id;
   const list = await http.get({
     endpoint: endpoint(connection, `/list/${encodeURIComponent(listId)}`),
     schema: ListSchema,
   });
-  const status = pickStatus({
-    statuses: list.statuses,
-    status: change.status,
-    names: connection.names,
-    listId,
-  });
-  if (status === null) return STATUS_SKIPPED;
+  const picked = pickStatus({ statuses: list.statuses, status, name, listId });
   await http.put({
     endpoint: endpoint(connection, `/task/${encodeURIComponent(task.id)}`),
-    body: { status },
+    body: { status: picked },
     schema: z.unknown(),
   });
-  return status;
-}
-
-async function addComment(connection: Connection, request: CommentRequest): Promise<void> {
-  await http.post({
-    endpoint: endpoint(connection, `/task/${encodeURIComponent(request.id)}/comment`),
-    body: { comment_text: request.text },
-    schema: z.unknown(),
-  });
+  return picked;
 }
 
 async function getComments(connection: Connection, id: string): Promise<TrackerComment[]> {
@@ -217,19 +197,13 @@ async function getComments(connection: Connection, id: string): Promise<TrackerC
   );
 }
 
-/**
- * The list status to set: the configured name, else the default one of `DEFAULT_NAMES`. Null for
- * an optional status the project does not name and the list lacks: the list does not use it.
- */
-export function pickStatus(choice: StatusChoice): string | null {
-  const sorted = [...choice.statuses].sort((a, b) => a.orderindex - b.orderindex);
-  const configured = choice.names[choice.status];
-  const name = configured ?? DEFAULT_NAMES[choice.status];
-  const found = sorted.find((s) => s.status.toLowerCase() === name.toLowerCase());
+export function pickStatus(choice: StatusChoice): string {
+  const wanted = choice.name.toLowerCase();
+  const found = choice.statuses.find((s) => s.status.toLowerCase() === wanted);
   if (found) return found.status;
-  if (configured === undefined && isOptionalStatus(choice.status)) return null;
+  const sorted = [...choice.statuses].sort((a, b) => a.orderindex - b.orderindex);
   const has = sorted.map((s) => s.status).join(", ");
   const setting = `{ ${choice.status}: "<status name>" }`;
-  const message = `ClickUp: no status "${name}" in list ${choice.listId}; it has: ${has}`;
+  const message = `ClickUp: no status "${choice.name}" in list ${choice.listId}; it has: ${has}`;
   throw trackerError(`${message}; set tracker.statuses, for example ${setting}`);
 }

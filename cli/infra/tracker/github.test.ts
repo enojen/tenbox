@@ -83,14 +83,6 @@ describe("github tracker", () => {
     expect(calls.map((c) => c[2])).toEqual(["view"]);
   });
 
-  test("comment posts the text with gh issue comment", async () => {
-    answer(() => ok(""));
-    await githubTracker.comment({ id: "23", text: "12 min, 3k tokens, 1 rounds" });
-    expect(calls).toEqual([
-      ["gh", "issue", "comment", "23", "--body", "12 min, 3k tokens, 1 rounds"],
-    ]);
-  });
-
   test("comments come back oldest first with the author login", async () => {
     answer(() =>
       ok(

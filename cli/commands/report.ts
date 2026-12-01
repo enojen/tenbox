@@ -1,5 +1,5 @@
 import { tenboxDir } from "../../domain/taskDirs.ts";
-import { newTaskOf, type TaskDraft, type TaskOrigin } from "../../domain/tracker.ts";
+import { newTaskOf, type TaskDraft, type TaskOrigin } from "../../domain/tasks.ts";
 import { tasks } from "../application/tasks.ts";
 import { env, log } from "../infra/env.ts";
 import { git } from "../infra/git.ts";

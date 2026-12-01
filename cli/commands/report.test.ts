@@ -105,7 +105,7 @@ test("report needs no tracker and no tenbox.yaml tracker setting", async () => {
   const gh = await installFakeGh();
   await files.write(
     path.join(project.mainDir, "tenbox.yaml"),
-    "project: demo\ntracker: { kind: linear }\n",
+    "project: demo\ntracker: { kind: clickup }\n",
   );
   const run = await tenbox(["report", ...draft], project.mainDir, gh.env);
   expect(run.json.created).toBe(true);

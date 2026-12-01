@@ -25,7 +25,7 @@ describe("mergeManifest", () => {
         value: {
           project: "demo",
           checks: { unit: "bun test" },
-          tracker: { kind: "linear" },
+          tracker: { kind: "clickup" },
           services: { api: {} },
         },
       },
@@ -34,7 +34,7 @@ describe("mergeManifest", () => {
     ]);
     expect(m.project).toBe("demo");
     expect(m.checks).toEqual({ fast: { unit: "bun test --bail" }, full: {} });
-    expect(m.tracker).toEqual({ kind: "linear", api_key: "k" });
+    expect(m.tracker).toEqual({ kind: "clickup", api_key: "k" });
     expect("services" in m).toBe(false);
   });
   test("clickup is a tracker kind with optional status names", () => {

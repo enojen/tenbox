@@ -3,7 +3,7 @@ import type { ParseArgsOptionsConfig } from "node:util";
 import { COMMAND, COMMAND_NAMES, type CommandName } from "../domain/commands.ts";
 import { errorMessage, TenboxError } from "../domain/errors/index.ts";
 import { usageError } from "../domain/errors/usage.ts";
-import type { TaskPlace } from "../domain/tracker.ts";
+import type { TaskPlace } from "../domain/trackers.ts";
 import { durations } from "../domain/utils.ts";
 import {
   type ArgSpec,

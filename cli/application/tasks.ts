@@ -15,7 +15,7 @@ import {
   type TaskRef,
   type TaskStatus,
   type Tracker,
-} from "../../domain/tracker.ts";
+} from "../../domain/trackers.ts";
 import { files } from "../infra/files.ts";
 import { makeTracker } from "../infra/tracker/index.ts";
 

@@ -49,7 +49,7 @@ names the commands and keeps their behaviour.
 | `tenbox close` | Run in the project, outside the task worktree. Refuses, before it changes anything: a run from inside the task worktree (`in-task-worktree`, also with `--force`, because the close removes that directory), a dirty worktree (`dirty`), a branch not merged into the base (`unmerged`) and a PR merged as a merge commit whose branch head is not in `origin/<base>` (`merge-commit`: the merge commit has two parents, a squash or rebase merge has one; after a `git fetch origin` in the main checkout the head must be an ancestor of `origin/<base>`, and a failed fetch keeps the refusal; an accepted merge commit is closed like a squash merge, with the pull and the remote branch delete). `--force` skips the last three. Before the merged check, the close runs `git fetch origin <branch>` (in the task worktree, else in the main checkout) and fast-forwards the local branch when it is behind, so a PR head pushed from another clone counts as the branch head; a failed fetch (the remote branch is gone) is one stderr line and the close goes on. "Merged" comes from `gh pr view`: the PR is `MERGED` and the branch head is the PR head. Without a PR, or without `gh`, a test merge into the base decides, and one stderr line says so. When either would say `unmerged`, the close runs `git fetch origin` and a branch head that is an ancestor of `origin/<base>` still counts as merged: with a `MERGED` PR as a GitHub merge, otherwise as a git merge; a failed fetch or a head not in `origin/<base>` keeps `unmerged`. A task with no local branch counts as merged in git. Then, in this order: when GitHub says `MERGED` (not with `--force`, not for a git merge), `git pull --ff-only origin <base>` in the main checkout, only when that checkout has the base checked out (`pull: { base, state }`: `pulled`, `skipped` or `failed: <reason>`; a failed pull does not stop the close); it stops every background session of the task worktree with `claude stop`, so the transcripts stay (`session: { state }`: `stopped`, `skipped` with no session, no worktree or no `claude` in `PATH`, or `failed: <reason>` when `claude` fails; a session that `claude agents --json` lists without a `pid`, as after a reboot, has no process and counts as no session for `close`, `start` and `attach`); it removes the worktree and the local branch (`worktree: { path, state }` with `removed` or `skipped`, `branch: { name, state }` with `deleted` or `skipped`); it sets `status: closed` in `task.json` of the task dir, which stays; it sets the tracker to done (`tracker: { kind, status }`); after a GitHub merge it deletes `origin/<branch>` (`remote_branch: { name, state }`: `deleted`, `skipped` when it is already gone or not asked, or `failed: <reason>`). A step with nothing to do is skipped. Prints `{ ok, task, project, forced, pull, session, worktree, branch, remote_branch, tracker }` |
 | `tenbox agent add` | `tenbox agent add <name>`: `POST <TENPORT_URL>/agents` with kind `claude-code` and the name. Your first agent is your default. Prints `{ ok, agent: { id, kind, name, default, login } }`; a name you have already is `agent-exists` (exit 1); without `TENPORT_URL` and `TENPORT_TOKEN` it is `no-tenport` before any request |
 | `tenbox agent login` | `tenbox agent login [<name>]`: reads `~/.claude/.credentials.json` (`no-login`, exit 1, before any request when it is missing), finds the agent by its name, else your default agent, in `GET /agents` (`no-agent`, exit 1, when there is none), and sends the file text to `PUT /agents/{agent}/login`. Tenport writes it to the Secret `agent-<agent id>`, which the Job of a run of that agent reads, and never gives it back. Prints `{ ok, agent, changed }`, never the login. |
-| `tenbox task new` | Run in the project. The tracker comes from the manifest of the checkout it runs in: in a task worktree that worktree's `tenbox.yaml` with the local layers, as `tenbox check` reads it; in the main checkout its own. Writes one task in the project's tracker with the house body, the three sections `**Why**`, `**What**` and `**Done when**`, and prints `{ ok, task, url, created }`. Before it writes, it looks for an open task with exactly the title (ignoring case) and, when one exists, prints that one with `created: false` and writes nothing. A missing or empty section, or a `--json` that is not JSON, is `bad-input` (exit 1) before any request. `--label` (repeatable, or `labels` in the JSON) adds labels; inside a Claude Code session (`CLAUDECODE` is set) the task gets the label `agent` too, so a person triages it. A label the tracker lacks is created (GitHub: `gh label create`; Linear: in the team; ClickUp tags need no step). `--list <id>` opens the task in another place than the manifest's: a ClickUp list id instead of `tracker.list`, a Linear team key instead of `tracker.team`; `--parent <id>` opens it as a subtask (ClickUp, in the parent's list) or sub-issue (Linear) of that task; the search for an open task with the title looks in that same place. GitHub Issues has neither and refuses both with `tracker-unsupported` (exit 1) before any request. Without a tracker it refuses with `no-tracker`. Where each tracker writes is under Tracker |
+| `tenbox task new` | Run in the project. The tracker comes from the manifest of the checkout it runs in: in a task worktree that worktree's `tenbox.yaml` with the local layers, as `tenbox check` reads it; in the main checkout its own. Writes one task in the project's tracker with the house body, the three sections `**Why**`, `**What**` and `**Done when**`, and prints `{ ok, task, url, created }`. Before it writes, it looks for an open task with exactly the title (ignoring case) and, when one exists, prints that one with `created: false` and writes nothing. A missing or empty section, or a `--json` that is not JSON, is `bad-input` (exit 1) before any request. `--label` (repeatable, or `labels` in the JSON) adds labels; inside a Claude Code session (`CLAUDECODE` is set) the task gets the label `agent` too, so a person triages it. A label the tracker lacks is created (GitHub: `gh label create`; Linear: in the team; ClickUp tags need no step). `--list <id>` opens the task in another place than the manifest's: a ClickUp list id instead of `tracker.list`; `--parent <id>` opens it as a subtask (ClickUp, in the parent's list) of that task; the search for an open task with the title looks in that same place. GitHub Issues has neither and refuses both with `tracker-unsupported` (exit 1) before any request. Without a tracker it refuses with `no-tracker`. Where each tracker writes is under Tracker |
 | `tenbox report` | For a bug or a missing piece of Tenbox itself, found while working in any project: the same draft as `tenbox task new`, written as a GitHub issue of `enojen/tenbox` (`--repo tenyard`: `enojen/tenyard`, for the cluster, the box and the Jobs) through `gh` and its login, whatever the project's tracker is, with the same duplicate check and the same `agent` label. The label is `bug` unless `--label` names a kind. The body ends with `Found by task <id> on tenbox <commit>.` (the id from `.tenbox/task.json` of the worktree the command runs in, `Found on tenbox <commit>.` outside one; the commit is the head of the tenbox checkout that runs) and holds nothing else from the project: no name, no path. The text the agent writes follows the same rule: it names nothing of the project it was seen in (repo, owner, project id, tracker ids, people, customers) and says "a client project" instead; the skill has the agent check the draft for such names before the person says yes. Anyone with a GitHub login may report; only a login with push access may set labels, so without it the issue gets none and its first line is `Suggested labels: bug, agent` for a person to set. Prints `{ ok, task, url, created }` like `tenbox task new` |
 
 The base is the manifest `base`, `main` by default; `--base` overrides it for `start` and
@@ -82,7 +82,6 @@ it has no rerun.
 | `WTBASE_DIR` | Where baselines are kept; default `<worktree root>/.baselines` |
 | `WTBASE_PATTERN` | The failure pattern when the manifest has none |
 | `CLAUDE_CONFIG_DIR` | Claude Code's directory, where `tenbox agent login` reads `.credentials.json`; default `~/.claude` |
-| `LINEAR_API_KEY` | The Linear key when the manifest has no `tracker.api_key` |
 | `CLICKUP_API_KEY` | The ClickUp key when the manifest has no `tracker.api_key` |
 | `TENBOX_DEBUG` | `1` logs spawned commands and prints stacks |
 | `TENPORT_URL` | The Tenport server: the Tenport events and the agents; with `TENPORT_TOKEN` only |
@@ -149,8 +148,8 @@ checks:                          # name: command; tenbox check runs them all (th
 #   full: { e2e: bun test e2e }  # a name in both tiers is an error
 model: sonnet                    # optional: the --model of the task's claude session; default sonnet
 failure_pattern: "..."           # optional: a regex for a failure line; the default knows bun, vitest, jest and tsc
-tracker: { kind: linear, team: TEN }   # none (default), linear, clickup or github; api_key here or LINEAR_API_KEY / CLICKUP_API_KEY; team: where tenbox task new writes
-# tracker: { kind: clickup, list: "901234567", statuses: { in_progress: "doing", done: "complete" } }   # list: where tenbox task new writes; optional status names: queued, in_progress, review, done
+tracker: { kind: github }        # none (default), clickup or github
+# tracker: { kind: clickup, list: "901234567", statuses: { in_progress: "doing", done: "complete" } }   # api_key here or CLICKUP_API_KEY; list: where tenbox task new writes; statuses: the list's names for queued, in_progress and done, one without a name is skipped
 names: { branch: "feat/{id}", session: "tenbox-{id}" }   # optional; these are the defaults; session is the claude -n name; an unknown key such as the old tmux is an error
 babysitter: tenbox-babysitter.md # optional; the project file of the tenbox-babysitter skill; non-empty text; default tenbox-babysitter.md
 ```
@@ -180,18 +179,14 @@ Layers, later ones win: `tenbox.yaml` (task worktree, else main checkout), then
 ## Tracker
 
 `none`: the task comes from `tenbox start --title`, and status changes are skipped.
-`linear`: `tenbox start` reads the issue over Linear's GraphQL API and sets it to in
-progress; `tenbox close` sets it to done.
-`clickup`: the same over ClickUp's REST API v2, with the native task id (custom task ids such
-as `WAG-12` are not supported). The statuses differ per list. In progress is the status named "in progress" and done is the
-one named "done" (ignoring case). A project can name them with `tracker.statuses`
-(`in_progress`, `done`). A name the list lacks is an error that lists the list's statuses and
-shows the setting. `tenbox start` and `tenbox close` print the real status name in `status`
-(or `skipped`, or `failed: <reason>`). The queued status (`tenbox queue`) is optional: it is the
-status named "queued", or the name under `queued` of `tracker.statuses`. A list that lacks the
-default name skips the change (`skipped`, no request that writes); a name the project set and the
-list lacks is the error above. `tracker.statuses` also takes `review`; no command sets that
-status today. Linear and GitHub skip queued (`skipped`).
+`clickup`: `tenbox start` reads the task over ClickUp's REST API v2, with the native task id
+(custom task ids such as `WAG-12` are not supported). The statuses differ per list, so the
+project names them in `tracker.statuses`: `in_progress` (`tenbox start`), `done`
+(`tenbox close`) and `queued` (`tenbox queue`). Tenbox has no default names: a status the
+project does not name is skipped (`skipped`, no request). The name is matched ignoring case;
+a name the list lacks is an error that lists the list's statuses and shows the setting.
+`tenbox start` and `tenbox close` print the real status name in `status` (or `skipped`, or
+`failed: <reason>`). GitHub skips queued (`skipped`).
 `github`: the issues of the repository of the current directory, through `gh` and its login;
 no key. The task id is the issue number (`tenbox start 23`, branch `feat/23` unless
 `names.branch` says otherwise). In progress leaves the issue open and `status` shows `OPEN`;
@@ -205,11 +200,7 @@ with the same title (`tenbox report` uses the `github` adapter on `enojen/tenbox
 repository of the current directory, or in the `--repo` of a report, the id is the issue number;
 the search is `gh issue list --state open --search "in:title <title>"`, the exact match is
 Tenbox's; before the labels it asks `gh api repos/<repo>` for `permissions.push`, and a login
-without it sets no label and gets them as the first line of the body. `linear`: `issueCreate`
-in the team `tracker.team` names by its key; without the setting the command refuses with
-`tracker` and names it; the search is the team's issues with the exact title whose state is not
-completed or canceled; with `--parent`, Linear first reads the parent issue and sends its id as
-`parentId`. `clickup`: `POST /list/<tracker.list>/task` with the body as
+without it sets no label and gets them as the first line of the body. `clickup`: `POST /list/<tracker.list>/task` with the body as
 `markdown_description` and the labels as tags; without `tracker.list` the command refuses with
 `tracker` and names it; the search reads the open tasks of the list (one page). With `--parent`,
 ClickUp first reads the parent task, writes to its list with `parent` in the body, and the search
@@ -217,7 +208,7 @@ reads that list with `subtasks=true`. `none` refuses with `no-tracker`.
 
 The `Tracker` port has `comments`: `tenbox start` appends the comments of a tracker task to `task.md`
 under `## Comments`, oldest first, each as `### <author> · <date>` and its body (top-level
-comments, one page: Linear 250, ClickUp 25 newest, GitHub all; `none` and `--title` have none, and a task
+comments, one page: ClickUp 25 newest, GitHub all; `none` and `--title` have none, and a task
 without comments gets no section). A failed read fails the start.
 
 ## Repository layout

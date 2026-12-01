@@ -7,7 +7,6 @@ import { objects } from "./utils.ts";
 /** The trackers Tenbox has an adapter for; `none` is no tracker. */
 export const TRACKER_KIND = {
   none: "none",
-  linear: "linear",
   clickup: "clickup",
   github: "github",
 } as const;
@@ -18,7 +17,6 @@ export const TrackerKindSchema = z.enum(TRACKER_KIND);
 const StatusNamesSchema = z.object({
   queued: z.string().min(1).optional(),
   in_progress: z.string().min(1).optional(),
-  review: z.string().min(1).optional(),
   done: z.string().min(1).optional(),
 });
 
@@ -26,8 +24,6 @@ const TrackerConfigSchema = z.object({
   kind: TrackerKindSchema.default(TRACKER_KIND.none),
   api_key: z.string().optional(),
   statuses: StatusNamesSchema.optional(),
-  /** Linear: the key of the team `tenbox task new` writes to, such as `TEN`. */
-  team: z.string().min(1).optional(),
   /** ClickUp: the id of the list `tenbox task new` writes to. */
   list: z.string().min(1).optional(),
 });

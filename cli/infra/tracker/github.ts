@@ -1,18 +1,16 @@
 import { TRACKER_KIND } from "../../../domain/manifests.ts";
 import {
-  type CommentRequest,
-  isOptionalStatus,
   labelsIntoBody,
   type NewTask,
   oldestFirst,
   STATUS_SKIPPED,
-  type StatusChange,
   TASK_STATUS,
   type TaskRef,
+  type TaskStatus,
   type Tracker,
   type TrackerComment,
   type TrackerTask,
-} from "../../../domain/tracker.ts";
+} from "../../../domain/trackers.ts";
 import { gh, ISSUE_STATE, type IssueTarget } from "../gh.ts";
 
 /**
@@ -27,8 +25,7 @@ export function githubIssues(repo: string | null): Tracker {
   return {
     kind: TRACKER_KIND.github,
     getTask: (id) => fetchTask(target(), id),
-    updateStatus: (id, status) => updateIssueStatus(target(), { id, status }),
-    comment: (request) => commentOnIssue(target(), request),
+    updateStatus: (id, status) => updateIssueStatus(target(), id, status),
     comments: (id) => fetchComments(target(), id),
     findOpen: (title) => findOpenIssue(target(), title),
     create: (task) => createIssue(target(), task),
@@ -47,18 +44,16 @@ async function fetchTask(target: IssueTarget, id: string): Promise<TrackerTask> 
 }
 
 /** An issue is only open or closed, so the optional statuses are skipped. */
-async function updateIssueStatus(target: IssueTarget, change: StatusChange): Promise<string> {
-  if (isOptionalStatus(change.status)) return STATUS_SKIPPED;
-  const issue = await gh.viewIssue(target, change.id);
-  if (change.status !== TASK_STATUS.done || issue.state === ISSUE_STATE.closed) {
-    return issue.state;
-  }
-  await gh.closeIssue(target, change.id);
+async function updateIssueStatus(
+  target: IssueTarget,
+  id: string,
+  status: TaskStatus,
+): Promise<string> {
+  if (status === TASK_STATUS.queued) return STATUS_SKIPPED;
+  const issue = await gh.viewIssue(target, id);
+  if (status !== TASK_STATUS.done || issue.state === ISSUE_STATE.closed) return issue.state;
+  await gh.closeIssue(target, id);
   return ISSUE_STATE.closed;
-}
-
-async function commentOnIssue(target: IssueTarget, comment: CommentRequest): Promise<void> {
-  await gh.commentIssue(target, comment.id, comment.text);
 }
 
 async function fetchComments(target: IssueTarget, id: string): Promise<TrackerComment[]> {

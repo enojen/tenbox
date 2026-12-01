@@ -91,7 +91,6 @@ export const gh = {
   listChecks,
   viewIssue,
   closeIssue,
-  commentIssue,
   issueComments,
   listOpenIssues,
   createIssue,
@@ -241,10 +240,6 @@ async function viewIssue(target: IssueTarget, number: string): Promise<Issue> {
 
 async function closeIssue(target: IssueTarget, number: string): Promise<void> {
   await run(["issue", "close", number, ...repoArgs(target)], target.dir);
-}
-
-async function commentIssue(target: IssueTarget, number: string, body: string): Promise<void> {
-  await run(["issue", "comment", number, "--body", body, ...repoArgs(target)], target.dir);
 }
 
 async function issueComments(target: IssueTarget, number: string): Promise<IssueComment[]> {
