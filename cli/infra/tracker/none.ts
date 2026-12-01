@@ -8,10 +8,10 @@ export const noneTracker: Tracker = {
   getTask(id): Promise<Task> {
     return Promise.reject(noTrackerError(id));
   },
-  updateStatus() {
+  updateTaskStatus() {
     return Promise.reject(noTrackerToWriteError());
   },
-  create() {
+  createTask() {
     return Promise.reject(noTrackerToWriteError());
   },
 };

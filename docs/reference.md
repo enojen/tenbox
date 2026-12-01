@@ -194,7 +194,7 @@ no key. The task id is the issue number (`tenbox start 23`, branch `feat/23` unl
 already is not an error), and `open` opens a closed one again. A `gh` failure, such as an
 unknown number or no login, fails `tenbox start` with `gh` and gh's message.
 
-`tenbox task new` writes through `create` of the port (`tenbox report` uses the `github`
+`tenbox task new` writes through `createTask` of the port (`tenbox report` uses the `github`
 adapter on `enojen/tenbox` or `enojen/tenyard`, whatever the project's tracker is). `github`:
 `gh issue create` in the repository of the current directory, or in the `--repo` of a report,
 the id is the issue number; before the labels it asks `gh api repos/<repo>` for `permissions.push`, and a login

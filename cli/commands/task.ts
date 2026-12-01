@@ -25,7 +25,7 @@ export interface TaskDraftInput {
 
 export async function newTask(input: TaskDraftInput): Promise<TaskNewResult> {
   const tracker = await trackerHere(env().cwd);
-  const task = await tracker.create(newTaskOf(draftOf(input)));
+  const task = await tracker.createTask(newTaskOf(draftOf(input)));
   log(`opened ${task.id} · ${task.url}`);
   return { ok: true, task: task.id, url: task.url };
 }

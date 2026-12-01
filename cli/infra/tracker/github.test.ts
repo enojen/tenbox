@@ -68,14 +68,14 @@ describe("github tracker", () => {
 
   test("the status closed closes an open issue", async () => {
     answer((args) => (args[2] === "view" ? ok(JSON.stringify(issue)) : ok("")));
-    const shown = await githubTracker.updateStatus(taskId("23"), "closed");
+    const shown = await githubTracker.updateTaskStatus(taskId("23"), "closed");
     expect(shown).toBe("CLOSED");
     expect(calls.map((c) => c[2])).toEqual(["view", "close"]);
   });
 
   test("the status the issue has already changes nothing", async () => {
     answer(() => ok(JSON.stringify({ ...issue, state: "CLOSED" })));
-    const shown = await githubTracker.updateStatus(taskId("23"), "Closed");
+    const shown = await githubTracker.updateTaskStatus(taskId("23"), "Closed");
     expect(shown).toBe("CLOSED");
     expect(calls.map((c) => c[2])).toEqual(["view"]);
   });
@@ -84,14 +84,14 @@ describe("github tracker", () => {
     answer((args) =>
       args[2] === "view" ? ok(JSON.stringify({ ...issue, state: "CLOSED" })) : ok(""),
     );
-    const shown = await githubTracker.updateStatus(taskId("23"), "open");
+    const shown = await githubTracker.updateTaskStatus(taskId("23"), "open");
     expect(shown).toBe("OPEN");
     expect(calls.map((c) => c[2])).toEqual(["view", "reopen"]);
   });
 
   test("a status an issue does not have is a tracker error, before any gh call", async () => {
     answer(() => ok(JSON.stringify(issue)));
-    await expect(githubTracker.updateStatus(taskId("23"), "doing")).rejects.toThrow(
+    await expect(githubTracker.updateTaskStatus(taskId("23"), "doing")).rejects.toThrow(
       'GitHub Issues: no status "doing"; an issue is open or closed',
     );
     expect(calls).toEqual([]);
@@ -123,7 +123,7 @@ describe("github tracker: new tasks", () => {
     const labels = JSON.stringify([{ name: "feature" }]);
     answerEach(["true", labels, "", "https://github.com/o/r/issues/9"]);
     const task = { title: "T", body: "**Why**\nx", labels: ["feature", "agent"] };
-    const made = await githubTracker.create(task);
+    const made = await githubTracker.createTask(task);
     expect(made).toEqual({
       id: taskId("9"),
       title: "T",
@@ -155,7 +155,7 @@ describe("github tracker: new tasks", () => {
   test("without push access, create sets no label and names them on the first line of the body", async () => {
     answerEach(["false", "https://github.com/o/r/issues/9"]);
     const task = { title: "T", body: "**Why**\nx", labels: ["bug", "agent"] };
-    await githubTracker.create(task);
+    await githubTracker.createTask(task);
     expect(calls).toEqual([
       ["gh", "api", "repos/{owner}/{repo}", "--jq", ".permissions.push"],
       [
@@ -172,7 +172,7 @@ describe("github tracker: new tasks", () => {
 
   test("create fails with gh when the output is not an issue URL", async () => {
     answerEach(["true", "[]", "done"]);
-    await expect(githubTracker.create({ title: "T", body: "b", labels: [] })).rejects.toThrow(
+    await expect(githubTracker.createTask({ title: "T", body: "b", labels: [] })).rejects.toThrow(
       "gh issue create failed: not an issue URL: done",
     );
   });
@@ -180,7 +180,7 @@ describe("github tracker: new tasks", () => {
   test("the issues of a named repository pass --repo to every gh call", async () => {
     answerEach(["true", "[]", "https://github.com/enojen/tenbox/issues/95"]);
     const upstream = githubIssues("enojen/tenbox");
-    const made = await upstream.create({ title: "T", body: "b", labels: [] });
+    const made = await upstream.createTask({ title: "T", body: "b", labels: [] });
     expect(made.id).toBe(taskId("95"));
     expect(calls[0]).toEqual(["gh", "api", "repos/enojen/tenbox", "--jq", ".permissions.push"]);
     for (const call of calls) {

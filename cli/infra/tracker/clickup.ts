@@ -72,8 +72,8 @@ export function clickupTracker(config: TrackerConfig): Tracker {
   return {
     kind: TRACKER_KIND.clickup,
     getTask: (id) => getTask(connection, id),
-    updateStatus: (id, name) => updateTaskStatus(connection, id, name),
-    create: (task) => createTask(connection, task),
+    updateTaskStatus: (id, name) => updateTaskStatus(connection, id, name),
+    createTask: (task) => createTask(connection, task),
   };
 }
 

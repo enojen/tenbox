@@ -15,6 +15,6 @@ export type TrackerKind = z.infer<typeof TrackerKindSchema>;
 export interface Tracker {
   readonly kind: TrackerKind;
   getTask(id: TaskId): Promise<Task>;
-  updateStatus(id: TaskId, name: string): Promise<string>;
-  create(task: NewTask): Promise<Task>;
+  updateTaskStatus(id: TaskId, name: string): Promise<string>;
+  createTask(task: NewTask): Promise<Task>;
 }

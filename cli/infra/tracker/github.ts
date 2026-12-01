@@ -22,8 +22,8 @@ export function githubIssues(repo: string | null): Tracker {
   return {
     kind: TRACKER_KIND.github,
     getTask: (id) => fetchTask(target(), id),
-    updateStatus: (id, name) => updateIssueStatus(target(), id, name),
-    create: (task) => createIssue(target(), task),
+    updateTaskStatus: (id, name) => updateIssueStatus(target(), id, name),
+    createTask: (task) => createIssue(target(), task),
   };
 }
 

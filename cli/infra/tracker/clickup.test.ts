@@ -37,7 +37,7 @@ describe("clickupTracker", () => {
   });
 });
 
-describe("clickup updateStatus", () => {
+describe("clickup updateTaskStatus", () => {
   const saved = globalThis.fetch;
   afterEach(() => {
     globalThis.fetch = saved;
@@ -59,7 +59,7 @@ describe("clickup updateStatus", () => {
       { preconnect: saved.preconnect },
     );
     const tracker = clickupTracker({ kind: "clickup", api_key: "k" });
-    const name = await tracker.updateStatus(taskId("abc"), "in progress");
+    const name = await tracker.updateTaskStatus(taskId("abc"), "in progress");
     expect(name).toBe("In Progress");
   });
 });
@@ -138,7 +138,7 @@ describe("clickup new tasks", () => {
   test("create posts the task to the list with its tags and returns its id and url", async () => {
     const { calls } = answerEach([{ id: "a3", url: "https://app.clickup.com/t/a3" }]);
     const tracker = clickupTracker({ kind: "clickup", api_key: "k", list: "901" });
-    const made = await tracker.create({ title: "T", body: "**Why**\nx", labels: ["agent"] });
+    const made = await tracker.createTask({ title: "T", body: "**Why**\nx", labels: ["agent"] });
     expect(made).toEqual({
       id: taskId("a3"),
       title: "T",
@@ -159,7 +159,7 @@ describe("clickup new tasks", () => {
   test("without tracker.list, create refuses with tracker and names the setting", async () => {
     answerEach([]);
     const tracker = clickupTracker({ kind: "clickup", api_key: "k" });
-    await expect(tracker.create({ title: "T", body: "b", labels: [] })).rejects.toThrow(
+    await expect(tracker.createTask({ title: "T", body: "b", labels: [] })).rejects.toThrow(
       "ClickUp: set tracker.list to the id of the list, for example 901234567",
     );
   });
@@ -175,7 +175,7 @@ describe("clickup new tasks", () => {
     };
     const { calls } = answerEach([parent, { id: "a5", url: "https://app.clickup.com/t/a5" }]);
     const tracker = makeTracker({ kind: "clickup", api_key: "k", list: "901", parent: "p1" });
-    const made = await tracker.create({ title: "T", body: "b", labels: [] });
+    const made = await tracker.createTask({ title: "T", body: "b", labels: [] });
     expect(made).toMatchObject({ id: taskId("a5"), url: "https://app.clickup.com/t/a5" });
     expect(calls.map((call) => call.url)).toEqual([
       "https://api.clickup.com/api/v2/task/p1?include_markdown_description=true",

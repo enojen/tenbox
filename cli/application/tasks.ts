@@ -60,7 +60,7 @@ async function updateStatus(
 ): Promise<StatusUpdate> {
   if (source.title || name === undefined) return STATUS_SKIPPED;
   try {
-    return await tracker.updateStatus(source.id, name);
+    return await tracker.updateTaskStatus(source.id, name);
   } catch (e) {
     return failedState(e);
   }
