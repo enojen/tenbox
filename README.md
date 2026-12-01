@@ -21,8 +21,7 @@ was already there does not block the task, and a new one cannot hide.
 
 ## Requirements
 
-Bun, git, the GitHub CLI (`gh`) and Claude Code, on macOS or Linux. A tracker (GitHub Issues or
-ClickUp) is optional.
+Bun, git, the GitHub CLI (`gh`) and Claude Code, on macOS or Linux.
 
 ## Install
 
@@ -52,7 +51,7 @@ tenbox start TEN-1 --title "Add rate limits"   # worktree, branch, and a Claude 
 tenbox attach TEN-1                             # open that session
 tenbox check TEN-1                              # run the checks; only new failures fail
 tenbox pr TEN-1 --ready                         # push and open the PR
-tenbox close TEN-1                              # after the merge: clean up, set the tracker to done
+tenbox close TEN-1                              # after the merge: clean up
 ```
 
 Every command prints JSON on stdout and human text on stderr.
@@ -62,13 +61,11 @@ Every command prints JSON on stdout and human text on stderr.
 | Command | Does |
 |---|---|
 | `tenbox start <id>` | Opens the task worktree and starts the task's background session |
-| `tenbox queue <id>` | Sets the tracker task to queued |
 | `tenbox attach <id>` | Opens the task's background session |
 | `tenbox check <id>` | Runs the checks; only new failures fail |
 | `tenbox pr <id>` | Pushes and opens or updates the PR |
-| `tenbox close <id>` | After the merge: cleans up, sets the tracker to done |
+| `tenbox close <id>` | After the merge: cleans up |
 | `tenbox agent add <name>` / `agent login` | Adds your agent in Tenport and sends it the claude.ai login |
-| `tenbox task new` | Opens a task in the project's tracker |
 | `tenbox report` | Opens a bug or a missing piece of Tenbox itself as an issue |
 
 Flags and details: [`docs/reference.md`](docs/reference.md#the-cli-tenbox).

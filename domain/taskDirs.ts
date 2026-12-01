@@ -3,13 +3,12 @@ import type { ProjectId, TaskId } from "./ids.ts";
 
 /*
  * Every path under the Tenbox home. The readers and schemas of these files live in the file
- * of their concept: `readTaskFile` in tasks.ts, `readCheckResult` in checks.ts.
+ * of their concept: `readCheckResult` in checks.ts.
  *
  * ~/.tenbox/<project id>/          projectDir
  *   project.json                   projectFile
  *   outbox/<event id>.json         outboxDir, outboxEventFile
  *   <id>/                          taskDir; `.tenbox` in the task worktree links here
- *     task.json  task.md           taskFile, taskMdFile
  *     override.yaml                overrideFile
  *     checks.json                  checksFile
  *     checks-full.json             checksFullFile
@@ -37,10 +36,6 @@ export function taskDir(tenboxHome: string, projectId: ProjectId, id: TaskId): s
 /** `.tenbox` in a task worktree: the link to its task dir. */
 export const tenboxDir = (taskWorktree: string): string => path.join(taskWorktree, ".tenbox");
 
-/** `task.json` in a `.tenbox/` folder: the task as `tenbox start` saw it. */
-export const taskFile = (dir: string): string => path.join(dir, "task.json");
-/** `task.md` in a `.tenbox/` folder. */
-export const taskMdFile = (dir: string): string => path.join(dir, "task.md");
 /** `override.yaml` in a `.tenbox/` folder: the last manifest layer. */
 export const overrideFile = (dir: string): string => path.join(dir, "override.yaml");
 /** `checks.json` in a `.tenbox/` folder: the last result of the `fast` tier. */

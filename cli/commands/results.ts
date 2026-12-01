@@ -1,43 +1,27 @@
 import type { FailedState } from "../../domain/errors/index.ts";
 import type { CiCheck, CiState, PrState } from "../../domain/prs.ts";
-import type { TrackerKind } from "../../domain/trackers.ts";
 import type { SessionStartInfo, SessionStopState } from "../application/sessions.ts";
 import type { SetupResult } from "../application/setups.ts";
-import type { StatusUpdate } from "../application/tasks.ts";
 import type { BranchRemoveState, WorktreeRemoveState } from "../application/worktrees/index.ts";
 import type { Agent } from "../infra/tenport.ts";
 import type { PULL_STATE, REMOTE_BRANCH_STATE } from "./close.ts";
 
 /* Command outputs: the shape of the one JSON document each command prints. */
 
-interface TrackerInfo {
-  kind: TrackerKind;
-  status: StatusUpdate;
-}
-
 export interface StartResult {
   ok: true;
   task: string;
-  title: string;
+  title: string | null;
   project: string;
   worktree: string;
   branch: string;
   base: string;
   created: boolean;
-  task_md: string;
   setup: SetupResult;
-  tracker: TrackerInfo;
   claude: SessionStartInfo;
 }
 
-/** `tenbox queue`: the status name the tracker set, or `skipped` when its list has no such status. */
-export interface QueueResult {
-  ok: true;
-  task: string;
-  tracker: TrackerInfo;
-}
-
-export interface TaskNewResult {
+export interface ReportResult {
   ok: true;
   task: string;
   url: string;
@@ -85,7 +69,6 @@ export interface CloseResult {
   worktree: WorktreeRemoveInfo;
   branch: BranchRemoveInfo;
   remote_branch: RemoteBranchInfo;
-  tracker: TrackerInfo;
 }
 
 export interface AttachResult {

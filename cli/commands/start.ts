@@ -10,18 +10,15 @@ import { manifests } from "../application/manifests.ts";
 import { projects } from "../application/projects.ts";
 import { sessions } from "../application/sessions.ts";
 import { setups } from "../application/setups.ts";
-import { tasks } from "../application/tasks.ts";
 import { worktrees } from "../application/worktrees/index.ts";
 import { env, log } from "../infra/env.ts";
 import { files } from "../infra/files.ts";
 import { GH_STATE, gh } from "../infra/gh.ts";
 import { git } from "../infra/git.ts";
-import { makeTracker } from "../infra/tracker/index.ts";
 import type { StartResult } from "./results.ts";
 
 export interface StartInput {
   id: TaskId;
-  /** With a title, no tracker is needed. */
   title: string | undefined;
   /** Default: the manifest's `base`. */
   base: string | undefined;
@@ -32,15 +29,13 @@ export interface StartInput {
   force: boolean;
 }
 
-/** Worktree + branch from `base`, task dir with `task.md` linked as `.tenbox`, setup, then `claude --bg` with the Tenbox skill in the task worktree. */
+/** Worktree + branch from `base`, task dir linked as `.tenbox`, setup, then `claude --bg` with the Tenbox skill in the task worktree. */
 export async function startTask(input: StartInput): Promise<StartResult> {
   const { id } = input;
   const { project, manifest } = await projects.get(env().cwd);
   const projectId = await manifests.ensureId(project.mainDir);
   const base = input.base ?? manifest.base;
   await manifests.requireCommitted(project.mainDir, base);
-  const tracker = makeTracker(manifest.tracker);
-  const task = await tasks.get(input, tracker);
   const taskWorktree = taskWorktreeDir(env().wtRoot, project.name, id);
   const branch = taskBranch(manifest.names, id);
   const { tenboxHome } = env();
@@ -49,12 +44,8 @@ export async function startTask(input: StartInput): Promise<StartResult> {
   if (!input.force)
     await assertNotInProgress({ id, mainDir: project.mainDir, taskWorktree, branch });
   const created = await worktrees.ensure({ project, taskWorktree, taskDir: dir, branch, base });
-  const task_md = await tasks.ensureFiles(taskWorktree, task);
   const setup = await setups.run(taskWorktree, manifest.setup, input.setup);
-  const status = await tasks.updateStatus(input, tracker, manifest.tracker.statuses?.in_progress);
-  await events.send(
-    taskStarted({ project: projectId, task: id, title: task.title, url: task.url }),
-  );
+  await events.send(taskStarted({ project: projectId, task: id, title: input.title }));
   const claude = await sessions.ensure({
     target: { id, taskWorktree },
     start: {
@@ -68,15 +59,13 @@ export async function startTask(input: StartInput): Promise<StartResult> {
   return {
     ok: true,
     task: id,
-    title: task.title,
+    title: input.title ?? null,
     project: project.name,
     worktree: taskWorktree,
     branch,
     base,
     created,
-    task_md,
     setup,
-    tracker: { kind: tracker.kind, status },
     claude,
   };
 }

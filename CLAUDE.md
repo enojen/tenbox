@@ -16,11 +16,13 @@ server (it is the separate repo Tenport now). The new flow of `tenbox-new-flow-2
 is being built; read its "Log" first.
 
 What exists now: the commands `start` (worktree, task dir, setup, `claude --bg` with the prompt
-`/tenbox <id>`), `queue`, `check`, `pr` (one PR per task), `close` (the cleanup), `attach`,
-`agent add` and `agent login`, `task new` and `report`; the ClickUp and GitHub
-trackers; the Tenport events `task.started` and `task.closed`; the box image (`machines/k8s/`)
+`/tenbox <id>`), `check`, `pr` (one PR per task), `close` (the cleanup), `attach`,
+`agent add` and `agent login`, and `report`; the Tenport events `task.started` and `task.closed`; the box image (`machines/k8s/`)
 and the login sync (`machines/login/`). `agents/worker.md`, `agents/reviewer.md`, both skills
 and `machines/k8s/boot.sh` still describe or call the old commands and wait for a rewrite.
+
+Tenbox knows no tracker: the tracker moves to Tenport
+(`tenbox-tracker-to-tenport-2026-12-02.md`). Of a task, Tenbox knows only the task id.
 
 ## Rules
 
@@ -51,7 +53,7 @@ One name per concept, in code, docs, prompts and JSON. Code names in brackets.
 | main checkout | The project's own clone, the directory that holds `.git`; by habit `~/wt/<project>/main` (`mainDir`). |
 | worktree root | The directory that holds every project's checkouts, `~/wt` (`wtRoot`). |
 | task worktree | The git worktree of one task, `~/wt/<project>/<id>` (`taskWorktree`). |
-| task dir | Where one task's files live, `~/.tenbox/<project id>/<id>`: `task.md`, `task.json`, the check results and logs; `.tenbox` in the task worktree links to it (`taskDir`). |
+| task dir | Where one task's files live, `~/.tenbox/<project id>/<id>`: the check results and logs; `.tenbox` in the task worktree links to it (`taskDir`). |
 | manifest | `tenbox.yaml` plus its local layers (`Manifest`). |
 | setup | The manifest command that prepares a new task worktree, e.g. `bun install`. |
 | check result | What `tenbox check` prints and writes to `.tenbox/checks.json` (`checks-full.json` for the `full` tier): the commit, the base, each check with its new failures, the summary (`CheckResult`). |
@@ -66,7 +68,6 @@ One name per concept, in code, docs, prompts and JSON. Code names in brackets.
 | command | One tenbox CLI command, the first word after `tenbox`: `start`, `check`, `pr` ...; the command table of `cli/main.ts` takes its name from `COMMAND` (`CommandName`). |
 | agent | A coding agent of the user and its account in Tenport: kind `claude-code`, a name, and the claude.ai login that its runs use. `tenbox agent add <name>` adds one, the first is the default; `tenbox agent login [<name>]` sends `~/.claude/.credentials.json` to it, and Tenport writes it to the Secret `agent-<agent id>` and never gives it back (`agents`). |
 | session | A background Claude Code session of one task (`claude --bg` in the task worktree), named by `names.session`; `tenbox start` starts it, `attach` opens the newest, `close` stops them (`sessions`). |
-| tracker | The adapter to GitHub Issues or ClickUp (or none) (`Tracker`, `TrackerKind`). |
 | Tenport event | `task.started` (`tenbox start`) or `task.closed` (`tenbox close`), sent to `POST <TENPORT_URL>/events` with `TENPORT_TOKEN`; nothing is sent without both (`TenportEvent`, `events.send`). Its names and fields are checked against `cli/test/tenport-openapi.json`, a copy of Tenport's `openapi.json`. |
 | outbox | `~/.tenbox/<project id>/outbox/<event id>.json`: one file per Tenport event, written before the send and removed when Tenport takes it; each send sends every file oldest first and stops at the first that fails; a 409 counts as sent, and a 400 or a file that is not JSON is dropped (`outboxDir`). |
 
@@ -80,8 +81,8 @@ The roles carry the general code shape rules (`agents/worker.md`). For this repo
 - Layers and their direction: `domain/` imports nothing outside itself and stays pure: no clock,
   randomness, process, file system or network (`rules/pure-domain`; `ids.ts` makes random ids); `cli/infra/` imports
   only `domain/`; `cli/application/` imports both, directly: no ports bag, no dependency
-  injection; `cli/commands/` imports all three. The one port is `Tracker`, because its
-  adapter is chosen at run time. `cli/test/layers.test.ts` checks the `domain/`,
+  injection; `cli/commands/` imports all three. There is no port.
+  `cli/test/layers.test.ts` checks the `domain/`,
   `cli/infra/` and `cli/application/` rules.
 - In `application/`, one module per glossary concept, named in the plural:
   `projects.get()`, `worktrees.ensure()`. A module is one file, or a folder whose `index.ts`
@@ -134,7 +135,7 @@ The roles carry the general code shape rules (`agents/worker.md`). For this repo
 
 ```
 domain/     pure code: ids, failure lines, manifest schema, checks, prs, tasks, Tenport events
-            (event.ts), the Tracker port, worktrees.ts (names of task worktrees and their
+            (event.ts), worktrees.ts (names of task worktrees and their
             branches), sessions.ts (session names), taskDirs.ts (every path under ~/.tenbox), commands.ts, utils.ts, errors/ (`index.ts`:
             `TenboxError`, bad-file, bad-input; one file per kind: git, manifest, prs, tasks,
             tools, usage)
@@ -142,11 +143,10 @@ cli/        tenbox CLI, entry cli/main.ts; cli/args.ts reads the command line
   commands/     one file per CLI command, named after it; results.ts is their JSON output;
                 help.ts holds the text of `tenbox help <command>`
   application/  use cases, and one module per glossary concept
-    manifests  projects  worktrees/  tasks  setups  sessions  baselines  checks  agents  event
+    manifests  projects  worktrees/  setups  sessions  baselines  checks  agents  event
   infra/        the outside world: files, git, gh, shell, processes, env, clock, poll, nodeErrors,
                 baselineStore, http, tenport (POST /events, the agents);
                 claude/ (background sessions, claudeFiles, credentials, settings)
-    tracker/      the Tracker adapters and makeTracker
   test/         tempProject.ts, cli.ts (runs the CLI in the test process, inProcess.ts, or as a process for stdin, bundle.ts), hermetic.ts (no real claude, gh or docker in PATH), fakeTools.ts and fakeGh.ts (gh answered in the test process), the end-to-end test and the
                 layers test
 agents/     worker.md, reviewer.md

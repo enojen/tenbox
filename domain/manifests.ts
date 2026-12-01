@@ -2,24 +2,7 @@ import { z } from "zod";
 import { issueLines } from "./errors/index.ts";
 import { manifestError } from "./errors/manifest.ts";
 import { isProjectId, isSafeName, projectId, type TaskId } from "./ids.ts";
-import { TRACKER_KIND, TrackerKindSchema } from "./trackers.ts";
 import { objects } from "./utils.ts";
-
-/** The tracker's own names for the statuses Tenbox sets; a tracker's list may differ. */
-const StatusNamesSchema = z.object({
-  queued: z.string().min(1).optional(),
-  in_progress: z.string().min(1).optional(),
-  done: z.string().min(1).optional(),
-});
-
-const TrackerConfigSchema = z.object({
-  kind: TrackerKindSchema.default(TRACKER_KIND.none),
-  api_key: z.string().optional(),
-  statuses: StatusNamesSchema.optional(),
-  /** ClickUp: the id of the list `tenbox task new` writes to. */
-  list: z.string().min(1).optional(),
-  parent: z.string().min(1).optional(),
-});
 
 const ID_PLACEHOLDER = "{id}";
 const GIT_REF_FORBIDDEN = [" ", "\t", "~", "^", ":", "?", "*", "[", "\\", ".."];
@@ -119,7 +102,6 @@ const ManifestSchema = z.object({
   /** The `--model` of the task's `claude` session. */
   model: z.string().min(1).default("sonnet"),
   checks: ChecksSchema.default({ fast: {}, full: {} }),
-  tracker: TrackerConfigSchema.prefault({}),
   names: NamesSchema.prefault({}),
   /** The project file of the `tenbox-babysitter` skill; only the skill reads it. */
   babysitter: z.string().min(1).default("tenbox-babysitter.md"),
@@ -127,7 +109,6 @@ const ManifestSchema = z.object({
 
 export type CheckTier = (typeof CHECK_TIER)[keyof typeof CHECK_TIER];
 export type Manifest = z.infer<typeof ManifestSchema>;
-export type TrackerConfig = z.infer<typeof TrackerConfigSchema>;
 export type Names = z.infer<typeof NamesSchema>;
 
 export interface ManifestLayer {

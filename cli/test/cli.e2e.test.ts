@@ -85,10 +85,9 @@ afterAll(async () => {
 });
 
 describe("one task from start to close", () => {
-  test("start makes the worktree, the branch and task.md, and runs setup", async () => {
+  test("start makes the worktree and the branch, and runs setup", async () => {
     const r = await tenbox(["start", "T-1", "--title", "First task", "--no-claude"], main);
     const branch = await git.run(["rev-parse", "--abbrev-ref", "HEAD"], taskWorktree);
-    const taskMd = await files.read(path.join(taskWorktree, ".tenbox", "task.md"));
     const setupRan = await files.exists(path.join(taskWorktree, ".setup-ran"));
     expect(r.code).toBe(0);
     expect(r.json).toMatchObject({
@@ -100,7 +99,6 @@ describe("one task from start to close", () => {
       claude: { state: "skipped" },
     });
     expect(branch).toBe(BRANCH);
-    expect(taskMd).toContain("# T-1 · First task");
     expect(setupRan).toBe(true);
   });
 
@@ -134,7 +132,7 @@ describe("one task from start to close", () => {
       pr: { number: 1, url: PR_URL, draft: true },
     });
     expect(branches).toContain(BRANCH);
-    expect(pr?.title).toBe("T-1 · First task");
+    expect(pr?.title).toBe("T-1");
     expect(pr?.body).toBe("## Checks\n\n### fast tier\n\nall 1 check(s) pass with no new failures");
   });
 
@@ -160,7 +158,6 @@ describe("one task from start to close", () => {
       worktree: { path: taskWorktree, state: "removed" },
       branch: { name: BRANCH, state: "deleted" },
       remote_branch: { name: BRANCH, state: "deleted" },
-      tracker: { kind: "none", status: "skipped" },
     });
     expect(worktreeExists).toBe(false);
     expect(localBranches).toBe("");

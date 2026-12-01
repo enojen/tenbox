@@ -11,8 +11,6 @@ import {
   projectDir,
   projectFile,
   taskDir,
-  taskFile,
-  taskMdFile,
   tenboxDir,
 } from "./taskDirs.ts";
 
@@ -32,11 +30,7 @@ test("the outbox of a project holds one file per event", () => {
 test("the files of a task dir, reached through .tenbox in the task worktree", () => {
   const dir = tenboxDir("/wt/app/T-1");
   expect(dir).toBe("/wt/app/T-1/.tenbox");
-  expect([taskFile(dir), taskMdFile(dir), overrideFile(dir)]).toEqual([
-    "/wt/app/T-1/.tenbox/task.json",
-    "/wt/app/T-1/.tenbox/task.md",
-    "/wt/app/T-1/.tenbox/override.yaml",
-  ]);
+  expect(overrideFile(dir)).toBe("/wt/app/T-1/.tenbox/override.yaml");
 });
 
 test("the task dir holds the check results and one log per check", () => {

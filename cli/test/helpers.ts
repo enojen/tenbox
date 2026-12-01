@@ -1,12 +1,4 @@
 import { spyOn } from "bun:test";
-import { readTaskFile } from "../../domain/tasks.ts";
-import { files } from "../infra/files.ts";
-
-/** The `status` in a `task.json` file; null when it is missing. */
-export async function readStatus(taskJson: string): Promise<string | null> {
-  const text = await files.read(taskJson);
-  return text === null ? null : readTaskFile(text, taskJson).status;
-}
 
 /** What `read` gave and what it wrote to stderr meanwhile. */
 export interface Captured<T> {

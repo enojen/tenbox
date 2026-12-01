@@ -1,11 +1,6 @@
 import { expect, test } from "bun:test";
 import { taskId } from "./ids.ts";
-import { CI_STATE, ciState, PR_STATE, parseCiChecks, prBody, prTitle } from "./prs.ts";
-
-test("prTitle joins id and title, or gives the id alone", () => {
-  expect(prTitle(taskId("TB-7"), "tenbox pr")).toBe("TB-7 · tenbox pr");
-  expect(prTitle(taskId("TB-7"), null)).toBe("TB-7");
-});
+import { CI_STATE, ciState, PR_STATE, parseCiChecks, prBody } from "./prs.ts";
 
 const fast = { tier: "fast", summary: "2 checks pass" } as const;
 const full = { tier: "full", summary: "e2e: 1 new failure(s)\n  FAIL x" } as const;

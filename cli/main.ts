@@ -21,11 +21,9 @@ import { runChecks } from "./commands/check.ts";
 import { closeTask } from "./commands/close.ts";
 import { commandHelp } from "./commands/help.ts";
 import { openPr } from "./commands/pr.ts";
-import { queueTask } from "./commands/queue.ts";
-import { REPORT_REPOS, type ReportRepo, report } from "./commands/report.ts";
+import { REPORT_REPOS, type ReportDraftInput, type ReportRepo, report } from "./commands/report.ts";
 import type { Failure } from "./commands/results.ts";
 import { startTask } from "./commands/start.ts";
-import { newTask, type TaskDraftInput } from "./commands/task.ts";
 import { env, log } from "./infra/env.ts";
 import { processes } from "./infra/processes.ts";
 
@@ -35,7 +33,6 @@ interface Command extends ArgSpec {
 
 const START_USAGE =
   'tenbox start <id> [--title "..."] [--base <branch>] [--no-setup] [--no-claude] [--force]';
-const QUEUE_USAGE = "tenbox queue <id>";
 const CHECK_USAGE = "tenbox check <id> [--tier fast|full] [--base <branch>] [--timeout 600]";
 const CLOSE_USAGE = "tenbox close <id> [--force]";
 const PR_USAGE = "tenbox pr <id> [--ready] [--force] [--wait]";
@@ -43,7 +40,6 @@ const ATTACH_USAGE = "tenbox attach <id>";
 const AGENT_USAGE = "tenbox agent add <name> | tenbox agent login [<name>]";
 const DRAFT_USAGE =
   "--title X --why X --what X --done X [--label L]... | --json '{ title, why, what, done, labels }'";
-const TASK_NEW_USAGE = `tenbox task new ${DRAFT_USAGE}`;
 const REPORT_USAGE = `tenbox report ${DRAFT_USAGE} [--repo tenbox|tenyard]`;
 const DRAFT_OPTIONS: ParseArgsOptionsConfig = {
   title: { type: "string" },
@@ -84,11 +80,6 @@ const COMMANDS: Record<CommandName, Command> = {
         claude: flagValue(values, "claude"),
         force: flagValue(values, "force"),
       }),
-  },
-  [COMMAND.queue]: {
-    usage: QUEUE_USAGE,
-    options: {},
-    run: (positionals) => queueTask(idArg(positionals, QUEUE_USAGE)),
   },
   [COMMAND.check]: {
     usage: CHECK_USAGE,
@@ -141,16 +132,6 @@ const COMMANDS: Record<CommandName, Command> = {
       if (action === "add" && names.length === 1 && name !== undefined) return addAgent(name);
       if (action === "login" && names.length <= 1) return writeAgentLogin(name ?? null);
       throw usageError(`usage: ${AGENT_USAGE}`);
-    },
-  },
-  [COMMAND.task]: {
-    usage: TASK_NEW_USAGE,
-    options: DRAFT_OPTIONS,
-    run: (positionals, values) => {
-      if (positionals.length !== 1 || positionals[0] !== "new") {
-        throw usageError(`usage: ${TASK_NEW_USAGE}`);
-      }
-      return newTask(draftValues(values));
     },
   },
   [COMMAND.report]: {
@@ -222,8 +203,7 @@ function printStack(e: unknown): void {
   log(e.stack ?? e.message);
 }
 
-/** The draft flags of `tenbox task new` and `tenbox report`. */
-function draftValues(values: Values): TaskDraftInput {
+function draftValues(values: Values): ReportDraftInput {
   return {
     json: stringValue(values, "json"),
     title: stringValue(values, "title"),

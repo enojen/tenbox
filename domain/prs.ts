@@ -11,11 +11,6 @@ export const PR_STATE = {
 
 export type PrState = (typeof PR_STATE)[keyof typeof PR_STATE];
 
-/** `<id> · <title>`, or just the id when the task has no title. */
-export function prTitle(id: TaskId, title: string | null): string {
-  return title ? `${id} · ${title}` : id;
-}
-
 /** The summary of one tier's checks, as `checks.json` and `checks-full.json` keep it. */
 export interface TierSummary {
   tier: CheckTier;

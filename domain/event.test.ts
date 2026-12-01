@@ -5,30 +5,25 @@ import { projectId, taskId } from "./ids.ts";
 const TITLE_MAX_CHARS = 200;
 const task = { project: projectId("k7f3qa"), task: taskId("TEN-1") };
 
-test("a started task keeps a trimmed title and an http link", () => {
-  const body = taskStarted({
-    ...task,
-    title: "  Login page ",
-    url: "https://tracker.example/TEN-1",
-  });
+test("a started task keeps a trimmed title", () => {
+  const body = taskStarted({ ...task, title: "  Login page " });
   expect(body).toEqual({
     type: "task.started",
     project: "k7f3qa",
     task: "TEN-1",
     title: "Login page",
-    url: "https://tracker.example/TEN-1",
   });
 });
 
-test("an empty title and a link that is not http are left out", () => {
-  const body = taskStarted({ ...task, title: "   ", url: "" });
-  const ftp = taskStarted({ ...task, title: "x", url: "ftp://host/TEN-1" });
-  expect(body).toEqual({ type: "task.started", project: "k7f3qa", task: "TEN-1" });
-  expect(ftp).not.toHaveProperty("url");
+test("an empty title and a missing title are left out", () => {
+  const blank = taskStarted({ ...task, title: "   " });
+  const missing = taskStarted({ ...task, title: undefined });
+  expect(blank).toEqual({ type: "task.started", project: "k7f3qa", task: "TEN-1" });
+  expect(missing).toEqual(blank);
 });
 
 test("a long title is cut to the characters Tenport keeps", () => {
-  const body = taskStarted({ ...task, title: "ç".repeat(TITLE_MAX_CHARS + 1), url: "" });
+  const body = taskStarted({ ...task, title: "ç".repeat(TITLE_MAX_CHARS + 1) });
   expect(body).toHaveProperty("title", "ç".repeat(TITLE_MAX_CHARS));
 });
 

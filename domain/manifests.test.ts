@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { deepMerge, mergeManifest, type TrackerConfig } from "./manifests.ts";
+import { deepMerge, mergeManifest } from "./manifests.ts";
 import { jsons, objects } from "./utils.ts";
 
 test("deepMerge: a __proto__ key does not change the prototype of the result", () => {
@@ -29,29 +29,14 @@ describe("mergeManifest", () => {
           services: { api: {} },
         },
       },
-      { file: "tenbox.local.yaml", value: { tracker: { api_key: "k" } } },
+      { file: "tenbox.local.yaml", value: { model: "opus" } },
       { file: "override.yaml", value: { checks: { unit: "bun test --bail" } } },
     ]);
     expect(m.project).toBe("demo");
     expect(m.checks).toEqual({ fast: { unit: "bun test --bail" }, full: {} });
-    expect(m.tracker).toEqual({ kind: "clickup", api_key: "k" });
+    expect(m.model).toBe("opus");
+    expect("tracker" in m).toBe(false);
     expect("services" in m).toBe(false);
-  });
-  test("clickup is a tracker kind with optional status names, a list and a parent", () => {
-    const tracker: TrackerConfig = {
-      kind: "clickup",
-      statuses: { in_progress: "doing" },
-      list: "901",
-      parent: "p1",
-    };
-    const m = mergeManifest([{ file: "tenbox.yaml", value: { tracker } }]);
-    expect(m.tracker).toEqual(tracker);
-  });
-  test("a blank tracker status name is a manifest error", () => {
-    const tracker = { kind: "clickup", statuses: { done: "" } };
-    expect(() => mergeManifest([{ file: "tenbox.yaml", value: { tracker } }])).toThrow(
-      /tracker\.statuses\.done/,
-    );
   });
   test("babysitter is the path of the project file; default tenbox-babysitter.md; a value that is not text is an error", () => {
     const m = mergeManifest([{ file: "tenbox.yaml", value: { babysitter: "notes/lanes.md" } }]);
@@ -65,7 +50,6 @@ describe("mergeManifest", () => {
   test("empty gives defaults", () => {
     const m = mergeManifest([]);
     expect(m.checks).toEqual({ fast: {}, full: {} });
-    expect(m.tracker.kind).toBe("none");
     expect(m.base).toBe("main");
   });
   test("checks take the two tiers; the flat form is the fast tier", () => {

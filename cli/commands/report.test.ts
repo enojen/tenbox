@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import path from "node:path";
-import { files } from "../infra/files.ts";
 import { tenbox } from "../test/cli.ts";
 import { installFakeGh } from "../test/fakeGh.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
@@ -90,14 +89,4 @@ test("without a section it refuses with bad-input before any gh call", async () 
   expect(run.json.code).toBe("bad-input");
   const calls = await gh.calls();
   expect(calls).toBe("");
-});
-
-test("report needs no tracker and no tenbox.yaml tracker setting", async () => {
-  const gh = await installFakeGh();
-  await files.write(
-    path.join(project.mainDir, "tenbox.yaml"),
-    "project: demo\ntracker: { kind: clickup }\n",
-  );
-  const run = await tenbox(["report", ...draft], project.mainDir, gh.env);
-  expect(run.json.task).toBe("1");
 });

@@ -162,17 +162,12 @@ async function commit(dir: string, name: string): Promise<void> {
 
 const PR_ONE = { number: 1, url: "https://example.com/pull/1", draft: true };
 
-test("the PR title comes from task.json, not task.md", async () => {
-  const dir = path.join(taskWorktree, ".tenbox");
-  const taskText = await files.read(path.join(dir, "task.json"));
-  const taskJson = JSON.parse(taskText ?? "null");
-  await files.write(path.join(dir, "task.json"), JSON.stringify({ ...taskJson, title: "y" }));
+test("the PR title is the task id", async () => {
   await commit(taskWorktree, "b.txt");
   const gh = await installGh();
-  const run = await tenbox(["pr", "T-1", "--force"], project.mainDir, gh.env);
+  await tenbox(["pr", "T-1", "--force"], project.mainDir, gh.env);
   const [pr] = await gh.prs();
-  expect([run.code, run.json.ok]).toEqual([0, true]);
-  expect(pr?.title).toBe("T-1 · y");
+  expect(pr?.title).toBe("T-1");
 });
 
 test("a task opens one draft PR of its branch; with no check run the body is empty", async () => {
@@ -229,7 +224,7 @@ test("an open PR that tenbox did not create is found by its branch and updated",
   );
   const run = await tenbox(["pr", "T-1", "--force"], project.mainDir, gh.env);
   const prs = await gh.prs();
-  expect([run.json.state, prs.length, prs[0]?.title]).toEqual(["updated", 1, "T-1 · x"]);
+  expect([run.json.state, prs.length, prs[0]?.title]).toEqual(["updated", 1, "T-1"]);
   expect(run.json.pr).toEqual({ number: 3, url: "https://example.com/pull/3", draft: true });
 });
 

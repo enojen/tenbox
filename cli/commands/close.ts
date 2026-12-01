@@ -8,19 +8,15 @@ import {
 } from "../../domain/errors/prs.ts";
 import { taskClosed } from "../../domain/event.ts";
 import type { TaskId } from "../../domain/ids.ts";
-import { taskDir } from "../../domain/taskDirs.ts";
-import { TASK_STATE } from "../../domain/tasks.ts";
 import { taskBranch, taskWorktreeDir } from "../../domain/worktrees.ts";
 import { events } from "../application/event.ts";
 import { projects } from "../application/projects.ts";
 import { sessions } from "../application/sessions.ts";
-import { tasks } from "../application/tasks.ts";
 import { worktrees } from "../application/worktrees/index.ts";
 import { env, log } from "../infra/env.ts";
 import { files } from "../infra/files.ts";
 import { GH_STATE, gh } from "../infra/gh.ts";
 import { git } from "../infra/git.ts";
-import { makeTracker } from "../infra/tracker/index.ts";
 import type { CloseResult, PullState, RemoteBranchState, SessionState } from "./results.ts";
 
 export interface CloseInput {
@@ -46,28 +42,23 @@ interface CloseTarget {
 }
 
 /**
- * Stops the task's background sessions, removes the worktree and the branch and sets the tracker
- * to done. The task dir stays. The safety checks run first; a step with nothing to do is skipped.
+ * Stops the task's background sessions, removes the worktree and the branch. The
+ * task dir stays. The safety checks run first; a step with nothing to do is skipped.
  */
 export async function closeTask(input: CloseInput): Promise<CloseResult> {
   const { id, force } = input;
-  const { cwd, wtRoot, tenboxHome } = env();
+  const { cwd, wtRoot } = env();
   const { project, manifest } = await projects.get(cwd);
-  const tracker = makeTracker(manifest.tracker);
   const taskWorktree = taskWorktreeDir(wtRoot, project.name, id);
   const branch = taskBranch(manifest.names, id);
   // Read only: a project with no id yet has no task dirs, and close must not write the manifest.
   const projectId = manifest.id;
-  const dir = projectId === undefined ? null : taskDir(tenboxHome, projectId, id);
   const { base } = manifest;
   const closeTarget = { mainDir: project.mainDir, taskWorktree, branch, base };
   const mergedOnGithub = await assertSafe(closeTarget, force);
   const pull = await pullBase(closeTarget, mergedOnGithub);
   const session = await stopSessions({ id, taskWorktree });
   const removed = await worktrees.remove({ project, taskWorktree, branch });
-  if (dir !== null) await tasks.saveStatus(dir, TASK_STATE.closed);
-  const doneName = manifest.tracker.statuses?.done;
-  const status = await tasks.updateStatus({ id, title: undefined }, tracker, doneName);
   const remote = await removeRemoteBranch(closeTarget, mergedOnGithub);
   if (projectId !== undefined) await events.send(taskClosed({ project: projectId, task: id }));
   return {
@@ -80,7 +71,6 @@ export async function closeTask(input: CloseInput): Promise<CloseResult> {
     worktree: { path: taskWorktree, state: removed.worktree },
     branch: { name: branch, state: removed.branch },
     remote_branch: { name: branch, state: remote },
-    tracker: { kind: tracker.kind, status },
   };
 }
 
@@ -216,7 +206,7 @@ async function pullBase(target: CloseTarget, mergedOnGithub: boolean): Promise<P
   }
 }
 
-/** Runs after the tracker step; a failure never undoes the close. */
+/** Runs last; a failure never undoes the close. */
 async function removeRemoteBranch(
   target: CloseTarget,
   mergedOnGithub: boolean,

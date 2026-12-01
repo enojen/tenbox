@@ -24,25 +24,17 @@ const COMMAND_TEXTS: Record<string, string> = {
   start: `Opens the task worktree and branch, the task dir and the background session of the worker agent.
 
 Flags:
-  --title "..."   the task title when the tracker has none
+  --title "..."   the task title, sent with the task.started event
   --base <branch> the branch the task starts from; default the manifest base
   --no-setup      skip the manifest setup command
   --no-claude     do not start the background session
   --force         start even when the task branch is on origin (task-in-progress)
 
-Output: { ok, task, title, project, worktree, branch, base, created, task_md, setup, tracker, claude }
+Output: { ok, task, title, project, worktree, branch, base, created, setup, claude }
   claude.state is started, exists, skipped or unavailable.
 
 Example:
   tenbox start TEN-301`,
-
-  queue: `Sets the tracker task to queued: it waits for a free slot and has no worktree yet.
-
-Output: { ok, task, tracker }
-  tracker.status is the status name set, or skipped when the tracker has no queued status.
-
-Example:
-  tenbox queue TEN-301`,
 
   check: `Runs the checks of the manifest in the task worktree and compares them with the baseline.
 
@@ -62,7 +54,7 @@ Example:
 Flags:
   --force   close a task whose PR is not merged
 
-Output: { ok, task, project, forced, pull, session, worktree, branch, remote_branch, tracker }
+Output: { ok, task, project, forced, pull, session, worktree, branch, remote_branch }
 
 Example:
   tenbox close TEN-301`,
@@ -101,15 +93,6 @@ Output: add { ok, agent: { id, kind, name, default, login } }; login { ok, agent
 
 Example:
   tenbox agent add personal && tenbox agent login`,
-  task: `task new writes a task to the tracker of the project.
-
-${TASK_DRAFT_HELP}
-
-Output: { ok, task, url }
-
-Example:
-  tenbox task new --title "Fix X" --why "..." --what "..." --done "..."`,
-
   report: `Opens an issue about Tenbox itself.
 
 ${TASK_DRAFT_HELP}

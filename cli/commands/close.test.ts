@@ -7,7 +7,6 @@ import { manifests } from "../application/manifests.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
 import { type CliRun, makeFakeClaude, tenbox } from "../test/cli.ts";
-import { readStatus } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
 import { startFakeTenport } from "../test/tenport.ts";
 
@@ -36,10 +35,10 @@ const commitOn = async (dir: string, name: string) => {
 async function expectUntouched(run: CliRun): Promise<void> {
   expect([run.code, run.json.ok]).toEqual([1, false]);
   const worktreeIsDir = await files.isDir(taskWorktree);
-  const taskFileExists = await files.exists(path.join(taskWorktree, ".tenbox", "task.md"));
+  const linkExists = await files.exists(path.join(taskWorktree, ".tenbox"));
   const branches = await branchList();
   expect(worktreeIsDir).toBe(true);
-  expect(taskFileExists).toBe(true);
+  expect(linkExists).toBe(true);
   expect(branches).not.toBe("");
 }
 
@@ -74,11 +73,11 @@ describe("tenbox close", () => {
     await setup();
     const run = await closeT1();
     expect([run.code, run.json.ok]).toEqual([0, true]);
-    const keptNames = await files.list(kept);
+    const keptIsDir = await files.isDir(kept);
     const worktreeExists = await files.exists(taskWorktree);
     const worktreeList = await git.run(["worktree", "list"], project.mainDir);
     const branches = await branchList();
-    expect(keptNames.sort()).toEqual(["task.json", "task.md"]);
+    expect(keptIsDir).toBe(true);
     expect(run.json).toEqual({
       ok: true,
       task: "T-1",
@@ -89,23 +88,10 @@ describe("tenbox close", () => {
       worktree: { path: taskWorktree, state: "removed" },
       branch: { name: "feat/T-1", state: "deleted" },
       remote_branch: { name: "feat/T-1", state: "skipped" },
-      tracker: { kind: "none", status: "skipped" },
     });
     expect(worktreeExists).toBe(false);
     expect(worktreeList).not.toContain("T-1");
     expect(branches).toBe("");
-  });
-
-  test("close sets the status closed and keeps task.json; a refused close leaves it", async () => {
-    await setup();
-    const taskJson = path.join(kept, "task.json");
-    const status = () => readStatus(taskJson);
-    await files.write(path.join(taskWorktree, "dirty.txt"), "x\n");
-    await closeT1();
-    const refused = await status();
-    await closeT1("--force");
-    const closed = await status();
-    expect([refused, closed]).toEqual(["started", "closed"]);
   });
 
   test("a worktree folder deleted by hand still closes and the branch is deleted", async () => {
@@ -543,7 +529,6 @@ describe("tenbox close", () => {
       session: { state: "skipped" },
       worktree: { state: "skipped" },
       branch: { state: "skipped" },
-      tracker: { status: "skipped" },
     });
   });
 
@@ -568,7 +553,6 @@ describe("tenbox close", () => {
       "remote_branch",
       "session",
       "task",
-      "tracker",
       "worktree",
     ]);
     expect(calls.map((call) => call.args).slice(1)).toEqual([
@@ -618,12 +602,6 @@ describe("tenbox close", () => {
     expect(worktreeExists).toBe(false);
   });
 
-  test("with tracker none the tracker status is skipped", async () => {
-    await setup();
-    const run = await closeT1();
-    expect(run.json).toMatchObject({ tracker: { kind: "none", status: "skipped" } });
-  });
-
   test("a task without a task dir still closes and gets no task dir", async () => {
     await setup();
     await rm(kept, { recursive: true });
@@ -635,15 +613,13 @@ describe("tenbox close", () => {
     expect(taskDirExists).toBe(false);
   });
 
-  test("a project without an id keeps its tenbox.yaml and its task.json status", async () => {
+  test("a project without an id keeps its tenbox.yaml", async () => {
     await setup();
     const manifestFile = path.join(project.mainDir, "tenbox.yaml");
     await files.write(manifestFile, "project: demo\n");
     const run = await closeT1();
     const manifestText = await files.read(manifestFile);
-    const status = await readStatus(path.join(kept, "task.json"));
     expect([run.code, run.json.ok]).toEqual([0, true]);
-    expect(status).toBe("started");
     expect(manifestText).toBe("project: demo\n");
   });
 });

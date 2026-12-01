@@ -50,12 +50,9 @@ function eventTypes(api: Api): Map<string, Fields> {
 }
 
 const task = { project: projectId("k7f3qa"), task: taskId("TEN-1") };
-const fullEvents: TenportEventBody[] = [
-  taskStarted({ ...task, title: "Login", url: "https://tracker.example/TEN-1" }),
-  taskClosed(task),
-];
+const fullEvents: TenportEventBody[] = [taskStarted({ ...task, title: "Login" }), taskClosed(task)];
 const smallestEvents: TenportEventBody[] = [
-  taskStarted({ ...task, title: "", url: "" }),
+  taskStarted({ ...task, title: undefined }),
   taskClosed(task),
 ];
 

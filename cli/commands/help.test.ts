@@ -36,10 +36,8 @@ describe("tenbox help", () => {
         "check",
         "close",
         "pr",
-        "queue",
         "report",
         "start",
-        "task",
       ]);
       const runs = await Promise.all(names.map((name) => tenbox(["help", name], cwd)));
       for (const run of runs) {

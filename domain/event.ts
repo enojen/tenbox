@@ -5,7 +5,6 @@ import { jsons } from "./utils.ts";
 const TENPORT_EVENT = { taskStarted: "task.started", taskClosed: "task.closed" } as const;
 
 const TITLE_MAX_CHARS = 200;
-const LINK_PATTERN = /^https?:\/\/\S+$/;
 
 const text = z.string().min(1);
 
@@ -16,7 +15,6 @@ const TaskStartedBodySchema = z.object({
   project: text,
   task: text,
   title: text.optional(),
-  url: text.optional(),
 });
 
 const TaskClosedBodySchema = z.object({
@@ -34,8 +32,7 @@ export type TenportEvent = TenportEventBody & z.infer<typeof StampSchema>;
 export interface StartedTask {
   project: ProjectId;
   task: TaskId;
-  title: string;
-  url: string;
+  title: string | undefined;
 }
 
 export interface ClosedTask {
@@ -44,14 +41,15 @@ export interface ClosedTask {
 }
 
 export function taskStarted(started: StartedTask): TenportEventBody {
-  const { project, task, title, url } = started;
-  const shortTitle = Array.from(title.trim()).slice(0, TITLE_MAX_CHARS).join("");
+  const { project, task, title } = started;
+  const shortTitle = Array.from((title ?? "").trim())
+    .slice(0, TITLE_MAX_CHARS)
+    .join("");
   return {
     type: TENPORT_EVENT.taskStarted,
     project,
     task,
     ...(shortTitle === "" ? {} : { title: shortTitle }),
-    ...(LINK_PATTERN.test(url) ? { url } : {}),
   };
 }
 

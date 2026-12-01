@@ -15,14 +15,12 @@ import {
   PR_STATE,
   type PrState,
   prBody,
-  prTitle,
 } from "../../domain/prs.ts";
 import { checksFile, checksFullFile, tenboxDir } from "../../domain/taskDirs.ts";
 import { durations } from "../../domain/utils.ts";
 import { taskBranch } from "../../domain/worktrees.ts";
 import { checks } from "../application/checks.ts";
 import { projects } from "../application/projects.ts";
-import { tasks } from "../application/tasks.ts";
 import { worktrees } from "../application/worktrees/index.ts";
 import { GH_STATE, gh, type PrText, type TaskPr } from "../infra/gh.ts";
 import { git } from "../infra/git.ts";
@@ -147,10 +145,8 @@ async function assertChecked(id: TaskId, taskWorktree: string): Promise<void> {
 }
 
 async function readPrText(run: PrRun): Promise<PrText> {
-  const dir = tenboxDir(run.taskWorktree);
-  const task = await tasks.find(dir);
-  const tiers = await listChecks(dir);
-  return { title: prTitle(run.input.id, task?.title ?? null), body: prBody(tiers) };
+  const tiers = await listChecks(tenboxDir(run.taskWorktree));
+  return { title: run.input.id, body: prBody(tiers) };
 }
 
 /** The last fast checks, then the last full checks when that tier ran. */

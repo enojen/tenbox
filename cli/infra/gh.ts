@@ -29,14 +29,10 @@ export interface TaskPr {
   branch: string;
 }
 
-export const ISSUE_STATE = { open: "OPEN", closed: "CLOSED" } as const;
-
-export type IssueState = (typeof ISSUE_STATE)[keyof typeof ISSUE_STATE];
-
-/** The repository of the issues: `owner/name`, or null for the repository of `dir`. */
+/** The repository of the issues, `owner/name`; `gh` runs in `dir`. */
 export interface IssueTarget {
   dir: string;
-  repo: string | null;
+  repo: string;
 }
 
 /** An issue to open: the title, the body and the labels, which must exist in the repository. */
@@ -46,29 +42,7 @@ interface NewIssue {
   labels: string[];
 }
 
-/** The output of `gh issue view <n> --json number,title,body,url,state`. */
-const IssueSchema = z.object({
-  number: z.number(),
-  title: z.string(),
-  body: z.string(),
-  url: z.string(),
-  state: z.enum(ISSUE_STATE),
-});
-
-type Issue = z.infer<typeof IssueSchema>;
-
-const IssueCommentSchema = z.object({
-  author: z.object({ login: z.string() }),
-  body: z.string(),
-  createdAt: z.iso.datetime(),
-});
-
-/** The output of `gh issue view <n> --json comments`. */
-const IssueCommentsSchema = z.object({ comments: z.array(IssueCommentSchema) });
-
-type IssueComment = z.infer<typeof IssueCommentSchema>;
-
-interface CreatedIssue {
+export interface CreatedIssue {
   number: number;
   url: string;
 }
@@ -89,10 +63,6 @@ export const gh = {
   edit,
   markReady,
   listChecks,
-  viewIssue,
-  closeIssue,
-  reopenIssue,
-  issueComments,
   createIssue,
   listLabels,
   createLabel,
@@ -228,30 +198,7 @@ async function listChecks(dir: string, number: number): Promise<CiCheck[]> {
   throw ghError("pr checks", result.stderr.trim());
 }
 
-/** `--repo owner/name` when the target names one; else gh takes the repository of `dir`. */
-const repoArgs = (target: IssueTarget): string[] =>
-  target.repo === null ? [] : ["--repo", target.repo];
-
-async function viewIssue(target: IssueTarget, number: string): Promise<Issue> {
-  const args = ["issue", "view", number, "--json", "number,title,body,url,state"];
-  const out = await run([...args, ...repoArgs(target)], target.dir);
-  return checkOutput({ schema: IssueSchema, subcommand: "issue view", stdout: out });
-}
-
-async function closeIssue(target: IssueTarget, number: string): Promise<void> {
-  await run(["issue", "close", number, ...repoArgs(target)], target.dir);
-}
-
-async function reopenIssue(target: IssueTarget, number: string): Promise<void> {
-  await run(["issue", "reopen", number, ...repoArgs(target)], target.dir);
-}
-
-async function issueComments(target: IssueTarget, number: string): Promise<IssueComment[]> {
-  const args = ["issue", "view", number, "--json", "comments", ...repoArgs(target)];
-  const out = await run(args, target.dir);
-  return checkOutput({ schema: IssueCommentsSchema, subcommand: "issue view", stdout: out })
-    .comments;
-}
+const repoArgs = (target: IssueTarget): string[] => ["--repo", target.repo];
 
 async function createIssue(target: IssueTarget, issue: NewIssue): Promise<CreatedIssue> {
   const labels = issue.labels.flatMap((label) => ["--label", label]);
@@ -264,8 +211,7 @@ async function createIssue(target: IssueTarget, issue: NewIssue): Promise<Create
 
 /** Whether the login may set labels: GitHub lets only a user with push access label an issue. */
 async function canLabel(target: IssueTarget): Promise<boolean> {
-  const repo = target.repo ?? "{owner}/{repo}";
-  const out = await run(["api", `repos/${repo}`, "--jq", ".permissions.push"], target.dir);
+  const out = await run(["api", `repos/${target.repo}`, "--jq", ".permissions.push"], target.dir);
   return out === "true";
 }
 

@@ -34,28 +34,6 @@ export function serviceError(
   return new TenboxError(`${service}: ${message}`, code, details);
 }
 
-export function trackerError(message: string): TenboxError {
-  return new TenboxError(message, "tracker");
-}
-
-export function trackerAuthError(message: string): TenboxError {
-  return new TenboxError(message, "tracker-auth");
-}
-
-export function noTrackerError(id: string): TenboxError {
-  return new TenboxError(
-    `no tracker configured for ${id}; pass --title "..." or add tracker: to tenbox.yaml`,
-    "no-tracker",
-  );
-}
-
-export function noTrackerToWriteError(): TenboxError {
-  return new TenboxError(
-    "no tracker configured; add tracker: to tenbox.yaml, or use tenbox report for a Tenbox task",
-    "no-tracker",
-  );
-}
-
 export function noLoginError(file: string): TenboxError {
   return new TenboxError(
     `no claude.ai login at ${file}; run /login in claude on this computer`,

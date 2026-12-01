@@ -25,7 +25,6 @@ const input = (extra: Partial<StartInput> = {}): StartInput => ({
   force: false,
   ...extra,
 });
-const taskMdPath = (): string => path.join(taskWorktree, ".tenbox", "task.md");
 const settingsPath = (): string => path.join(project.mainDir, ".claude", "settings.local.json");
 async function readSettings(): Promise<Record<string, unknown>> {
   const text = await files.read(settingsPath());
@@ -54,33 +53,30 @@ test("creates the worktree, .tenbox, excludes, settings and runs setup", async (
   await setup("project: demo\nsetup: echo ready > setup.txt\n");
   const r = await startTask(input());
   expect(r).toMatchObject({ created: true, worktree: taskWorktree, branch: "feat/T-1" });
-  const taskMd = await files.read(taskMdPath());
   const exclude = await files.read(path.join(project.mainDir, ".git", "info", "exclude"));
   const settings = await readSettings();
   const setupOutput = await files.read(path.join(taskWorktree, "setup.txt"));
-  expect(taskMd).toContain("# T-1 · Cancel");
+  expect(r).not.toHaveProperty("task_md");
   for (const pattern of [".tenbox", ".claude/worktrees/", ".claude/settings.local.json"]) {
     expect((exclude ?? "").split("\n")).toContain(pattern);
   }
   expect(settings).toEqual({ worktree: { baseRef: "head" } });
   expect(r.setup).toMatchObject({ state: "ran", cmd: "echo ready > setup.txt", exit_code: 0 });
   expect(setupOutput).toBe("ready\n");
-  expect([r.tracker.status, r.claude.state]).toEqual(["skipped", "skipped"]);
+  expect(r).not.toHaveProperty("tracker");
+  expect(r.claude.state).toBe("skipped");
 });
 
-test("reuses an existing worktree and keeps task.md and other settings keys", async () => {
+test("reuses an existing worktree and keeps other settings keys", async () => {
   await setup("project: demo\nsetup: echo ready > setup.txt\n");
   await startTask(input({ setup: false }));
-  await files.write(taskMdPath(), "# T-1 · Old title\n");
   await files.write(
     settingsPath(),
     '{"worktree":{"baseRef":"head"},"permissions":{"allow":["Bash(git:*)"]}}',
   );
   const r = await startTask(input({ setup: false }));
   expect(r.created).toBe(false);
-  const taskMd = await files.read(taskMdPath());
   const settings = await readSettings();
-  expect(taskMd).toBe("# T-1 · Old title\n");
   expect(settings.permissions).toEqual({ allow: ["Bash(git:*)"] });
   expect(r.setup).toEqual({ state: "skipped", reason: "--no-setup" });
 });
@@ -95,11 +91,10 @@ test("a second start through a symlinked worktree root reuses the worktree", asy
   expect([first.created, second.created]).toEqual([true, false]);
 });
 
-test("without a title and without a tracker it fails with no-tracker", async () => {
+test("without a title the task starts and its title is null", async () => {
   await setup("project: demo\n");
-  await expect(startTask(input({ title: undefined }))).rejects.toMatchObject({
-    code: "no-tracker",
-  });
+  const r = await startTask(input({ title: undefined, setup: false }));
+  expect([r.created, r.title]).toEqual([true, null]);
 });
 
 test("a failing setup is an error with the output tail", async () => {
@@ -263,14 +258,12 @@ const ID_MANIFEST = `project: demo\nid: ${PROJECT_ID}\n`;
 const taskDirPath = (): string => path.join(project.tenboxHome, PROJECT_ID, "T-1");
 const linkPath = (): string => path.join(taskWorktree, ".tenbox");
 
-test("the task dir holds only task.md and task.json, and project.json names the project", async () => {
+test("the task dir starts empty, and project.json names the project", async () => {
   await setup(ID_MANIFEST);
   await startTask(input({ setup: false }));
-  const taskMd = await files.read(path.join(taskDirPath(), "task.md"));
   const projectJson = await files.read(path.join(project.tenboxHome, PROJECT_ID, "project.json"));
   const names = await files.list(taskDirPath());
-  expect(taskMd).toContain("# T-1 · Cancel");
-  expect(names.sort()).toEqual(["task.json", "task.md"]);
+  expect(names).toEqual([]);
   expect(JSON.parse(projectJson ?? "null")).toEqual({ id: PROJECT_ID, name: "demo" });
 });
 
@@ -286,39 +279,14 @@ test("the worktree .tenbox is an absolute link to the task dir and git status st
   expect(status).toBe("");
 });
 
-test("a second start keeps the link and an edited task.md", async () => {
+test("a second start keeps the link and a file in the task dir", async () => {
   await setup(ID_MANIFEST);
   await startTask(input({ setup: false }));
-  await files.write(taskMdPath(), "# T-1 · Edited\n");
+  await files.write(path.join(taskDirPath(), "checks.json"), "{}");
   await startTask(input({ setup: false }));
   const target = await files.readLink(linkPath());
-  const taskMd = await files.read(path.join(taskDirPath(), "task.md"));
-  expect([target, taskMd]).toEqual([taskDirPath(), "# T-1 · Edited\n"]);
-});
-
-test("task.md has no status line", async () => {
-  await setup(ID_MANIFEST);
-  await startTask(input({ setup: false }));
-  const taskMd = await files.read(taskMdPath());
-  expect(taskMd).not.toContain("status:");
-});
-
-test("task.json holds the task, and a second start keeps an edited one", async () => {
-  await setup(ID_MANIFEST);
-  await startTask(input({ setup: false }));
-  const taskJson = path.join(taskDirPath(), "task.json");
-  const first = await files.read(taskJson);
-  expect(JSON.parse(first ?? "null")).toEqual({
-    id: "T-1",
-    title: "Cancel",
-    status: "started",
-    tracker: "none",
-    url: null,
-  });
-  await files.write(taskJson, '{"edited":true}');
-  await startTask(input({ setup: false }));
-  const second = await files.read(taskJson);
-  expect(second).toBe('{"edited":true}');
+  const kept = await files.read(path.join(taskDirPath(), "checks.json"));
+  expect([target, kept]).toEqual([taskDirPath(), "{}"]);
 });
 
 test("a link whose task dir is gone gets the task dir back", async () => {
@@ -326,8 +294,8 @@ test("a link whose task dir is gone gets the task dir back", async () => {
   await startTask(input({ setup: false }));
   await rm(taskDirPath(), { recursive: true, force: true });
   await startTask(input({ setup: false }));
-  const taskMd = await files.read(path.join(taskDirPath(), "task.md"));
-  expect(taskMd).toContain("# T-1 · Cancel");
+  const isDir = await files.isDir(taskDirPath());
+  expect(isDir).toBe(true);
 });
 
 test("a real .tenbox directory is kept and not replaced by a link", async () => {
@@ -339,66 +307,6 @@ test("a real .tenbox directory is kept and not replaced by a link", async () => 
   const target = await files.readLink(linkPath());
   const notes = await files.read(path.join(linkPath(), "notes.md"));
   expect([target, notes]).toEqual([null, "old"]);
-});
-
-/** A fake ClickUp API: the task, its list and the given comments. */
-function fakeClickup(comments: unknown[]): void {
-  const saved = globalThis.fetch;
-  globalThis.fetch = Object.assign(
-    async (url: string | URL | Request) => {
-      const path = String(url);
-      if (path.includes("/comment")) return Response.json({ comments });
-      if (path.includes("/list/")) return Response.json({ statuses: [] });
-      return Response.json({
-        id: "T-1",
-        name: "Cancel",
-        markdown_description: "body",
-        url: "u",
-        status: { status: "Open" },
-        list: { id: "9" },
-      });
-    },
-    { preconnect: saved.preconnect },
-  );
-}
-
-const CLICKUP_MANIFEST = "project: demo\ntracker: { kind: clickup, api_key: k }\n";
-
-test("a tracker task with comments gets a Comments section, oldest first", async () => {
-  const saved = globalThis.fetch;
-  await setup(CLICKUP_MANIFEST);
-  fakeClickup([
-    { comment_text: "newer", user: { username: "bob" }, date: "1767312000000" },
-    { comment_text: "older", user: { username: "ann" }, date: "1767225600000" },
-  ]);
-  try {
-    await startTask(input({ title: undefined, setup: false }));
-  } finally {
-    globalThis.fetch = saved;
-  }
-  const taskMd = await files.read(taskMdPath());
-  expect(taskMd).toEndWith(
-    "\n## Comments\n\n### ann · 2026-01-01T00:00:00.000Z\n\nolder\n" +
-      "\n### bob · 2026-01-02T00:00:00.000Z\n\nnewer\n",
-  );
-  const taskJson = await files.read(path.join(taskDirPath(), "task.json"));
-  expect(taskJson).not.toContain("comments");
-});
-
-test("a tracker task without comments, or started with a title, has no Comments section", async () => {
-  const saved = globalThis.fetch;
-  await setup(CLICKUP_MANIFEST);
-  fakeClickup([]);
-  try {
-    await startTask(input({ title: undefined, setup: false }));
-  } finally {
-    globalThis.fetch = saved;
-  }
-  const withoutComments = await files.read(taskMdPath());
-  await rm(taskDirPath(), { recursive: true, force: true });
-  await startTask(input({ setup: false }));
-  const withTitle = await files.read(taskMdPath());
-  expect([withoutComments, withTitle].join("")).not.toContain("## Comments");
 });
 
 /** A bare origin with `main` pushed, and a second clone that pushes one more commit to it. */
