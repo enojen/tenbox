@@ -1,9 +1,15 @@
 import { expect, test } from "bun:test";
-import { type CheckResult, type CheckRun, readCheckResult } from "./checks.ts";
+import {
+  type CheckOutcome,
+  type CheckResult,
+  hasNewFailures,
+  readCheckResult,
+  summarizeChecks,
+} from "./checks.ts";
 
 const FILE = "/t/.tenbox/checks.json";
 
-const RUN: CheckRun = {
+const RUN: CheckOutcome = {
   name: "unit",
   cmd: "bun test",
   exit_code: 0,
@@ -43,5 +49,24 @@ test("a check result without tier is bad-file", () => {
   const { tier: _, ...old } = RESULT;
   expect(() => readCheckResult(JSON.stringify(old), FILE)).toThrow(
     expect.objectContaining({ code: "bad-file" }),
+  );
+});
+
+test("only a new failure fails a check; a flaky line does not", () => {
+  const failing = { ...RUN, new_failures: ["FAIL a"] };
+  const flaky = { ...RUN, flaky: ["FAIL b"] };
+  expect([hasNewFailures(RUN), hasNewFailures(flaky), hasNewFailures(failing)]).toEqual([
+    false,
+    false,
+    true,
+  ]);
+});
+
+test("the summary names each check with new failures, then each flaky one", () => {
+  const failing = { ...RUN, name: "lint", new_failures: ["FAIL a"] };
+  const flaky = { ...RUN, flaky: ["FAIL b"] };
+  expect(summarizeChecks([RUN])).toBe("all 1 check(s) pass with no new failures");
+  expect(summarizeChecks([failing, flaky])).toBe(
+    "lint: 1 new failure(s)\n  FAIL a\nunit: 1 flaky (failed in one of the two runs)\n  FAIL b",
   );
 });

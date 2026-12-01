@@ -57,7 +57,7 @@ One name per concept, in code, docs, prompts and JSON. Code names in brackets.
 | manifest | `tenbox.yaml` plus its local layers (`Manifest`). |
 | setup | The manifest command that prepares a new task worktree, e.g. `bun install`. |
 | check result | What `tenbox check` prints and writes to `.tenbox/checks.json` (`checks-full.json` for the `full` tier): the commit, the base, each check with its new failures, the summary (`CheckResult`). |
-| check | One named command under `checks:`, in the tier `fast` or `full`; `tenbox check` runs the checks of one tier and writes the check result (`CheckTier`, `CheckRun`). |
+| check | One named command under `checks:`, in the tier `fast` or `full`; `tenbox check` runs the checks of one tier and writes the check result (`CheckTier`, `CheckOutcome`). |
 | failure line | One output line of a check that matches the failure pattern (`FailureLine`). |
 | baseline | The failure lines a check has on `main` at one commit (`Baseline`). |
 | new failure | A failure line not in the baseline (after a rerun, one that both runs have); the only thing that fails a check. |

@@ -1,4 +1,4 @@
-import type { CheckTier } from "./manifests.ts";
+import type { CheckTier } from "./checks.ts";
 
 /** What `tenbox pr` did with the PR, or why it left the branch alone. */
 export const PR_STATE = {

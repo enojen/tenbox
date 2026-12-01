@@ -1,10 +1,15 @@
 import path from "node:path";
-import type { CheckResult, CheckRun } from "../../domain/checks.ts";
+import {
+  type CheckOutcome,
+  type CheckResult,
+  type CheckTier,
+  hasNewFailures,
+  summarizeChecks,
+} from "../../domain/checks.ts";
 import { noHeadError } from "../../domain/errors/git.ts";
 import { noBaseError } from "../../domain/errors/index.ts";
 import { noChecksError } from "../../domain/errors/manifest.ts";
 import type { TaskId } from "../../domain/ids.ts";
-import type { CheckTier } from "../../domain/manifests.ts";
 import type { Project } from "../../domain/projects.ts";
 import {
   checkLogFile,
@@ -74,7 +79,7 @@ const RESULT_FILES: Record<CheckTier, (dir: string) => string> = {
  */
 export async function runChecks(input: CheckInput): Promise<CheckResult> {
   const run = await prepareRun(input);
-  const results: CheckRun[] = [];
+  const results: CheckOutcome[] = [];
   for (const [name, cmd] of Object.entries(run.checks)) {
     const checked = await runCheck(run, { name, cmd });
     results.push(checked);
@@ -136,24 +141,21 @@ async function getCommits(taskWorktree: string, base: string): Promise<Commits> 
   return { head, baseSha };
 }
 
-async function runCheck(run: TierRun, check: NamedCheck): Promise<CheckRun> {
+function runCheck(run: TierRun, check: NamedCheck): Promise<CheckOutcome> {
   const { project, taskWorktree: cwd, pattern, setup, baseSha, timeoutMs } = run;
-  const request = { ...check, project, cwd, pattern, setup, baseSha, timeoutMs };
-  const { outcome, output } = await checks.run(request);
   const logFile = checkLogFile(run.dir, check.name);
-  await files.write(logFile, output);
-  return { ...outcome, log: path.relative(run.taskWorktree, logFile) };
+  return checks.run({ ...check, project, cwd, pattern, setup, baseSha, timeoutMs, logFile });
 }
 
-function buildResult(input: CheckInput, run: TierRun, results: CheckRun[]): CheckResult {
+function buildResult(input: CheckInput, run: TierRun, results: CheckOutcome[]): CheckResult {
   return {
-    ok: results.every((r) => r.new_failures.length === 0),
+    ok: !results.some(hasNewFailures),
     task: input.id,
     worktree: run.taskWorktree,
     commit: run.head,
     base: { ref: run.base, sha: run.baseSha },
     checks: results,
-    summary: checks.summarize(results),
+    summary: summarizeChecks(results),
     file: path.relative(run.taskWorktree, RESULT_FILES[run.tier](run.dir)),
     tier: run.tier,
   };

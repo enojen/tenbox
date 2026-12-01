@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { realpath, utimes } from "node:fs/promises";
 import path from "node:path";
+import type { CheckTier } from "../../domain/checks.ts";
 import { failureLine } from "../../domain/failures.ts";
 import { taskId } from "../../domain/ids.ts";
-import type { CheckTier } from "../../domain/manifests.ts";
 import { baselineStore } from "../infra/baselineStore.ts";
 import { env } from "../infra/env.ts";
 import { files } from "../infra/files.ts";

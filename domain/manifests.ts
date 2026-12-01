@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CHECK_TIERS } from "./checks.ts";
 import { issueLines } from "./errors/index.ts";
 import { manifestError } from "./errors/manifest.ts";
 import { isProjectId, isSafeName, projectId, type TaskId } from "./ids.ts";
@@ -46,11 +47,6 @@ function compiles(pattern: string): boolean {
 }
 
 const CheckCommandsSchema = z.record(z.string(), z.string().min(1));
-
-/** `fast` is the quick loop of the worker agent, `full` runs once before the PR. */
-export const CHECK_TIER = { fast: "fast", full: "full" } as const;
-
-export const CHECK_TIERS = Object.values(CHECK_TIER);
 
 function isTiered(value: Record<string, unknown>): boolean {
   return CHECK_TIERS.some((tier) => objects.isRecord(value[tier]));
@@ -107,7 +103,6 @@ const ManifestSchema = z.object({
   babysitter: z.string().min(1).default("tenbox-babysitter.md"),
 });
 
-export type CheckTier = (typeof CHECK_TIER)[keyof typeof CHECK_TIER];
 export type Manifest = z.infer<typeof ManifestSchema>;
 export type Names = z.infer<typeof NamesSchema>;
 
