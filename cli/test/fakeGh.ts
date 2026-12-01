@@ -61,17 +61,8 @@ function answer(call: GhCall): FakeAnswer {
     return { stdout: JSON.stringify(state.labels.map((name) => ({ name }))) };
   }
   if (group === "label" && action === "create") state.labels.push(args[2] ?? "");
-  if (group === "issue" && action === "list") return { stdout: listIssues(state, args) };
   if (group === "issue" && action === "create") return createIssue(call);
   return {};
-}
-
-function listIssues(state: RepoState, args: string[]): string {
-  const words = flagOf(args, "--search").replace("in:title ", "").toLowerCase();
-  const open = state.issues.filter(
-    (i) => i.state === OPEN && i.title.toLowerCase().includes(words),
-  );
-  return JSON.stringify(open.map((i) => ({ number: i.number, title: i.title, url: i.url })));
 }
 
 function createIssue(call: GhCall): FakeAnswer {

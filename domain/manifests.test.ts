@@ -37,8 +37,13 @@ describe("mergeManifest", () => {
     expect(m.tracker).toEqual({ kind: "clickup", api_key: "k" });
     expect("services" in m).toBe(false);
   });
-  test("clickup is a tracker kind with optional status names", () => {
-    const tracker: TrackerConfig = { kind: "clickup", statuses: { in_progress: "doing" } };
+  test("clickup is a tracker kind with optional status names, a list and a parent", () => {
+    const tracker: TrackerConfig = {
+      kind: "clickup",
+      statuses: { in_progress: "doing" },
+      list: "901",
+      parent: "p1",
+    };
     const m = mergeManifest([{ file: "tenbox.yaml", value: { tracker } }]);
     expect(m.tracker).toEqual(tracker);
   });

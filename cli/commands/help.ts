@@ -104,11 +104,8 @@ Example:
   task: `task new writes a task to the tracker of the project.
 
 ${TASK_DRAFT_HELP}
-  --list <id>     another place: a ClickUp list id
-  --parent <id>   a subtask of that task (ClickUp); GitHub refuses both
 
-Output: { ok, task, url, created }
-  created is false when an open task with the same title exists.
+Output: { ok, task, url }
 
 Example:
   tenbox task new --title "Fix X" --why "..." --what "..." --done "..."`,
@@ -121,7 +118,7 @@ ${TASK_DRAFT_HELP}
 The issue names nothing of the project it was seen in (repo, owner, project id, tracker ids,
 people, customers); write "a client project" instead.
 
-Output: { ok, task, url, created }
+Output: { ok, task, url }
 
 Example:
   tenbox report --title "Bug" --why "..." --what "..." --done "..." --repo tenbox`,

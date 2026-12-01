@@ -11,5 +11,5 @@ checks:
   full:
     e2e: bun test cli/commands
 
-tracker: { kind: github }
+tracker: { kind: github, statuses: { done: closed } }
 id: xathah

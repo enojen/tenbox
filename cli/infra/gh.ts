@@ -31,6 +31,8 @@ export interface TaskPr {
 
 export const ISSUE_STATE = { open: "OPEN", closed: "CLOSED" } as const;
 
+export type IssueState = (typeof ISSUE_STATE)[keyof typeof ISSUE_STATE];
+
 /** The repository of the issues: `owner/name`, or null for the repository of `dir`. */
 export interface IssueTarget {
   dir: string;
@@ -66,12 +68,10 @@ const IssueCommentsSchema = z.object({ comments: z.array(IssueCommentSchema) });
 
 type IssueComment = z.infer<typeof IssueCommentSchema>;
 
-const ListedIssueSchema = z.object({ number: z.number(), title: z.string(), url: z.string() });
-
-/** The output of `gh issue list --json number,title,url`. */
-const IssueListSchema = z.array(ListedIssueSchema);
-
-type ListedIssue = z.infer<typeof ListedIssueSchema>;
+interface CreatedIssue {
+  number: number;
+  url: string;
+}
 
 /** The output of `gh label list --json name`. */
 const LabelListSchema = z.array(z.object({ name: z.string() }));
@@ -91,8 +91,8 @@ export const gh = {
   listChecks,
   viewIssue,
   closeIssue,
+  reopenIssue,
   issueComments,
-  listOpenIssues,
   createIssue,
   listLabels,
   createLabel,
@@ -242,6 +242,10 @@ async function closeIssue(target: IssueTarget, number: string): Promise<void> {
   await run(["issue", "close", number, ...repoArgs(target)], target.dir);
 }
 
+async function reopenIssue(target: IssueTarget, number: string): Promise<void> {
+  await run(["issue", "reopen", number, ...repoArgs(target)], target.dir);
+}
+
 async function issueComments(target: IssueTarget, number: string): Promise<IssueComment[]> {
   const args = ["issue", "view", number, "--json", "comments", ...repoArgs(target)];
   const out = await run(args, target.dir);
@@ -249,21 +253,13 @@ async function issueComments(target: IssueTarget, number: string): Promise<Issue
     .comments;
 }
 
-/** The open issues GitHub's search finds for the words in their title; the exact match is the caller's. */
-async function listOpenIssues(target: IssueTarget, words: string): Promise<ListedIssue[]> {
-  const search = ["--search", `in:title ${words}`, "--limit", LIST_LIMIT];
-  const args = ["issue", "list", "--state", "open", ...search, "--json", "number,title,url"];
-  const out = await run([...args, ...repoArgs(target)], target.dir);
-  return checkOutput({ schema: IssueListSchema, subcommand: "issue list", stdout: out });
-}
-
-async function createIssue(target: IssueTarget, issue: NewIssue): Promise<ListedIssue> {
+async function createIssue(target: IssueTarget, issue: NewIssue): Promise<CreatedIssue> {
   const labels = issue.labels.flatMap((label) => ["--label", label]);
   const args = ["issue", "create", "--title", issue.title, "--body", issue.body, ...labels];
   const url = await run([...args, ...repoArgs(target)], target.dir);
   const number = ISSUE_URL.exec(url)?.[1];
   if (number === undefined) throw ghError("issue create", `not an issue URL: ${url}`);
-  return { number: Number(number), title: issue.title, url };
+  return { number: Number(number), url };
 }
 
 /** Whether the login may set labels: GitHub lets only a user with push access label an issue. */

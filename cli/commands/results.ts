@@ -1,6 +1,6 @@
 import type { FailedState } from "../../domain/errors/index.ts";
-import type { TrackerKind } from "../../domain/manifests.ts";
 import type { CiCheck, CiState, PrState } from "../../domain/prs.ts";
+import type { TrackerKind } from "../../domain/trackers.ts";
 import type { SessionStartInfo, SessionStopState } from "../application/sessions.ts";
 import type { SetupResult } from "../application/setups.ts";
 import type { StatusUpdate } from "../application/tasks.ts";
@@ -37,12 +37,10 @@ export interface QueueResult {
   tracker: TrackerInfo;
 }
 
-/** `tenbox task new`: the task written, or the open task with the same title (`created: false`). */
 export interface TaskNewResult {
   ok: true;
   task: string;
   url: string;
-  created: boolean;
 }
 
 export type SessionState = SessionStopState | FailedState;

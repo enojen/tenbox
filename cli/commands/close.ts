@@ -10,7 +10,6 @@ import { taskClosed } from "../../domain/event.ts";
 import type { TaskId } from "../../domain/ids.ts";
 import { taskDir } from "../../domain/taskDirs.ts";
 import { TASK_STATE } from "../../domain/tasks.ts";
-import { TASK_STATUS } from "../../domain/trackers.ts";
 import { taskBranch, taskWorktreeDir } from "../../domain/worktrees.ts";
 import { events } from "../application/event.ts";
 import { projects } from "../application/projects.ts";
@@ -67,7 +66,8 @@ export async function closeTask(input: CloseInput): Promise<CloseResult> {
   const session = await stopSessions({ id, taskWorktree });
   const removed = await worktrees.remove({ project, taskWorktree, branch });
   if (dir !== null) await tasks.saveStatus(dir, TASK_STATE.closed);
-  const status = await tasks.updateStatus({ id, title: undefined }, tracker, TASK_STATUS.done);
+  const doneName = manifest.tracker.statuses?.done;
+  const status = await tasks.updateStatus({ id, title: undefined }, tracker, doneName);
   const remote = await removeRemoteBranch(closeTarget, mergedOnGithub);
   if (projectId !== undefined) await events.send(taskClosed({ project: projectId, task: id }));
   return {

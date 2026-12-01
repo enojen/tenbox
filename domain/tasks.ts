@@ -1,18 +1,37 @@
 import { z } from "zod";
 import { badFileError, badInputError, issueLines } from "./errors/index.ts";
 import type { TaskId } from "./ids.ts";
-import { type TrackerKind, TrackerKindSchema } from "./manifests.ts";
-import type { NewTask, TrackerComment } from "./trackers.ts";
+import { type TrackerKind, TrackerKindSchema } from "./trackers.ts";
 import { jsons } from "./utils.ts";
+
+export interface TaskComment {
+  author: string;
+  date: string;
+  body: string;
+}
 
 export interface Task {
   id: TaskId;
   title: string;
   description: string;
   url: string;
-  status: string;
   tracker: TrackerKind;
-  comments: TrackerComment[];
+  comments: TaskComment[];
+}
+
+export const oldestFirst = (comments: TaskComment[]): TaskComment[] =>
+  [...comments].sort((a, b) => a.date.localeCompare(b.date));
+
+export interface NewTask {
+  title: string;
+  body: string;
+  labels: string[];
+}
+
+export function labelsIntoBody(task: NewTask): NewTask {
+  if (task.labels.length === 0) return task;
+  const line = `Suggested labels: ${task.labels.join(", ")}`;
+  return { title: task.title, body: `${line}\n\n${task.body}`, labels: [] };
 }
 
 /** The states `task.json` `status` holds. */
@@ -56,7 +75,7 @@ export function renderTaskMd(t: Task): string {
   return head + renderComments(t.comments);
 }
 
-function renderComments(comments: TrackerComment[]): string {
+function renderComments(comments: TaskComment[]): string {
   if (comments.length === 0) return "";
   const entries = comments.map((c) => `\n### ${c.author} · ${c.date}\n\n${c.body}\n`);
   return `\n## Comments\n${entries.join("")}`;

@@ -35,7 +35,6 @@ test("report writes to enojen/tenbox as a bug, with the task and the tenbox comm
     ok: true,
     task: "1",
     url: "https://github.com/enojen/tenbox/issues/1",
-    created: true,
   });
   const [issue] = await gh.issues("enojen/tenbox");
   expect(issue?.labels).toEqual(["bug"]);
@@ -76,20 +75,12 @@ test("--repo tenyard writes to enojen/tenyard; another name is a usage error", a
 test("a login without push access sets no label and names them on the first line of the body", async () => {
   const gh = await installFakeGh(true);
   const run = await tenbox(["report", ...draft], project.mainDir, gh.env);
-  expect(run.json.created).toBe(true);
+  expect(run.json.task).toBe("1");
   const [issue] = await gh.issues("enojen/tenbox");
   expect(issue?.labels).toEqual([]);
   expect(issue?.body).toMatch(/^Suggested labels: bug\n\n\*\*Why\*\*\n/);
   const calls = await gh.calls();
   expect(calls).not.toContain("label create");
-});
-
-test("a repeated title returns the open issue instead of a second one", async () => {
-  const gh = await installFakeGh();
-  await tenbox(["report", ...draft], project.mainDir, gh.env);
-  const run = await tenbox(["report", ...draft], project.mainDir, gh.env);
-  expect(run.json.created).toBe(false);
-  expect(run.json.task).toBe("1");
 });
 
 test("without a section it refuses with bad-input before any gh call", async () => {
@@ -108,5 +99,5 @@ test("report needs no tracker and no tenbox.yaml tracker setting", async () => {
     "project: demo\ntracker: { kind: clickup }\n",
   );
   const run = await tenbox(["report", ...draft], project.mainDir, gh.env);
-  expect(run.json.created).toBe(true);
+  expect(run.json.task).toBe("1");
 });

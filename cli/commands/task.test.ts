@@ -39,7 +39,6 @@ test("task new writes the issue with the house body and prints its number and ur
     ok: true,
     task: "1",
     url: "https://github.com/own/repo/issues/1",
-    created: true,
   });
   const [issue] = await gh.issues("own/repo");
   expect(issue?.body).toBe(
@@ -47,20 +46,6 @@ test("task new writes the issue with the house body and prints its number and ur
   );
   expect(issue?.labels).toEqual(["feature"]);
   expect(run.err).toContain("opened 1 · https://github.com/own/repo/issues/1");
-});
-
-test("a repeated title returns the open issue instead of a second one", async () => {
-  const gh = await installGh();
-  await tenbox(["task", "new", ...draft], project.mainDir, gh.env);
-  const run = await tenbox(["task", "new", ...draft], project.mainDir, gh.env);
-  expect(run.json).toEqual({
-    ok: true,
-    task: "1",
-    url: "https://github.com/own/repo/issues/1",
-    created: false,
-  });
-  const issues = await gh.issues("own/repo");
-  expect(issues).toHaveLength(1);
 });
 
 test("without a section it refuses with bad-input before any gh call", async () => {
@@ -77,7 +62,6 @@ test("--json takes the draft as one object", async () => {
   const gh = await installGh();
   const json = JSON.stringify({ title: "T", why: "w", what: "x", done: "d" });
   const run = await tenbox(["task", "new", "--json", json], project.mainDir, gh.env);
-  expect(run.json.created).toBe(true);
   expect(run.json.task).toBe("1");
 });
 
@@ -85,7 +69,7 @@ test("inside a Claude Code session the issue gets the agent label, made when the
   const gh = await installGh();
   const env = { ...gh.env, CLAUDECODE: "1" };
   const run = await tenbox(["task", "new", ...draft], project.mainDir, env);
-  expect(run.json.created).toBe(true);
+  expect(run.json.task).toBe("1");
   const [issue] = await gh.issues("own/repo");
   expect(issue?.labels).toEqual(["agent"]);
   const calls = await gh.calls();
@@ -117,15 +101,5 @@ test("in a task worktree the tracker comes from that worktree's tenbox.yaml, not
   );
   const inMain = await tenbox(["task", "new", ...draft], project.mainDir, gh.env);
   const inWorktree = await tenbox(["task", "new", ...draft], worktree, gh.env);
-  expect([inMain.json.code, inWorktree.json.created]).toEqual(["no-tracker", true]);
-});
-
-test("task new --list or --parent on GitHub Issues refuses with tracker-unsupported", async () => {
-  const gh = await installGh();
-  const list = await tenbox(["task", "new", ...draft, "--list", "7"], project.mainDir, gh.env);
-  const parent = await tenbox(["task", "new", ...draft, "--parent", "3"], project.mainDir, gh.env);
-  expect([list.code, list.json.code]).toEqual([1, "tracker-unsupported"]);
-  expect([parent.code, parent.json.code]).toEqual([1, "tracker-unsupported"]);
-  const issues = await gh.issues("own/repo");
-  expect(issues).toEqual([]);
+  expect([inMain.json.code, inWorktree.json.task]).toEqual(["no-tracker", "1"]);
 });

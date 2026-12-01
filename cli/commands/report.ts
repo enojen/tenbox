@@ -31,10 +31,9 @@ export async function report(input: ReportInput): Promise<TaskNewResult> {
   const draft = withDefaultLabel(draftOf(input));
   const origin = await findOrigin();
   const tracker = githubIssues(REPORT_REPO[input.repo]);
-  const task = await tasks.ensure(tracker, newTaskOf(draft, origin));
-  const verb = task.created ? "reported" : "exists already as";
-  log(`${verb} ${REPORT_REPO[input.repo]}#${task.id} · ${task.url}`);
-  return { ok: true, task: task.id, url: task.url, created: task.created };
+  const task = await tracker.create(newTaskOf(draft, origin));
+  log(`reported ${REPORT_REPO[input.repo]}#${task.id} · ${task.url}`);
+  return { ok: true, task: task.id, url: task.url };
 }
 
 /** `agent` is not a kind: a report with no other label is a bug. */

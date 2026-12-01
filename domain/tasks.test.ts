@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
 import { taskId } from "./ids.ts";
 import {
+  labelsIntoBody,
   newTaskOf,
+  oldestFirst,
   parseTaskDraftFlags,
   parseTaskDraftJson,
   readTaskFile,
@@ -18,7 +20,6 @@ test("renderTaskMd", () => {
     title: "Cancel",
     description: "",
     url: "",
-    status: "todo",
     tracker: "none",
     comments: [],
   });
@@ -31,7 +32,6 @@ test("taskFileOf keeps the title and gives a task without url a null url", () =>
     title: "Cancel",
     description: "d",
     url: "",
-    status: "todo",
     tracker: "none",
     comments: [],
   };
@@ -61,7 +61,6 @@ test("renderTaskMd appends the comments in order, each with author and date", ()
     title: "Cancel",
     description: "d",
     url: "",
-    status: "todo",
     tracker: "clickup",
     comments: [
       { author: "ann", date: "2026-01-01T00:00:00.000Z", body: "first" },
@@ -131,4 +130,23 @@ test("parseTaskDraftFlags takes a draft without labels as one with none", () => 
 test("parseTaskDraftJson reads the --json text; not JSON is bad-input", () => {
   expect(parseTaskDraftJson(JSON.stringify(draft))).toEqual(draft);
   expect(() => parseTaskDraftJson("{")).toThrow("the task is not valid: not JSON");
+});
+
+test("labelsIntoBody moves the labels to the first line of the body; none stays as it is", () => {
+  const task = { title: "T", body: "**Why**\nx", labels: ["bug", "agent"] };
+  expect(labelsIntoBody(task)).toEqual({
+    title: "T",
+    body: "Suggested labels: bug, agent\n\n**Why**\nx",
+    labels: [],
+  });
+  const bare = { title: "T", body: "b", labels: [] };
+  expect(labelsIntoBody(bare)).toBe(bare);
+});
+
+test("oldestFirst sorts the comments by their ISO 8601 date and keeps the input as it is", () => {
+  const newer = { author: "a", date: "2026-02-01T00:00:00Z", body: "second" };
+  const older = { author: "b", date: "2026-01-01T00:00:00Z", body: "first" };
+  const comments = [newer, older];
+  expect(oldestFirst(comments)).toEqual([older, newer]);
+  expect(comments).toEqual([newer, older]);
 });

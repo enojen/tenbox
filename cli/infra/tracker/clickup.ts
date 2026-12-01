@@ -1,16 +1,9 @@
 import { z } from "zod";
 import { trackerAuthError, trackerError } from "../../../domain/errors/tools.ts";
-import { type StatusNames, TRACKER_KIND, type TrackerConfig } from "../../../domain/manifests.ts";
-import {
-  type NewTask,
-  oldestFirst,
-  STATUS_SKIPPED,
-  type TaskRef,
-  type TaskStatus,
-  type Tracker,
-  type TrackerComment,
-  type TrackerTask,
-} from "../../../domain/trackers.ts";
+import { type TaskId, taskId } from "../../../domain/ids.ts";
+import type { TrackerConfig } from "../../../domain/manifests.ts";
+import { type NewTask, oldestFirst, type Task, type TaskComment } from "../../../domain/tasks.ts";
+import { TRACKER_KIND, type Tracker } from "../../../domain/trackers.ts";
 import { type Endpoint, http } from "../http.ts";
 
 const API = "https://api.clickup.com/api/v2";
@@ -42,35 +35,30 @@ const ClickupStatusSchema = z.object({
 
 const ListSchema = z.object({ statuses: z.array(ClickupStatusSchema) });
 
-const TaskRefSchema = z.object({ id: z.string(), url: z.string() });
-
-/** The output of `GET /list/{id}/task`: the open tasks of the list. */
-const ListTasksSchema = z.object({ tasks: z.array(TaskRefSchema.extend({ name: z.string() })) });
+const CreatedTaskSchema = z.object({ id: z.string(), url: z.string() });
 
 export type ClickupStatus = z.infer<typeof ClickupStatusSchema>;
-type Task = z.infer<typeof TaskSchema>;
+type ClickupTask = z.infer<typeof TaskSchema>;
 
 interface Connection {
   headers: Record<string, string>;
-  names: StatusNames;
   /** `tracker.list`: the list a new task goes to; undefined until a project sets it. */
   list: string | undefined;
-  /** `--parent`: a new task is a subtask of this task, in the parent's list. */
+  /** `tracker.parent`: a new task is a subtask of this task, in the parent's list. */
   parent: string | undefined;
 }
 
 interface StatusChoice {
   statuses: ClickupStatus[];
-  status: TaskStatus;
   name: string;
   listId: string;
 }
 
 /**
- * ClickUp over REST API v2. The key comes from `tracker.api_key` or `CLICKUP_API_KEY`. With a
- * `parent`, new tasks are its subtasks.
+ * ClickUp over REST API v2. The key comes from `tracker.api_key` or `CLICKUP_API_KEY`. With
+ * `tracker.parent`, new tasks are its subtasks.
  */
-export function clickupTracker(config: TrackerConfig, parent?: string): Tracker {
+export function clickupTracker(config: TrackerConfig): Tracker {
   const apiKey = config.api_key || process.env.CLICKUP_API_KEY;
   if (!apiKey) {
     const message = "ClickUp: set tracker.api_key in tenbox.local.yaml or CLICKUP_API_KEY";
@@ -78,16 +66,13 @@ export function clickupTracker(config: TrackerConfig, parent?: string): Tracker 
   }
   const connection = {
     headers: { Authorization: apiKey },
-    names: config.statuses ?? {},
     list: config.list,
-    parent,
+    parent: config.parent,
   };
   return {
     kind: TRACKER_KIND.clickup,
     getTask: (id) => getTask(connection, id),
-    updateStatus: (id, status) => updateTaskStatus(connection, id, status),
-    comments: (id) => getComments(connection, id),
-    findOpen: (title) => findOpenTask(connection, title),
+    updateStatus: (id, name) => updateTaskStatus(connection, id, name),
     create: (task) => createTask(connection, task),
   };
 }
@@ -110,28 +95,23 @@ async function findListId(connection: Connection): Promise<string | undefined> {
   return parent.list.id;
 }
 
-/** The open tasks of the list; with a parent, its subtasks are in that list too. */
-async function findOpenTask(connection: Connection, title: string): Promise<TaskRef | null> {
-  const wanted = title.trim().toLowerCase();
-  const tasksPath = await listPath(connection);
-  const query = connection.parent ? "?subtasks=true" : "";
-  const list = await http.get({
-    endpoint: endpoint(connection, tasksPath + query),
-    schema: ListTasksSchema,
-  });
-  const found = list.tasks.find((task) => task.name.trim().toLowerCase() === wanted);
-  return found === undefined ? null : { id: found.id, url: found.url };
-}
-
 /** ClickUp makes a tag on first use, so the labels need no step of their own. */
-async function createTask(connection: Connection, task: NewTask): Promise<TaskRef> {
+async function createTask(connection: Connection, task: NewTask): Promise<Task> {
   const tasksPath = await listPath(connection);
   const parent = connection.parent && { parent: connection.parent };
-  return await http.post({
+  const created = await http.post({
     endpoint: endpoint(connection, tasksPath),
     body: { name: task.title, markdown_description: task.body, tags: task.labels, ...parent },
-    schema: TaskRefSchema,
+    schema: CreatedTaskSchema,
   });
+  return {
+    id: taskId(created.id),
+    title: task.title,
+    description: task.body,
+    url: created.url,
+    tracker: TRACKER_KIND.clickup,
+    comments: [],
+  };
 }
 
 function endpoint(connection: Connection, path: string): Endpoint {
@@ -143,49 +123,41 @@ function endpoint(connection: Connection, path: string): Endpoint {
   };
 }
 
-async function getTask(connection: Connection, id: string): Promise<TrackerTask> {
+async function getTask(connection: Connection, id: TaskId): Promise<Task> {
   const task = await fetchTask(connection, id);
-  return toTrackerTask(task);
+  const comments = await getComments(connection, id);
+  return {
+    id,
+    title: task.name,
+    description: task.markdown_description ?? "",
+    url: task.url,
+    tracker: TRACKER_KIND.clickup,
+    comments,
+  };
 }
 
-function fetchTask(connection: Connection, id: string): Promise<Task> {
+function fetchTask(connection: Connection, id: string): Promise<ClickupTask> {
   const path = `/task/${encodeURIComponent(id)}?include_markdown_description=true`;
   return http.get({ endpoint: endpoint(connection, path), schema: TaskSchema });
 }
 
-function toTrackerTask(task: Task): TrackerTask {
-  return {
-    id: task.id,
-    title: task.name,
-    description: task.markdown_description ?? "",
-    url: task.url,
-    status: task.status.status,
-  };
-}
-
-async function updateTaskStatus(
-  connection: Connection,
-  id: string,
-  status: TaskStatus,
-): Promise<string> {
-  const name = connection.names[status];
-  if (name === undefined) return STATUS_SKIPPED;
+async function updateTaskStatus(connection: Connection, id: TaskId, name: string): Promise<string> {
   const task = await fetchTask(connection, id);
   const listId = task.list.id;
   const list = await http.get({
     endpoint: endpoint(connection, `/list/${encodeURIComponent(listId)}`),
     schema: ListSchema,
   });
-  const picked = pickStatus({ statuses: list.statuses, status, name, listId });
+  const status = pickStatus({ statuses: list.statuses, name, listId });
   await http.put({
     endpoint: endpoint(connection, `/task/${encodeURIComponent(task.id)}`),
-    body: { status: picked },
+    body: { status },
     schema: z.unknown(),
   });
-  return picked;
+  return status;
 }
 
-async function getComments(connection: Connection, id: string): Promise<TrackerComment[]> {
+async function getComments(connection: Connection, id: string): Promise<TaskComment[]> {
   const path = `/task/${encodeURIComponent(id)}/comment`;
   const list = await http.get({ endpoint: endpoint(connection, path), schema: CommentListSchema });
   return oldestFirst(
@@ -203,7 +175,7 @@ export function pickStatus(choice: StatusChoice): string {
   if (found) return found.status;
   const sorted = [...choice.statuses].sort((a, b) => a.orderindex - b.orderindex);
   const has = sorted.map((s) => s.status).join(", ");
-  const setting = `{ ${choice.status}: "<status name>" }`;
-  const message = `ClickUp: no status "${choice.name}" in list ${choice.listId}; it has: ${has}`;
-  throw trackerError(`${message}; set tracker.statuses, for example ${setting}`);
+  throw trackerError(
+    `ClickUp: no status "${choice.name}" in list ${choice.listId}; it has: ${has}`,
+  );
 }

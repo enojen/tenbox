@@ -1,6 +1,5 @@
 import { failedState } from "../../domain/errors/index.ts";
 import type { TaskId } from "../../domain/ids.ts";
-import { TRACKER_KIND, type TrackerConfig } from "../../domain/manifests.ts";
 import { taskFile, taskMdFile, tenboxDir } from "../../domain/taskDirs.ts";
 import {
   readTaskFile,
@@ -9,15 +8,8 @@ import {
   type TaskFile,
   taskFileOf,
 } from "../../domain/tasks.ts";
-import {
-  type NewTask,
-  STATUS_SKIPPED,
-  type TaskRef,
-  type TaskStatus,
-  type Tracker,
-} from "../../domain/trackers.ts";
+import { TRACKER_KIND, type Tracker } from "../../domain/trackers.ts";
 import { files } from "../infra/files.ts";
-import { makeTracker } from "../infra/tracker/index.ts";
 
 interface TaskSource {
   id: TaskId;
@@ -25,44 +17,20 @@ interface TaskSource {
   title: string | undefined;
 }
 
-/** The status of a task that has a title and no tracker. */
-const UNTRACKED_STATUS = "todo";
-
 /** The real status name the tracker set, `skipped` or `failed: <reason>`. */
 export type StatusUpdate = string;
 
-/** The task `ensure` found or wrote; `created` tells which. */
-interface EnsuredTask extends TaskRef {
-  created: boolean;
-}
+const STATUS_SKIPPED = "skipped";
 
 /** Tasks: one tracker item each, with its files in the task dir, reached as `.tenbox` in the task worktree. */
-export const tasks = { get, find, ensure, ensureFiles, updateStatus, updateStatusOf, saveStatus };
+export const tasks = { get, find, ensureFiles, updateStatus, saveStatus };
 
 /** From the title when one is given, else from the tracker. */
 async function get(source: TaskSource, tracker: Tracker): Promise<Task> {
   const { id, title } = source;
   if (title)
-    return {
-      id,
-      title,
-      description: "",
-      url: "",
-      status: UNTRACKED_STATUS,
-      tracker: TRACKER_KIND.none,
-      comments: [],
-    };
-  const found = await tracker.getTask(id);
-  const comments = await tracker.comments(id);
-  return { ...found, id, tracker: tracker.kind, comments };
-}
-
-/** The open task with the title, else a new one in the tracker: a title is written once. */
-async function ensure(tracker: Tracker, task: NewTask): Promise<EnsuredTask> {
-  const found = await tracker.findOpen(task.title);
-  if (found !== null) return { ...found, created: false };
-  const made = await tracker.create(task);
-  return { ...made, created: true };
+    return { id, title, description: "", url: "", tracker: TRACKER_KIND.none, comments: [] };
+  return await tracker.getTask(id);
 }
 
 /** The task in `task.json` of `dir`; null when it is missing, `bad-file` when it is not valid. */
@@ -85,39 +53,14 @@ async function ensureFiles(taskWorktree: string, task: Task): Promise<string> {
   return taskMd;
 }
 
-/** Only tasks that came from the tracker change its status; a failure is reported, not thrown. */
 async function updateStatus(
   source: TaskSource,
   tracker: Tracker,
-  status: TaskStatus,
+  name: string | undefined,
 ): Promise<StatusUpdate> {
-  if (source.title || tracker.kind === TRACKER_KIND.none) return STATUS_SKIPPED;
+  if (source.title || name === undefined) return STATUS_SKIPPED;
   try {
-    return await tracker.updateStatus(source.id, status);
-  } catch (e) {
-    return failedState(e);
-  }
-}
-
-/** The task of `task.json` in a task dir, and the tracker its status goes to. */
-interface TaskDirStatus {
-  id: TaskId;
-  dir: string;
-  tracker: TrackerConfig;
-  status: TaskStatus;
-}
-
-/**
- * As `updateStatus` for the task of `task.json` in the task dir; without the file, or with
- * `tracker: none` in it, it is skipped. A tracker that cannot be made is reported, not thrown.
- */
-async function updateStatusOf(change: TaskDirStatus): Promise<StatusUpdate> {
-  const { id, dir, tracker, status } = change;
-  const task = await find(dir);
-  if (task === null || task.tracker === TRACKER_KIND.none) return STATUS_SKIPPED;
-  try {
-    const made = makeTracker(tracker);
-    return await updateStatus({ id, title: undefined }, made, status);
+    return await tracker.updateStatus(source.id, name);
   } catch (e) {
     return failedState(e);
   }

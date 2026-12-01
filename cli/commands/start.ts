@@ -4,7 +4,6 @@ import { taskStarted } from "../../domain/event.ts";
 import type { TaskId } from "../../domain/ids.ts";
 import { sessionName } from "../../domain/sessions.ts";
 import { taskDir } from "../../domain/taskDirs.ts";
-import { TASK_STATUS } from "../../domain/trackers.ts";
 import { taskBranch, taskWorktreeDir } from "../../domain/worktrees.ts";
 import { events } from "../application/event.ts";
 import { manifests } from "../application/manifests.ts";
@@ -52,7 +51,7 @@ export async function startTask(input: StartInput): Promise<StartResult> {
   const created = await worktrees.ensure({ project, taskWorktree, taskDir: dir, branch, base });
   const task_md = await tasks.ensureFiles(taskWorktree, task);
   const setup = await setups.run(taskWorktree, manifest.setup, input.setup);
-  const status = await tasks.updateStatus(input, tracker, TASK_STATUS.inProgress);
+  const status = await tasks.updateStatus(input, tracker, manifest.tracker.statuses?.in_progress);
   await events.send(
     taskStarted({ project: projectId, task: id, title: task.title, url: task.url }),
   );

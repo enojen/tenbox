@@ -15,7 +15,7 @@ test("without a tracker it fails with no-tracker", async () => {
   expect([run.code, run.json.code]).toEqual([1, "no-tracker"]);
 });
 
-test("a tracker without a queued status skips it and prints the tracker step", async () => {
+test("a project that names no queued status skips it and prints the tracker step", async () => {
   project = await makeTempProject({ "tenbox.yaml": "project: demo\ntracker: { kind: github }\n" });
   const gh = await installFakeGh();
   const run = await tenbox(["queue", "7"], project.mainDir, gh.env);
@@ -23,6 +23,18 @@ test("a tracker without a queued status skips it and prints the tracker step", a
     ok: true,
     task: "7",
     tracker: { kind: "github", status: "skipped" },
+  });
+});
+
+test("a queued name the tracker lacks is reported in the tracker step", async () => {
+  project = await makeTempProject({
+    "tenbox.yaml": "project: demo\ntracker: { kind: github, statuses: { queued: waiting } }\n",
+  });
+  const gh = await installFakeGh();
+  const run = await tenbox(["queue", "7"], project.mainDir, gh.env);
+  expect(run.json.tracker).toEqual({
+    kind: "github",
+    status: 'failed: GitHub Issues: no status "waiting"; an issue is open or closed',
   });
 });
 

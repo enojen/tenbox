@@ -2,16 +2,8 @@ import { z } from "zod";
 import { issueLines } from "./errors/index.ts";
 import { manifestError } from "./errors/manifest.ts";
 import { isProjectId, isSafeName, projectId, type TaskId } from "./ids.ts";
+import { TRACKER_KIND, TrackerKindSchema } from "./trackers.ts";
 import { objects } from "./utils.ts";
-
-/** The trackers Tenbox has an adapter for; `none` is no tracker. */
-export const TRACKER_KIND = {
-  none: "none",
-  clickup: "clickup",
-  github: "github",
-} as const;
-
-export const TrackerKindSchema = z.enum(TRACKER_KIND);
 
 /** The tracker's own names for the statuses Tenbox sets; a tracker's list may differ. */
 const StatusNamesSchema = z.object({
@@ -26,6 +18,7 @@ const TrackerConfigSchema = z.object({
   statuses: StatusNamesSchema.optional(),
   /** ClickUp: the id of the list `tenbox task new` writes to. */
   list: z.string().min(1).optional(),
+  parent: z.string().min(1).optional(),
 });
 
 const ID_PLACEHOLDER = "{id}";
@@ -134,8 +127,6 @@ const ManifestSchema = z.object({
 
 export type CheckTier = (typeof CHECK_TIER)[keyof typeof CHECK_TIER];
 export type Manifest = z.infer<typeof ManifestSchema>;
-export type TrackerKind = (typeof TRACKER_KIND)[keyof typeof TRACKER_KIND];
-export type StatusNames = z.infer<typeof StatusNamesSchema>;
 export type TrackerConfig = z.infer<typeof TrackerConfigSchema>;
 export type Names = z.infer<typeof NamesSchema>;
 
