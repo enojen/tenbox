@@ -1,9 +1,7 @@
 import { usageError } from "./errors/usage.ts";
 
-/** A tracker task id such as `TEN-301` or `86abc123`. Validated once, at the edge. */
 export type TaskId = string & { readonly __brand: "TaskId" };
 
-/** Letters, digits, `_` and `-`: safe in a git ref, a session name and a path. */
 const SAFE_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 
 export function isSafeName(raw: string): boolean {
@@ -17,7 +15,6 @@ export function taskId(raw: string): TaskId {
   return raw as TaskId;
 }
 
-/** A project's id in `tenbox.yaml`: 6 characters, a-z and 0-9, e.g. `k7f3qa`. */
 export type ProjectId = string & { readonly __brand: "ProjectId" };
 
 const PROJECT_ID_LENGTH = 6;
@@ -41,17 +38,8 @@ function randomChars(): string {
   return Array.from(random, (n) => PROJECT_ID_ALPHABET[n % PROJECT_ID_ALPHABET.length]).join("");
 }
 
-/** A random project id; `tenbox start` writes it once into `tenbox.yaml`. */
 export function newProjectId(): ProjectId {
   return projectId(randomChars());
-}
-
-export function newUserId(): string {
-  return `u-${randomChars()}`;
-}
-
-export function newOrganizationId(): string {
-  return `o-${randomChars()}`;
 }
 
 export function newEventId(): string {

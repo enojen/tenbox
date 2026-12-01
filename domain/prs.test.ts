@@ -1,5 +1,4 @@
 import { expect, test } from "bun:test";
-import { taskId } from "./ids.ts";
 import { CI_STATE, ciState, PR_STATE, parseCiChecks, prBody } from "./prs.ts";
 
 const fast = { tier: "fast", summary: "2 checks pass" } as const;

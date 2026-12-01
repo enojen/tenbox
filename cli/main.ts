@@ -1,6 +1,5 @@
 #!/usr/bin/env bun
 import type { ParseArgsOptionsConfig } from "node:util";
-import { COMMAND, COMMAND_NAMES, type CommandName } from "../domain/commands.ts";
 import { errorMessage, TenboxError } from "../domain/errors/index.ts";
 import { usageError } from "../domain/errors/usage.ts";
 import { durations } from "../domain/utils.ts";
@@ -61,8 +60,8 @@ const STOP_SIGNALS = [
   ["SIGTERM", SIGTERM_EXIT_CODE],
 ] as const;
 
-const COMMANDS: Record<CommandName, Command> = {
-  [COMMAND.start]: {
+const COMMANDS: Record<string, Command> = {
+  start: {
     usage: START_USAGE,
     options: {
       title: { type: "string" },
@@ -81,7 +80,7 @@ const COMMANDS: Record<CommandName, Command> = {
         force: flagValue(values, "force"),
       }),
   },
-  [COMMAND.check]: {
+  check: {
     usage: CHECK_USAGE,
     options: {
       tier: { type: "string" },
@@ -97,13 +96,13 @@ const COMMANDS: Record<CommandName, Command> = {
           (intValue(values, "timeout") ?? DEFAULT_TIMEOUT_SECONDS) * durations.MS_PER_SECOND,
       }),
   },
-  [COMMAND.close]: {
+  close: {
     usage: CLOSE_USAGE,
     options: { force: { type: "boolean", default: false } },
     run: (positionals, values) =>
       closeTask({ id: idArg(positionals, CLOSE_USAGE), force: flagValue(values, "force") }),
   },
-  [COMMAND.pr]: {
+  pr: {
     usage: PR_USAGE,
     options: {
       ready: { type: "boolean", default: false },
@@ -118,12 +117,12 @@ const COMMANDS: Record<CommandName, Command> = {
         wait: flagValue(values, "wait"),
       }),
   },
-  [COMMAND.attach]: {
+  attach: {
     usage: ATTACH_USAGE,
     options: {},
     run: (positionals) => attachTask(idArg(positionals, ATTACH_USAGE)),
   },
-  [COMMAND.agent]: {
+  agent: {
     usage: AGENT_USAGE,
     options: {},
     run: (positionals) => {
@@ -134,7 +133,7 @@ const COMMANDS: Record<CommandName, Command> = {
       throw usageError(`usage: ${AGENT_USAGE}`);
     },
   },
-  [COMMAND.report]: {
+  report: {
     usage: REPORT_USAGE,
     options: { ...DRAFT_OPTIONS, repo: { type: "string", default: "tenbox" } },
     run: (positionals, values) => {
@@ -161,9 +160,9 @@ async function main(argv: string[]): Promise<void> {
 }
 
 function getCommand(name: string): Command {
-  const commandName = COMMAND_NAMES.find((c) => c === name);
-  if (commandName === undefined) throw usageError(`unknown command: ${name}`);
-  return COMMANDS[commandName];
+  const command = Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : undefined;
+  if (command === undefined) throw usageError(`unknown command: ${name}`);
+  return command;
 }
 
 function emit(value: unknown): void {

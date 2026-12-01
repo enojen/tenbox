@@ -16,7 +16,7 @@ import {
   type PrState,
   prBody,
 } from "../../domain/prs.ts";
-import { checksFile, checksFullFile, tenboxDir } from "../../domain/taskDirs.ts";
+import { checksFile, checksFullFile, taskDirLink } from "../../domain/taskDirs.ts";
 import { durations } from "../../domain/utils.ts";
 import { taskBranch } from "../../domain/worktrees.ts";
 import { checks } from "../application/checks.ts";
@@ -138,14 +138,14 @@ async function assertAhead(run: PrRun): Promise<void> {
 /** The last fast checks ran on the commit that is about to be pushed. */
 async function assertChecked(id: TaskId, taskWorktree: string): Promise<void> {
   const head = await git.findHead(taskWorktree);
-  const latest = await checks.find(checksFile(tenboxDir(taskWorktree)));
+  const latest = await checks.find(checksFile(taskDirLink(taskWorktree)));
   const checked = latest?.commit ?? null;
   if (head !== null && checked === head) return;
   throw checksStaleError({ id, checked, head: head ?? "unknown" });
 }
 
 async function readPrText(run: PrRun): Promise<PrText> {
-  const tiers = await listChecks(tenboxDir(run.taskWorktree));
+  const tiers = await listChecks(taskDirLink(run.taskWorktree));
   return { title: run.input.id, body: prBody(tiers) };
 }
 

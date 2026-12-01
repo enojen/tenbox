@@ -1,8 +1,14 @@
 import path from "node:path";
 import { errorMessage } from "../../domain/errors/index.ts";
-import { outboxEvent, type TenportEvent, type TenportEventBody } from "../../domain/event.ts";
+import {
+  outboxDir,
+  outboxEvent,
+  outboxEventFile,
+  type TenportEvent,
+  type TenportEventBody,
+} from "../../domain/event.ts";
 import { newEventId, projectId } from "../../domain/ids.ts";
-import { outboxDir, outboxEventFile, projectDir } from "../../domain/taskDirs.ts";
+import { projectDir } from "../../domain/projects.ts";
 import { env, log, type TenportServer } from "../infra/env.ts";
 import { files } from "../infra/files.ts";
 import { failedStatus } from "../infra/http.ts";

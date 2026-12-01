@@ -175,7 +175,7 @@ Layers, later ones win: `tenbox.yaml` (task worktree, else main checkout), then
 
 ```
 domain/       pure code: ids, failure lines, manifest schema, Tenport events,
-              taskDirs.ts (every path under ~/.tenbox), errors/
+              taskDirs.ts (the paths of a task dir), errors/
 cli/          the tenbox CLI; entry cli/main.ts (layers: see CLAUDE.md)
   commands/     one file per CLI command
   application/  use cases

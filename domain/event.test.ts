@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { outboxEvent, taskStarted } from "./event.ts";
+import { outboxDir, outboxEvent, outboxEventFile, taskStarted } from "./event.ts";
 import { projectId, taskId } from "./ids.ts";
 
 const TITLE_MAX_CHARS = 200;
@@ -30,4 +30,10 @@ test("a long title is cut to the characters Tenport keeps", () => {
 test("an outbox event is any JSON, and a text that is not JSON is undefined", () => {
   expect(outboxEvent('{"type":"task.paused"}\n')).toEqual({ type: "task.paused" });
   expect(outboxEvent("{not json")).toBeUndefined();
+});
+
+test("the outbox of a project holds one file per event", () => {
+  const outbox = outboxDir("/h/.tenbox/k7f3qa");
+  expect(outbox).toBe("/h/.tenbox/k7f3qa/outbox");
+  expect(outboxEventFile(outbox, "e1")).toBe("/h/.tenbox/k7f3qa/outbox/e1.json");
 });

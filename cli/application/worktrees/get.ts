@@ -2,7 +2,7 @@ import path from "node:path";
 import { noWorktreeError } from "../../../domain/errors/tasks.ts";
 import type { TaskId } from "../../../domain/ids.ts";
 import type { Manifest } from "../../../domain/manifests.ts";
-import { tenboxDir } from "../../../domain/taskDirs.ts";
+import { taskDirLink } from "../../../domain/taskDirs.ts";
 import { taskBranch, taskWorktreeDir } from "../../../domain/worktrees.ts";
 import { env } from "../../infra/env.ts";
 import { files } from "../../infra/files.ts";
@@ -54,7 +54,7 @@ async function worktreeUnderWtRoot(lookup: WorktreeLookup, id: TaskId): Promise<
   const projects = await files.list(lookup.wtRoot);
   for (const project of projects) {
     const taskWorktree = taskWorktreeDir(lookup.wtRoot, project, id);
-    const started = await files.isDir(tenboxDir(taskWorktree));
+    const started = await files.isDir(taskDirLink(taskWorktree));
     if (started) return taskWorktree;
   }
   return null;

@@ -1,3 +1,4 @@
+import path from "node:path";
 import { z } from "zod";
 import type { ProjectId, TaskId } from "./ids.ts";
 import { jsons } from "./utils.ts";
@@ -60,4 +61,12 @@ export function taskClosed(closed: ClosedTask): TenportEventBody {
 
 export function outboxEvent(text: string): unknown {
   return jsons.parse(text);
+}
+
+export function outboxDir(projectDir: string): string {
+  return path.join(projectDir, "outbox");
+}
+
+export function outboxEventFile(outbox: string, id: string): string {
+  return path.join(outbox, `${id}.json`);
 }

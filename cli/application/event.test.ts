@@ -1,8 +1,8 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 import path from "node:path";
-import { taskClosed, taskStarted } from "../../domain/event.ts";
+import { outboxDir, taskClosed, taskStarted } from "../../domain/event.ts";
 import { projectId, taskId } from "../../domain/ids.ts";
-import { outboxDir, projectDir } from "../../domain/taskDirs.ts";
+import { projectDir } from "../../domain/projects.ts";
 import { files } from "../infra/files.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
 import { type FakeTenport, startFakeTenport, TENPORT_TOKEN } from "../test/tenport.ts";

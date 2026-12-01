@@ -1,49 +1,33 @@
 import path from "node:path";
 import type { ProjectId, TaskId } from "./ids.ts";
+import { projectDir } from "./projects.ts";
 
-/*
- * Every path under the Tenbox home. The readers and schemas of these files live in the file
- * of their concept: `readCheckResult` in checks.ts.
- *
- * ~/.tenbox/<project id>/          projectDir
- *   project.json                   projectFile
- *   outbox/<event id>.json         outboxDir, outboxEventFile
- *   <id>/                          taskDir; `.tenbox` in the task worktree links here
- *     override.yaml                overrideFile
- *     checks.json                  checksFile
- *     checks-full.json             checksFullFile
- *     checks/<name>.log            checkLogsDir, checkLogFile
- */
+export const TASK_DIR_LINK = ".tenbox";
 
-/** `~/.tenbox/<project id>`: holds `project.json` and the task dirs. */
-export function projectDir(tenboxHome: string, id: ProjectId): string {
-  return path.join(tenboxHome, id);
-}
-
-/** `project.json` in a project's folder: its id and name. */
-export const projectFile = (dir: string): string => path.join(dir, "project.json");
-
-export const outboxDir = (dir: string): string => path.join(dir, "outbox");
-
-export const outboxEventFile = (outbox: string, id: string): string =>
-  path.join(outbox, `${id}.json`);
-
-/** `~/.tenbox/<project id>/<id>`: the files of one task; `.tenbox` in its worktree links here. */
 export function taskDir(tenboxHome: string, projectId: ProjectId, id: TaskId): string {
   return path.join(projectDir(tenboxHome, projectId), id);
 }
 
-/** `.tenbox` in a task worktree: the link to its task dir. */
-export const tenboxDir = (taskWorktree: string): string => path.join(taskWorktree, ".tenbox");
+export function taskDirLink(taskWorktree: string): string {
+  return path.join(taskWorktree, TASK_DIR_LINK);
+}
 
-/** `override.yaml` in a `.tenbox/` folder: the last manifest layer. */
-export const overrideFile = (dir: string): string => path.join(dir, "override.yaml");
-/** `checks.json` in a `.tenbox/` folder: the last result of the `fast` tier. */
-export const checksFile = (dir: string): string => path.join(dir, "checks.json");
-/** `checks-full.json` in a `.tenbox/` folder: the last result of the `full` tier. */
-export const checksFullFile = (dir: string): string => path.join(dir, "checks-full.json");
-/** `checks/` in a `.tenbox/` folder: one log per check. */
-export const checkLogsDir = (dir: string): string => path.join(dir, "checks");
-/** `checks/<name>.log` in a `.tenbox/` folder: the output of one check. */
-export const checkLogFile = (dir: string, check: string): string =>
-  path.join(checkLogsDir(dir), `${check}.log`);
+export function overrideFile(dir: string): string {
+  return path.join(dir, "override.yaml");
+}
+
+export function checksFile(dir: string): string {
+  return path.join(dir, "checks.json");
+}
+
+export function checksFullFile(dir: string): string {
+  return path.join(dir, "checks-full.json");
+}
+
+export function checkLogsDir(dir: string): string {
+  return path.join(dir, "checks");
+}
+
+export function checkLogFile(dir: string, check: string): string {
+  return path.join(checkLogsDir(dir), `${check}.log`);
+}

@@ -1,4 +1,3 @@
-import type { TaskId } from "./ids.ts";
 import type { CheckTier } from "./manifests.ts";
 
 /** What `tenbox pr` did with the PR, or why it left the branch alone. */

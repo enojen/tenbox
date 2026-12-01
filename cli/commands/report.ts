@@ -1,5 +1,6 @@
 import path from "node:path";
-import { tenboxDir } from "../../domain/taskDirs.ts";
+import { shortSha } from "../../domain/ids.ts";
+import { taskDirLink } from "../../domain/taskDirs.ts";
 import {
   AGENT_LABEL,
   type NewTask,
@@ -38,9 +39,6 @@ export interface ReportInput extends ReportDraftInput {
 
 /** A report is a bug unless its labels say otherwise. */
 const DEFAULT_LABEL = "bug";
-
-/** Enough of a commit sha to name a tenbox checkout. */
-const SHORT_SHA = 7;
 
 const UNKNOWN_COMMIT = "unknown";
 
@@ -101,7 +99,7 @@ function withDefaultLabel(draft: TaskDraft): TaskDraft {
 /** The task of the worktree the command runs in, if any, and the commit of this tenbox. */
 async function findOrigin(): Promise<TaskOrigin> {
   const head = await git.findHead(env().tenboxRoot);
-  const tenbox = head === null ? UNKNOWN_COMMIT : head.slice(0, SHORT_SHA);
+  const tenbox = head === null ? UNKNOWN_COMMIT : shortSha(head);
   const top = await git.findTopLevel(env().cwd);
   const task = await findTaskId(top);
   return { task, tenbox };
@@ -110,6 +108,6 @@ async function findOrigin(): Promise<TaskOrigin> {
 /** The folder name of a task worktree is its task id; null outside a repository or a task worktree. */
 async function findTaskId(worktree: string | null): Promise<string | null> {
   if (worktree === null) return null;
-  const isTaskWorktree = await files.exists(tenboxDir(worktree));
+  const isTaskWorktree = await files.exists(taskDirLink(worktree));
   return isTaskWorktree ? path.basename(worktree) : null;
 }

@@ -2,7 +2,7 @@ import path from "node:path";
 import { worktreeError } from "../../../domain/errors/git.ts";
 import { errorMessage, noBaseError } from "../../../domain/errors/index.ts";
 import type { Project } from "../../../domain/projects.ts";
-import { tenboxDir } from "../../../domain/taskDirs.ts";
+import { taskDirLink } from "../../../domain/taskDirs.ts";
 import { EXCLUDED_PATHS } from "../../../domain/worktrees.ts";
 import { claudeSettings } from "../../infra/claude/settings.ts";
 import { log } from "../../infra/env.ts";
@@ -25,7 +25,7 @@ export interface WorktreeInput {
 export async function ensure(input: WorktreeInput): Promise<boolean> {
   const { project } = input;
   const created = await addOrReuse(input);
-  await ensureLink(tenboxDir(input.taskWorktree), input.taskDir);
+  await ensureLink(taskDirLink(input.taskWorktree), input.taskDir);
   await git.ensureExcludes(project.commonDir, EXCLUDED_PATHS);
   await claudeSettings.ensureHeadBaseRef(project.mainDir);
   return created;

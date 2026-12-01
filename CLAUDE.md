@@ -65,7 +65,7 @@ One name per concept, in code, docs, prompts and JSON. Code names in brackets.
 | fixed | A baseline failure line that no longer appears. |
 | PR | The GitHub pull request of one task, found by its branch; `tenbox pr` gives it the state `created`, `updated`, `merged` or `conflict` (`PrState`, `TaskPr`). |
 | role | A Tenbox subagent file in `agents/`: worker, reviewer. |
-| command | One tenbox CLI command, the first word after `tenbox`: `start`, `check`, `pr` ...; the command table of `cli/main.ts` takes its name from `COMMAND` (`CommandName`). |
+| command | One tenbox CLI command, the first word after `tenbox`: `start`, `check`, `pr` ...; its name is its key in the command table of `cli/main.ts` (`COMMANDS`). |
 | agent | A coding agent of the user and its account in Tenport: kind `claude-code`, a name, and the claude.ai login that its runs use. `tenbox agent add <name>` adds one, the first is the default; `tenbox agent login [<name>]` sends `~/.claude/.credentials.json` to it, and Tenport writes it to the Secret `agent-<agent id>` and never gives it back (`agents`). |
 | session | A background Claude Code session of one task (`claude --bg` in the task worktree), named by `names.session`; `tenbox start` starts it, `attach` opens the newest, `close` stops them (`sessions`). |
 | Tenport event | `task.started` (`tenbox start`) or `task.closed` (`tenbox close`), sent to `POST <TENPORT_URL>/events` with `TENPORT_TOKEN`; nothing is sent without both (`TenportEvent`, `events.send`). Its names and fields are checked against `cli/test/tenport-openapi.json`, a copy of Tenport's `openapi.json`. |
@@ -136,7 +136,7 @@ The roles carry the general code shape rules (`agents/worker.md`). For this repo
 ```
 domain/     pure code: ids, failure lines, manifest schema, checks, prs, tasks, Tenport events
             (event.ts), worktrees.ts (names of task worktrees and their
-            branches), sessions.ts (session names), taskDirs.ts (every path under ~/.tenbox), commands.ts, utils.ts, errors/ (`index.ts`:
+            branches), sessions.ts (session names), taskDirs.ts (the paths of a task dir), utils.ts, errors/ (`index.ts`:
             `TenboxError`, bad-file, bad-input; one file per kind: git, manifest, prs, tasks,
             tools, usage)
 cli/        tenbox CLI, entry cli/main.ts; cli/args.ts reads the command line

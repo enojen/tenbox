@@ -11,7 +11,7 @@ import {
   checkLogsDir,
   checksFile,
   checksFullFile,
-  tenboxDir,
+  taskDirLink,
 } from "../../domain/taskDirs.ts";
 import { checks } from "../application/checks.ts";
 import { manifests } from "../application/manifests.ts";
@@ -89,7 +89,7 @@ async function prepareRun(input: CheckInput): Promise<TierRun> {
   const { project, manifest } = await projects.get(taskWorktree);
   const base = input.base ?? manifest.base;
   const checkSetup = await getChecks(project.mainDir, taskWorktree, input.tier);
-  const dir = tenboxDir(taskWorktree);
+  const dir = taskDirLink(taskWorktree);
   await files.mkdir(checkLogsDir(dir));
   const { head, baseSha } = await getCommits(taskWorktree, base);
   const timeoutMs = input.timeoutMs;
