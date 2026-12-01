@@ -135,7 +135,7 @@ The roles carry the general code shape rules (`agents/worker.md`). For this repo
 
 ```
 domain/     pure code: ids, failure lines, manifest schema, checks, prs, tasks, Tenport events
-            (event.ts), worktrees.ts (names of task worktrees and their
+            (events.ts), worktrees.ts (names of task worktrees and their
             branches), sessions.ts (session names), taskDirs.ts (the paths of a task dir), utils.ts, errors/ (`index.ts`:
             `TenboxError`, bad-file, bad-input; one file per kind: git, manifest, prs, tasks,
             tools, usage)
@@ -143,7 +143,7 @@ cli/        tenbox CLI, entry cli/main.ts; cli/args.ts reads the command line
   commands/     one file per CLI command, named after it; results.ts is their JSON output;
                 help.ts holds the text of `tenbox help <command>`
   application/  use cases, and one module per glossary concept
-    manifests  projects  worktrees/  setups  sessions  baselines  checks  agents  event
+    manifests  projects  worktrees/  setups  sessions  baselines  checks  agents  events
   infra/        the outside world: files, git, gh, shell, processes, env, clock, poll, nodeErrors,
                 baselineStore, http, tenport (POST /events, the agents);
                 claude/ (background sessions, claudeFiles, credentials, settings)

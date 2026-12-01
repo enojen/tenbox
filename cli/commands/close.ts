@@ -6,10 +6,10 @@ import {
   mergeCommitError,
   unmergedError,
 } from "../../domain/errors/prs.ts";
-import { taskClosed } from "../../domain/event.ts";
+import { taskClosed } from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
 import { taskBranch, taskWorktreeDir } from "../../domain/worktrees.ts";
-import { events } from "../application/event.ts";
+import { events } from "../application/events.ts";
 import { projects } from "../application/projects.ts";
 import { sessions } from "../application/sessions.ts";
 import { worktrees } from "../application/worktrees/index.ts";

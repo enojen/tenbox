@@ -1,11 +1,11 @@
 import { TenboxError } from "../../domain/errors/index.ts";
 import { taskInProgressError } from "../../domain/errors/tasks.ts";
-import { taskStarted } from "../../domain/event.ts";
+import { taskStarted } from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
 import { sessionName } from "../../domain/sessions.ts";
 import { taskDir } from "../../domain/taskDirs.ts";
 import { taskBranch, taskWorktreeDir } from "../../domain/worktrees.ts";
-import { events } from "../application/event.ts";
+import { events } from "../application/events.ts";
 import { manifests } from "../application/manifests.ts";
 import { projects } from "../application/projects.ts";
 import { sessions } from "../application/sessions.ts";

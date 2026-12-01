@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import path from "node:path";
 import { z } from "zod";
-import { type TenportEventBody, taskClosed, taskStarted } from "../../domain/event.ts";
+import { type TenportEventBody, taskClosed, taskStarted } from "../../domain/events.ts";
 import { projectId, taskId } from "../../domain/ids.ts";
 
 const TENPORT_OPENAPI = path.join(import.meta.dir, "../test/tenport-openapi.json");

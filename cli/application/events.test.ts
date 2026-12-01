@@ -1,12 +1,12 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 import path from "node:path";
-import { outboxDir, taskClosed, taskStarted } from "../../domain/event.ts";
+import { outboxDir, taskClosed, taskStarted } from "../../domain/events.ts";
 import { projectId, taskId } from "../../domain/ids.ts";
 import { projectDir } from "../../domain/projects.ts";
 import { files } from "../infra/files.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
 import { type FakeTenport, startFakeTenport, TENPORT_TOKEN } from "../test/tenport.ts";
-import { events } from "./event.ts";
+import { events } from "./events.ts";
 
 const HTTP_BAD_REQUEST = 400;
 const HTTP_CONFLICT = 409;

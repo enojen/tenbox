@@ -1,5 +1,4 @@
 import path from "node:path";
-import { z } from "zod";
 import type { ProjectId, TaskId } from "./ids.ts";
 import { jsons } from "./utils.ts";
 
@@ -7,28 +6,27 @@ const TENPORT_EVENT = { taskStarted: "task.started", taskClosed: "task.closed" }
 
 const TITLE_MAX_CHARS = 200;
 
-const text = z.string().min(1);
+interface TaskStartedBody {
+  type: typeof TENPORT_EVENT.taskStarted;
+  project: ProjectId;
+  task: TaskId;
+  title?: string;
+}
 
-const StampSchema = z.object({ id: text, at: z.iso.datetime() });
+interface TaskClosedBody {
+  type: typeof TENPORT_EVENT.taskClosed;
+  project: ProjectId;
+  task: TaskId;
+}
 
-const TaskStartedBodySchema = z.object({
-  type: z.literal(TENPORT_EVENT.taskStarted),
-  project: text,
-  task: text,
-  title: text.optional(),
-});
+export type TenportEventBody = TaskStartedBody | TaskClosedBody;
 
-const TaskClosedBodySchema = z.object({
-  type: z.literal(TENPORT_EVENT.taskClosed),
-  project: text,
-  task: text,
-});
+interface Stamp {
+  id: string;
+  at: string;
+}
 
-export type TenportEventBody =
-  | z.infer<typeof TaskStartedBodySchema>
-  | z.infer<typeof TaskClosedBodySchema>;
-
-export type TenportEvent = TenportEventBody & z.infer<typeof StampSchema>;
+export type TenportEvent = TenportEventBody & Stamp;
 
 export interface StartedTask {
   project: ProjectId;
@@ -36,10 +34,7 @@ export interface StartedTask {
   title: string | undefined;
 }
 
-export interface ClosedTask {
-  project: ProjectId;
-  task: TaskId;
-}
+export type ClosedTask = Omit<TaskClosedBody, "type">;
 
 export function taskStarted(started: StartedTask): TenportEventBody {
   const { project, task, title } = started;
@@ -59,7 +54,7 @@ export function taskClosed(closed: ClosedTask): TenportEventBody {
   return { type: TENPORT_EVENT.taskClosed, project, task };
 }
 
-export function outboxEvent(text: string): unknown {
+export function readOutboxEvent(text: string): unknown {
   return jsons.parse(text);
 }
 
@@ -67,6 +62,12 @@ export function outboxDir(projectDir: string): string {
   return path.join(projectDir, "outbox");
 }
 
+const OUTBOX_EVENT_EXTENSION = ".json";
+
 export function outboxEventFile(outbox: string, id: string): string {
-  return path.join(outbox, `${id}.json`);
+  return path.join(outbox, `${id}${OUTBOX_EVENT_EXTENSION}`);
+}
+
+export function isOutboxEventFile(name: string): boolean {
+  return name.endsWith(OUTBOX_EVENT_EXTENSION);
 }
