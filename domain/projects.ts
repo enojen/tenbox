@@ -1,5 +1,6 @@
 import path from "node:path";
-import { MAIN_CHECKOUT_DIR } from "./worktrees.ts";
+
+const MAIN_CHECKOUT_DIR = "main";
 
 export interface Project {
   /** `tenbox.yaml` `project:`, else the checkout's directory name, or its parent's when the checkout is `main`. */

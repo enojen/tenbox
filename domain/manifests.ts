@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { issueLines } from "./errors/index.ts";
 import { manifestError } from "./errors/manifest.ts";
-import { isProjectId, isSafeName, projectId } from "./ids.ts";
+import { isProjectId, isSafeName, projectId, type TaskId } from "./ids.ts";
 import { objects } from "./utils.ts";
 
 /** The trackers Tenbox has an adapter for; `none` is no tracker. */
@@ -37,6 +37,10 @@ const GIT_REF_FORBIDDEN = [" ", "\t", "~", "^", ":", "?", "*", "[", "\\", ".."];
 
 function hasOnePlaceholder(template: string): boolean {
   return template.split(ID_PLACEHOLDER).length === 2;
+}
+
+export function fillNameTemplate(template: string, id: TaskId): string {
+  return template.replace(ID_PLACEHOLDER, id);
 }
 
 function usesNone(forbidden: string[]): (template: string) => boolean {

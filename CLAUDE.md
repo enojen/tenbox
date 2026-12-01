@@ -48,7 +48,7 @@ One name per concept, in code, docs, prompts and JSON. Code names in brackets.
 | task id | The tracker's id, `TEN-301`; letters, digits, `_`, `-` (`TaskId`). |
 | project | One repository Tenbox works on; its name comes from `project:` or the directory (`Project`). |
 | project id | The project's id in `tenbox.yaml`: 6 characters, a-z and 0-9, e.g. `k7f3qa`; stays when the name changes (`ProjectId`). |
-| main checkout | The project's own clone, `~/wt/<project>/main` (`mainDir`). |
+| main checkout | The project's own clone, the directory that holds `.git`; by habit `~/wt/<project>/main` (`mainDir`). |
 | worktree root | The directory that holds every project's checkouts, `~/wt` (`wtRoot`). |
 | task worktree | The git worktree of one task, `~/wt/<project>/<id>` (`taskWorktree`). |
 | task dir | Where one task's files live, `~/.tenbox/<project id>/<id>`: `task.md`, `task.json`, the check results and logs; `.tenbox` in the task worktree links to it (`taskDir`). |
@@ -134,8 +134,8 @@ The roles carry the general code shape rules (`agents/worker.md`). For this repo
 
 ```
 domain/     pure code: ids, failure lines, manifest schema, checks, prs, tasks, Tenport events
-            (event.ts), the Tracker port, worktrees.ts (names of worktrees, branches and sessions),
-            taskDirs.ts (every path under ~/.tenbox), commands.ts, utils.ts, errors/ (`index.ts`:
+            (event.ts), the Tracker port, worktrees.ts (names of task worktrees and their
+            branches), sessions.ts (session names), taskDirs.ts (every path under ~/.tenbox), commands.ts, utils.ts, errors/ (`index.ts`:
             `TenboxError`, bad-file, bad-input; one file per kind: git, manifest, prs, tasks,
             tools, usage)
 cli/        tenbox CLI, entry cli/main.ts; cli/args.ts reads the command line
