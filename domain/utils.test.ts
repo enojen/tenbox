@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { z } from "zod";
-import { durations, hashes, jsons, objects, strings } from "./utils.ts";
+import { jsons, objects, strings } from "./utils.ts";
 
 describe("strings.isWholeNumber", () => {
   test("accepts whole numbers", () => {
@@ -9,19 +9,6 @@ describe("strings.isWholeNumber", () => {
   });
   test("rejects everything else", () => {
     for (const s of ["", "-1", "1.5", "12a", " 1"]) expect(strings.isWholeNumber(s)).toBe(false);
-  });
-});
-
-test("durations.minutesBetween rounds to one decimal and is null without a time", () => {
-  expect(durations.minutesBetween("2026-01-01T00:00:00Z", "2026-01-01T00:01:30Z")).toBe(1.5);
-  expect(durations.minutesBetween(null, "2026-01-01T00:00:00Z")).toBeNull();
-});
-
-describe("hashes.sha256Hex", () => {
-  test("gives the SHA-256 of the text in hex", () => {
-    expect(hashes.sha256Hex("abc")).toBe(
-      "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
-    );
   });
 });
 
@@ -49,32 +36,6 @@ describe("jsons.check", () => {
   });
   test("says not JSON when the text is not JSON", () => {
     expect(jsons.check(Shape, "{nope")).toEqual({ ok: false, issues: ["not JSON"] });
-  });
-});
-
-describe("jsons.checkLines", () => {
-  const Shape = z.object({ id: z.string() });
-
-  test("gives the lines that fit the shape; empty lines are not lines", () => {
-    expect(jsons.checkLines(Shape, '{"id":"a"}\n\n{"id":"b"}\n')).toEqual({
-      values: [{ id: "a" }, { id: "b" }],
-      skipped: 0,
-    });
-  });
-  test("counts a line that is not JSON or does not fit the shape as skipped", () => {
-    expect(jsons.checkLines(Shape, '{"id":"a"}\n{nope\n{"id":1}\n')).toEqual({
-      values: [{ id: "a" }],
-      skipped: 2,
-    });
-  });
-  test("does not count a half-written last line, one with no newline after it", () => {
-    expect(jsons.checkLines(Shape, '{"id":"a"}\n{"id":"b')).toEqual({
-      values: [{ id: "a" }],
-      skipped: 0,
-    });
-  });
-  test("keeps a whole last line with no newline after it", () => {
-    expect(jsons.checkLines(Shape, '{"id":"a"}')).toEqual({ values: [{ id: "a" }], skipped: 0 });
   });
 });
 

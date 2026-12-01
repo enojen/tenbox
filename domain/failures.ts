@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { lists, strings } from "./utils.ts";
+import { strings } from "./utils.ts";
 
 /** vitest/jest `FAIL × ✕ ✗`, bun `(fail)`, tsc `error TS1234`: the devbox `wtbase` default. */
 export const DEFAULT_FAILURE_PATTERN = "(^|\\s)(FAIL|\\(fail\\)|×|✕|✗)(\\s|$)|error TS[0-9]+";
@@ -57,7 +57,7 @@ export function parseFailures(
 ): FailureLine[] {
   const lines = commandOutput.split("\n").map(failureLine);
   const matched = lines.filter(isFailureLine(failurePattern));
-  const failures = lists.unique(matched).sort();
+  const failures = [...new Set(matched)].sort();
   if (isCrash(failures, exitCode)) return [buildCrashFailure(lines, exitCode)];
   return failures;
 }

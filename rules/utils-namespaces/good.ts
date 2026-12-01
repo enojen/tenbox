@@ -1,8 +1,7 @@
 const MS_PER_SECOND = 1000;
 
-/** Strings: blank means empty or only whitespace. */
 export const strings = {
-  isNotBlank: (value: unknown): value is string => typeof value === "string" && value.trim() !== "",
+  isWholeNumber: (text: string): boolean => /^[0-9]+$/.test(text),
 };
 
 export const durations = { MS_PER_SECOND };

@@ -39,24 +39,3 @@ test("find gives null and one warning for a file that is not JSON or does not fi
   expect(second.value).toBeNull();
   expect(second.stderr).toStartWith(`warning: ${wrong}: id: `);
 });
-
-test("findLines gives the lines that fit and one warning with the count of the others", async () => {
-  const file = path.join(root, "a.jsonl");
-  await files.write(file, '{"id":"a"}\n{nope\n{"id":1}\n{"id":"b"}\n');
-  const read = await captureStderr(() => claudeFiles.findLines(Shape, file));
-  expect(read).toEqual({
-    value: [{ id: "a" }, { id: "b" }],
-    stderr: `warning: ${file}: 2 line(s) skipped\n`,
-  });
-});
-
-test("findLines gives null with no warning for a missing file, and no warning when every line fits", async () => {
-  const file = path.join(root, "a.jsonl");
-  await files.write(file, '{"id":"a"}\n');
-  const fits = await captureStderr(() => claudeFiles.findLines(Shape, file));
-  const missing = await captureStderr(() =>
-    claudeFiles.findLines(Shape, path.join(root, "b.jsonl")),
-  );
-  expect(fits).toEqual({ value: [{ id: "a" }], stderr: "" });
-  expect(missing).toEqual({ value: null, stderr: "" });
-});

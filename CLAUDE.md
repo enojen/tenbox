@@ -100,15 +100,13 @@ The roles carry the general code shape rules (`agents/worker.md`). For this repo
   A tool's file format or command line lives in `infra/`.
 - Start a process only through `cli/infra/processes.ts` (`rules/no-raw-spawn`).
 - Parse JSON only with `jsons.parse` / `jsons.check` from `domain/utils.ts` (`rules/no-raw-json-parse`).
-- Check JSON text against a schema with `jsons.check(schema, text)`, JSON Lines with
-  `jsons.checkLines(schema, text)` (`rules/use-jsons-check`).
+- Check JSON text against a schema with `jsons.check(schema, text)` (`rules/use-jsons-check`).
   In `domain/`, `read*` reads a file and throws `badFileError` (`bad-file`); `parse*` reads
   `--json` or stdin input and throws `badInputError` (`bad-input`) (`rules/read-file-parse-input`).
   A missing file is null in `application/`; a broken one is an error.
 - A file Claude Code writes (today: the credentials) is read with `claudeFiles.find`
-  or `findLines` in `cli/infra/claude/`, against a schema of only the fields Tenbox reads: missing
-  or broken is null, and broken gives one warning line on stderr. A JSONL line of a type Tenbox
-  does not read passes the schema's catch-all member and is not counted (`rules/claude-files-only`).
+  in `cli/infra/claude/`, against a schema of only the fields Tenbox reads: missing or broken is
+  null, and broken gives one warning line on stderr (`rules/claude-files-only`).
 - Outside `domain/` and `cli/infra/`, read a Tenbox file with a `read*` function in `domain/`
   (`rules/json-readers-in-domain`).
 - Write a JSON file with `files.writeJson` (`rules/write-json-once`).
@@ -126,7 +124,7 @@ The roles carry the general code shape rules (`agents/worker.md`). For this repo
 - `exactOptionalPropertyTypes` is on: `a?: T` = the key may be missing; `a: T | undefined` = the key
   is always set. Never both.
 - Generic helpers live in `domain/utils.ts`, grouped in plural namespaces (`jsons`, `objects`,
-  `strings`, `lists`, `durations`, `hashes`; `rules/utils-namespaces`); search there before writing one. Only pure, general
+  `strings`, `durations`; `rules/utils-namespaces`); search there before writing one. Only pure, general
   functions: no Tenbox concept, no clock, no file system. Error helpers (`errorMessage`,
   `issueLines`, `failedState`) live in `domain/errors/index.ts`.
 - Data that code counts comes from a schema or a JSON file, never from Markdown.
