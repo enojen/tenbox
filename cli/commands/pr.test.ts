@@ -7,9 +7,8 @@ import { taskId } from "../../domain/ids.ts";
 import { files } from "../infra/files.ts";
 import { GH_STATE, type GhPrState } from "../infra/gh.ts";
 import { git } from "../infra/git.ts";
-import { type CliRun, tenbox } from "../test/cli.ts";
+import { tenbox } from "../test/cli.ts";
 import { type FakeAnswer, type FakeTool, fakeTool } from "../test/fakeTools.ts";
-import { startFakeNtfy } from "../test/ntfy.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
 import { openPr } from "./pr.ts";
 
@@ -161,41 +160,7 @@ async function commit(dir: string, name: string): Promise<void> {
   await git.run(["commit", "-q", "-m", name], dir);
 }
 
-const GroupRowsSchema = z.array(z.object({ group: z.number(), state: z.string() }));
-
-const rows = (run: CliRun) => GroupRowsSchema.parse(run.json.groups);
-const states = (run: CliRun) => rows(run).map((g) => [g.group, g.state]);
-
-const RECIPE = { model: "sonnet", effort: "medium", lenses: [], tier: "fast" };
-
-async function writeGroupPlan(): Promise<void> {
-  const plan = {
-    summary: "s",
-    estimated_lines: 10,
-    parts: [
-      { id: "01", difficulty: "easy" },
-      { id: "02", difficulty: "easy" },
-    ],
-    examples: [],
-    decisions: [],
-    lenses: [],
-    questions: [],
-    groups: [
-      { id: 1, name: "feat: first", parts: ["01"], needs: [], recipe: RECIPE },
-      { id: 2, name: "feat: second", parts: ["02"], needs: [1], recipe: RECIPE },
-    ],
-  };
-  await files.write(path.join(taskWorktree, ".tenbox", "plan.json"), JSON.stringify(plan));
-}
-
-async function makeGroupTask(): Promise<string> {
-  await writeGroupPlan();
-  const made = await tenbox(["worktree", "T-1", "--group", "2"], project.mainDir);
-  const groupWorktree = String(made.json.worktree);
-  await commit(taskWorktree, "one.txt");
-  await commit(groupWorktree, "two.txt");
-  return groupWorktree;
-}
+const PR_ONE = { number: 1, url: "https://example.com/pull/1", draft: true };
 
 test("the PR title comes from task.json, not task.md", async () => {
   const dir = path.join(taskWorktree, ".tenbox");
@@ -210,75 +175,35 @@ test("the PR title comes from task.json, not task.md", async () => {
   expect(pr?.title).toBe("T-1 · y");
 });
 
-test("a plan without groups opens one PR whose body starts with the group 1 line", async () => {
+test("a task opens one draft PR of its branch; with no check run the body is empty", async () => {
   await commit(taskWorktree, "b.txt");
   const gh = await installGh();
   const run = await tenbox(["pr", "T-1", "--force"], project.mainDir, gh.env);
-  const [pr] = await gh.prs();
-  expect(String(pr?.body).split("\n")[0]).toBe("tenbox: T-1 group 1");
-  expect(run.json.groups).toEqual([
-    {
-      group: 1,
-      branch: "feat/T-1",
-      state: "created",
-      pr: { number: 1, url: "https://example.com/pull/1", draft: true },
-    },
-  ]);
-});
-
-test("a group whose need is not merged waits and its branch is not pushed", async () => {
-  await makeGroupTask();
-  const gh = await installGh();
-  const run = await tenbox(["pr", "T-1", "--force"], project.mainDir, gh.env);
   const prs = await gh.prs();
-  expect(states(run)).toEqual([
-    [1, "created"],
-    [2, "waiting"],
-  ]);
-  expect(prs.map((p) => p.title)).toEqual(["T-1 · feat: first"]);
-  expect(String(prs[0]?.body).split("\n")[0]).toBe("tenbox: T-1 group 1");
   const pushed = await originBranches();
-  expect(pushed.includes("feat/T-1-2")).toBe(false);
+  expect(prs).toHaveLength(1);
+  expect([prs[0]?.headRefName, prs[0]?.isDraft, prs[0]?.body]).toEqual(["feat/T-1", true, ""]);
+  expect(run.json).toEqual({
+    ok: true,
+    task: "T-1",
+    branch: "feat/T-1",
+    state: "created",
+    pr: PR_ONE,
+  });
+  expect(pushed.includes("feat/T-1")).toBe(true);
 });
 
-test("a second run updates the PR and sends no notification", async () => {
-  const ntfy = startFakeNtfy();
-  await files.write(
-    path.join(taskWorktree, ".tenbox", "override.yaml"),
-    `notify: { ntfy: "${ntfy.url}" }\n`,
-  );
-  await makeGroupTask();
+test("a second run updates the PR and opens no second one", async () => {
+  await commit(taskWorktree, "b.txt");
   const gh = await installGh();
   await tenbox(["pr", "T-1", "--force"], project.mainDir, gh.env);
-  const afterCreate = [...ntfy.lines()];
+  await commit(taskWorktree, "c.txt");
   const second = await tenbox(["pr", "T-1", "--force"], project.mainDir, gh.env);
-  const afterUpdate = [...ntfy.lines()];
-  ntfy.stop();
-  expect(rows(second)[0]?.state).toBe("updated");
-  expect(afterCreate).toEqual([
-    "demo · T-1 · pr-opened · https://example.com/pull/1 → tenbox close T-1",
-  ]);
-  expect(afterUpdate).toEqual(afterCreate);
-});
-
-test("a group PR is found by its body line when the head branch differs", async () => {
-  await commit(taskWorktree, "b.txt");
-  const gh = await installGh();
-  const db = path.join(project.root, "gh-state", "prs.json");
-  const line = "tenbox: T-1 group 1";
-  const other = {
-    number: 7,
-    url: "https://example.com/pull/7",
-    isDraft: false,
-    state: GH_STATE.open,
-  };
-  await files.write(
-    db,
-    JSON.stringify([{ ...other, headRefName: "renamed", title: "old", body: `${line}\n\ntext` }]),
-  );
-  const run = await tenbox(["pr", "T-1", "--force"], project.mainDir, gh.env);
   const prs = await gh.prs();
-  expect([rows(run)[0]?.state, prs.length, prs[0]?.title]).toEqual(["updated", 1, "T-1 · x"]);
+  const pushed = await git.run(["log", "--format=%s", "-1", "feat/T-1"], origin);
+  expect([second.code, second.json.state, second.json.pr]).toEqual([0, "updated", PR_ONE]);
+  expect(prs).toHaveLength(1);
+  expect(pushed).toBe("c.txt");
 });
 
 test("gh pr list output that does not fit is a gh error that names the field, and nothing is created", async () => {
@@ -293,7 +218,7 @@ test("gh pr list output that does not fit is a gh error that names the field, an
   expect(run.json.error).toStartWith("gh pr list failed: output does not fit: 0.isDraft: ");
 });
 
-test("a PR with no body line is found by its branch", async () => {
+test("an open PR that tenbox did not create is found by its branch and updated", async () => {
   await commit(taskWorktree, "b.txt");
   const gh = await installGh();
   const db = path.join(project.root, "gh-state", "prs.json");
@@ -304,77 +229,35 @@ test("a PR with no body line is found by its branch", async () => {
   );
   const run = await tenbox(["pr", "T-1", "--force"], project.mainDir, gh.env);
   const prs = await gh.prs();
-  expect([rows(run)[0]?.state, prs.length]).toEqual(["updated", 1]);
+  expect([run.json.state, prs.length, prs[0]?.title]).toEqual(["updated", 1, "T-1 · x"]);
+  expect(run.json.pr).toEqual({ number: 3, url: "https://example.com/pull/3", draft: true });
 });
 
-test("a group whose need is merged gets its PR", async () => {
-  await makeGroupTask();
-  const gh = await installGh();
-  await tenbox(["pr", "T-1", "--force"], project.mainDir, gh.env);
+/** Squash merges the task branch on origin: one commit with its file on main. */
+async function squashMerge(name: string): Promise<void> {
   await git.run(["push", "-q", "origin", "main"], project.mainDir);
-  await gh.setState("feat/T-1", GH_STATE.merged);
-  const run = await tenbox(["pr", "T-1", "--force"], project.mainDir, gh.env);
-  expect(states(run)).toEqual([
-    [1, "merged"],
-    [2, "created"],
-  ]);
-});
-
-/** Group 2 starts after the commit of group 1, so its branch holds that commit too. */
-async function makeStackedGroups(): Promise<string> {
-  await writeGroupPlan();
-  await commit(taskWorktree, "one.txt");
-  const made = await tenbox(["worktree", "T-1", "--group", "2"], project.mainDir);
-  const groupWorktree = String(made.json.worktree);
-  await commit(groupWorktree, "two.txt");
-  return groupWorktree;
-}
-
-/** Squash merges group 1 on origin: one commit with its files on main. */
-async function squashGroupOne(text: string): Promise<void> {
-  await git.run(["push", "-q", "origin", "main"], project.mainDir);
-  await files.write(path.join(project.mainDir, "one.txt"), text);
-  await git.run(["add", "one.txt"], project.mainDir);
-  await git.run(["commit", "-q", "-m", "feat: first (#1)"], project.mainDir);
+  await commit(project.mainDir, name);
   await git.run(["push", "-q", "origin", "main"], project.mainDir);
 }
 
-test("a waiting group is rebased onto the base after its need is squash merged", async () => {
-  await makeStackedGroups();
+test("a squash merged PR gives merged, also when the base holds its changes, and pushes nothing", async () => {
+  await commit(taskWorktree, "b.txt");
   const gh = await installGh();
   await tenbox(["pr", "T-1", "--force"], project.mainDir, gh.env);
-  await squashGroupOne("one.txt\n");
+  await squashMerge("b.txt");
   await gh.setState("feat/T-1", GH_STATE.merged);
+  const before = await git.run(["rev-parse", "feat/T-1"], origin);
   const run = await tenbox(["pr", "T-1", "--force"], project.mainDir, gh.env);
-  const own = await git.run(["log", "--format=%s", "main..feat/T-1-2"], origin);
+  const after = await git.run(["rev-parse", "feat/T-1"], origin);
   const prs = await gh.prs();
-  expect(states(run)).toEqual([
-    [1, "merged"],
-    [2, "created"],
-  ]);
-  expect(own).toBe("two.txt");
-  expect(String(prs[1]?.body).split("\n")[0]).toBe("tenbox: T-1 group 2");
-});
-
-test("a rebase conflict gives the group conflict with the files and pushes nothing", async () => {
-  const groupWorktree = await makeStackedGroups();
-  await files.write(path.join(groupWorktree, "one.txt"), "group 2\n");
-  await git.run(["commit", "-q", "-am", "edit one"], groupWorktree);
-  const before = await git.findHead(groupWorktree);
-  const gh = await installGh();
-  await tenbox(["pr", "T-1", "--force"], project.mainDir, gh.env);
-  await squashGroupOne("main\n");
-  await gh.setState("feat/T-1", GH_STATE.merged);
-  const run = await tenbox(["pr", "T-1", "--force"], project.mainDir, gh.env);
-  const after = await git.findHead(groupWorktree);
-  const pushed = await originBranches();
-  expect([run.code, run.json.ok]).toEqual([0, true]);
-  expect(run.json.groups).toEqual([
-    expect.objectContaining({ group: 1, state: "merged" }),
-    { group: 2, branch: "feat/T-1-2", state: "conflict", pr: null, files: ["one.txt"] },
-  ]);
-  expect(after).toBe(before);
-  expect(pushed.includes("feat/T-1-2")).toBe(false);
+  expect(run.json).toEqual({
+    ok: true,
+    task: "T-1",
+    branch: "feat/T-1",
+    state: "merged",
+    pr: PR_ONE,
+  });
+  expect([run.code, prs.length, after]).toEqual([0, 1, before]);
 });
 
 /** Main moves on origin with its own change of `a.txt`. */
@@ -393,17 +276,35 @@ test("an open PR whose branch conflicts with the moved base gives conflict with 
   await commit(taskWorktree, "b.txt");
   const run = await tenbox(["pr", "T-1", "--force"], project.mainDir, gh.env);
   const pushed = await git.run(["log", "--format=%s", "-1", "feat/T-1"], origin);
-  expect([run.code, run.json.ok]).toEqual([0, true]);
-  expect(run.json.groups).toEqual([
-    {
-      group: 1,
-      branch: "feat/T-1",
-      state: "conflict",
-      pr: { number: 1, url: "https://example.com/pull/1", draft: true },
-      files: ["a.txt"],
-    },
-  ]);
+  expect(run.code).toBe(0);
+  expect(run.json).toEqual({
+    ok: true,
+    task: "T-1",
+    branch: "feat/T-1",
+    state: "conflict",
+    pr: PR_ONE,
+    files: ["a.txt"],
+  });
   expect(pushed).toBe("task edit");
+});
+
+test("a branch with no PR yet that conflicts with the moved base gives conflict with pr null and pushes nothing", async () => {
+  await files.write(path.join(taskWorktree, "a.txt"), "task\n");
+  await git.run(["commit", "-q", "-am", "task edit"], taskWorktree);
+  await git.run(["push", "-q", "origin", "main"], project.mainDir);
+  await moveMain("main\n");
+  const gh = await installGh();
+  const run = await tenbox(["pr", "T-1", "--force"], project.mainDir, gh.env);
+  const pushed = await originBranches();
+  const prs = await gh.prs();
+  expect([run.code, run.json.state, run.json.pr, run.json.files]).toEqual([
+    0,
+    "conflict",
+    null,
+    ["a.txt"],
+  ]);
+  expect(pushed.includes("feat/T-1")).toBe(false);
+  expect(prs).toEqual([]);
 });
 
 test("a branch that merges cleanly into the moved base is updated", async () => {
@@ -412,59 +313,23 @@ test("a branch that merges cleanly into the moved base is updated", async () => 
   await tenbox(["pr", "T-1", "--force"], project.mainDir, gh.env);
   await moveMain("main\n");
   const run = await tenbox(["pr", "T-1", "--force"], project.mainDir, gh.env);
-  expect(states(run)).toEqual([[1, "updated"]]);
+  expect([run.code, run.json.state]).toEqual([0, "updated"]);
 });
 
 test("tenbox pr never merges a PR", async () => {
-  await makeStackedGroups();
+  await commit(taskWorktree, "b.txt");
   const gh = await installGh();
   await tenbox(["pr", "T-1", "--force"], project.mainDir, gh.env);
-  await squashGroupOne("one.txt\n");
+  await tenbox(["pr", "T-1", "--force", "--ready"], project.mainDir, gh.env);
+  await squashMerge("b.txt");
   await gh.setState("feat/T-1", GH_STATE.merged);
   await tenbox(["pr", "T-1", "--force"], project.mainDir, gh.env);
-  const log = await files.read(path.join(project.root, "gh-state", "calls.log"));
-  expect(log?.includes('"merge"')).toBe(false);
+  const log = await gh.calls();
+  expect(log).toContain('"create"');
+  expect(log.includes('"merge"')).toBe(false);
 });
 
-test("a reused group branch keeps only its own commits after its need is squash merged", async () => {
-  const groupWorktree = await makeStackedGroups();
-  await git.run(["worktree", "remove", "--force", groupWorktree], project.mainDir);
-  const gh = await installGh();
-  await tenbox(["pr", "T-1", "--force"], project.mainDir, gh.env);
-  await squashGroupOne("one.txt\n");
-  await gh.setState("feat/T-1", GH_STATE.merged);
-  const run = await tenbox(["pr", "T-1", "--force"], project.mainDir, gh.env);
-  const own = await git.run(["log", "--format=%s", "main..feat/T-1-2"], origin);
-  expect(states(run)).toEqual([
-    [1, "merged"],
-    [2, "created"],
-  ]);
-  expect(own).toBe("two.txt");
-});
-
-test("a rebased group is checked again at its new head, so pr --ready needs no tenbox check", async () => {
-  await makeStackedGroups();
-  await runChecks();
-  const second = await tenbox(["check", "T-1", "--group", "2"], project.mainDir);
-  expect(second.json.ok).toBe(true);
-  const gh = await installGh();
-  await tenbox(["pr", "T-1"], project.mainDir, gh.env);
-  await squashGroupOne("one.txt\n");
-  await gh.setState("feat/T-1", GH_STATE.merged);
-  await tenbox(["pr", "T-1"], project.mainDir, gh.env);
-  const ready = await tenbox(["pr", "T-1", "--ready"], project.mainDir, gh.env);
-  expect([ready.code, ready.json.code]).toEqual([0, undefined]);
-  expect(ready.json.groups).toEqual([
-    expect.objectContaining({ group: 1, state: "merged" }),
-    expect.objectContaining({
-      group: 2,
-      state: "updated",
-      pr: expect.objectContaining({ draft: false }),
-    }),
-  ]);
-});
-
-/** Runs `tenbox check` with one passing check, so the round has a checks.json. */
+/** Runs `tenbox check` with one passing check, so the task has a checks.json. */
 async function runChecks() {
   const override = path.join(taskWorktree, ".tenbox", "override.yaml");
   await files.write(override, "checks:\n  ok: 'true'\n");
@@ -472,6 +337,26 @@ async function runChecks() {
   expect(run.json.ok).toBe(true);
   return run;
 }
+
+test("--ready marks the open draft PR ready, with the checks at HEAD and no --force", async () => {
+  await commit(taskWorktree, "b.txt");
+  await runChecks();
+  const gh = await installGh();
+  const created = await tenbox(["pr", "T-1"], project.mainDir, gh.env);
+  const ready = await tenbox(["pr", "T-1", "--ready"], project.mainDir, gh.env);
+  const calls = await gh.calls();
+  expect(created.json.pr).toEqual(PR_ONE);
+  expect([ready.code, ready.json.code, ready.json.state]).toEqual([0, undefined, "updated"]);
+  expect(ready.json.pr).toEqual({ ...PR_ONE, draft: false });
+  expect(calls).toContain('["pr","ready","1"]');
+});
+
+test("--ready on the first run creates a PR that is not a draft", async () => {
+  await commit(taskWorktree, "b.txt");
+  const gh = await installGh();
+  const run = await tenbox(["pr", "T-1", "--force", "--ready"], project.mainDir, gh.env);
+  expect([run.json.state, run.json.pr]).toEqual(["created", { ...PR_ONE, draft: false }]);
+});
 
 test("a commit after the last tenbox check is refused with checks-stale and nothing is pushed", async () => {
   await commit(taskWorktree, "b.txt");
@@ -501,7 +386,7 @@ test("a failed full tier is in the PR body with its new failures", async () => {
   const gh = await installGh();
   await tenbox(["pr", "T-1"], project.mainDir, gh.env);
   const [pr] = await gh.prs();
-  expect(String(pr?.body)).toContain(
+  expect(String(pr?.body)).toBe(
     "## Checks\n\n### fast tier\n\nall 1 check(s) pass with no new failures\n\n### full tier\n\ne2e: 1 new failure(s)\n  FAIL  e2e boom",
   );
 });
@@ -513,18 +398,19 @@ test("a PR with both tiers green says so for each tier", async () => {
   await tenbox(["pr", "T-1"], project.mainDir, gh.env);
   const [pr] = await gh.prs();
   const pass = "all 1 check(s) pass with no new failures";
-  expect(String(pr?.body)).toContain(
+  expect(String(pr?.body)).toBe(
     `## Checks\n\n### fast tier\n\n${pass}\n\n### full tier\n\n${pass}`,
   );
 });
 
-test("--force pushes a stale group and creates the PR", async () => {
+test("--force pushes a stale branch and creates the PR", async () => {
   await commit(taskWorktree, "b.txt");
   await runChecks();
   await commit(taskWorktree, "c.txt");
   const gh = await installGh();
   const run = await tenbox(["pr", "T-1", "--force"], project.mainDir, gh.env);
-  expect([run.code, rows(run)[0]?.state]).toEqual([0, "created"]);
+  const pushed = await git.run(["log", "--format=%s", "-1", "feat/T-1"], origin);
+  expect([run.code, run.json.state, pushed]).toEqual([0, "created", "c.txt"]);
 });
 
 test("after tenbox check at HEAD the PR is created without --force", async () => {
@@ -532,28 +418,25 @@ test("after tenbox check at HEAD the PR is created without --force", async () =>
   await runChecks();
   const gh = await installGh();
   const run = await tenbox(["pr", "T-1"], project.mainDir, gh.env);
-  expect([run.code, rows(run)[0]?.state]).toEqual([0, "created"]);
+  expect([run.code, run.json.state]).toEqual([0, "created"]);
 });
 
-test("a group with no checks.json is refused with checks-stale", async () => {
+test("a task with no checks.json is refused with checks-stale", async () => {
   await commit(taskWorktree, "b.txt");
   const gh = await installGh();
   const run = await tenbox(["pr", "T-1"], project.mainDir, gh.env);
   expect([run.code, run.json.code]).toEqual([1, "checks-stale"]);
 });
 
-const CiGroupsSchema = z.array(z.object({ ci: z.unknown().optional() }).passthrough());
+const CiDetailsSchema = z.object({ ci: z.object({ state: z.string() }) });
 
-const CiRowsSchema = z.array(z.object({ ci: z.object({ state: z.string() }).optional() }));
-
-test("--wait puts the CI checks on the pushed group", async () => {
+test("--wait puts the CI checks on the result of the pushed PR", async () => {
   await commit(taskWorktree, "b.txt");
   const gh = await installGh();
   await gh.setChecks("lint\tpass\t1m\thttps://x/1\nunit\tpass\t2m\thttps://x/2\n", 0);
   const run = await tenbox(["pr", "T-1", "--force", "--wait"], project.mainDir, gh.env);
-  expect([run.code, run.json.ok]).toEqual([0, true]);
-  expect(rows(run)).toHaveLength(1);
-  expect(CiGroupsSchema.parse(run.json.groups)[0]?.ci).toEqual({
+  expect([run.code, run.json.ok, run.json.state]).toEqual([0, true, "created"]);
+  expect(run.json.ci).toEqual({
     state: "pass",
     checks: [
       { name: "lint", state: "pass", time: "1m", url: "https://x/1" },
@@ -567,17 +450,19 @@ test("--wait with a failed check exits 1 with ci-failed and the pr result in det
   const gh = await installGh();
   await gh.setChecks("unit\tfail\t2m\thttps://x/2\n", 1);
   const run = await tenbox(["pr", "T-1", "--force", "--wait"], project.mainDir, gh.env);
-  const details = z.object({ groups: CiRowsSchema }).parse(run.json.details);
+  const details = CiDetailsSchema.parse(run.json.details);
   expect([run.code, run.json.ok, run.json.code]).toEqual([1, false, "ci-failed"]);
-  expect(details.groups[0]?.ci?.state).toBe("fail");
+  expect(details.ci.state).toBe("fail");
+  expect(run.json.details).toMatchObject({ task: "T-1", state: "created", pr: PR_ONE });
 });
 
-test("without --wait the group has no ci key and gh pr checks is never called", async () => {
+test("without --wait the result has no ci key and gh pr checks is never called", async () => {
   await commit(taskWorktree, "b.txt");
   const gh = await installGh();
   const run = await tenbox(["pr", "T-1", "--force"], project.mainDir, gh.env);
   const calls = await gh.calls();
-  expect(Object.keys(CiGroupsSchema.parse(run.json.groups)[0] ?? {})).not.toContain("ci");
+  expect(run.json.state).toBe("created");
+  expect(Object.keys(run.json)).not.toContain("ci");
   expect(calls.includes('"checks"')).toBe(false);
 });
 
@@ -628,14 +513,10 @@ test("--wait with checks that stay pending times out with ci-timeout and the pen
   expect(caught).toMatchObject({
     code: "ci-timeout",
     details: {
-      groups: [
-        {
-          ci: {
-            state: "pending",
-            checks: [{ name: "unit", state: "pending", time: "0", url: "https://x/2" }],
-          },
-        },
-      ],
+      ci: {
+        state: "pending",
+        checks: [{ name: "unit", state: "pending", time: "0", url: "https://x/2" }],
+      },
     },
   });
   expect(slept).toBeGreaterThanOrEqual(HALF_HOUR_MS);
@@ -647,7 +528,7 @@ test("--wait with no checks gives ci none after the register window and exits 0"
   await gh.setChecks("", 0);
   const { result, caught, slept } = await waitOnFakeClock(gh.env);
   expect(caught).toBeNull();
-  expect(result?.groups[0]?.ci).toEqual({ state: "none", checks: [] });
+  expect(result?.ci).toEqual({ state: "none", checks: [] });
   expect(slept).toBeGreaterThanOrEqual(2 * ONE_MINUTE_MS);
   expect(slept).toBeLessThan(HALF_HOUR_MS);
 });
@@ -662,21 +543,7 @@ test("--wait keeps polling through a pending line until the checks pass", async 
   ]);
   const { result, caught, slept } = await waitOnFakeClock(gh.env);
   expect(caught).toBeNull();
-  expect(result?.groups[0]?.ci?.state).toBe("pass");
+  expect(result?.ci?.state).toBe("pass");
   expect(slept).toBeGreaterThan(0);
   expect(slept).toBeLessThan(HALF_HOUR_MS);
-});
-
-test("a plan.json that is no longer valid is bad-file and pushes nothing", async () => {
-  await makeGroupTask();
-  const file = path.join(taskWorktree, ".tenbox", "plan.json");
-  const text = await files.read(file);
-  const { examples: _examples, ...plan } = JSON.parse(text ?? "null");
-  await files.write(file, JSON.stringify({ ...plan, criteria: ["c"] }));
-  const gh = await installGh();
-  const run = await tenbox(["pr", "T-1", "--force"], project.mainDir, gh.env);
-  const branches = await originBranches();
-  expect([run.code, run.json.ok, run.json.code]).toEqual([1, false, "bad-file"]);
-  expect(run.json.error).toContain("examples");
-  expect(branches).toBe("");
 });

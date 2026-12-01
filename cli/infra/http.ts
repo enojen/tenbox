@@ -159,7 +159,7 @@ export function endpointError(
 }
 
 /** The failed answer of an HTTP error; null for a network error or any other error. */
-export function failedAnswer(error: unknown): HttpFailure | null {
+function failedAnswer(error: unknown): HttpFailure | null {
   if (!(error instanceof TenboxError)) return null;
   const parsed = HttpFailureSchema.safeParse(error.details);
   return parsed.success ? parsed.data : null;

@@ -1,5 +1,4 @@
 import { spyOn } from "bun:test";
-import type { CheckResult } from "../../domain/checks.ts";
 import { readTaskFile } from "../../domain/tasks.ts";
 import { files } from "../infra/files.ts";
 
@@ -7,23 +6,6 @@ import { files } from "../infra/files.ts";
 export async function readStatus(taskJson: string): Promise<string | null> {
   const text = await files.read(taskJson);
   return text === null ? null : readTaskFile(text, taskJson).status;
-}
-
-/** A `checks.json` of round 1 with no checks; `fields` replace the defaults. */
-export function checkResult(fields: Partial<CheckResult>): CheckResult {
-  return {
-    ok: true,
-    task: "T-1",
-    round: 1,
-    worktree: "/wt/demo/T-1",
-    commit: "c",
-    base: { ref: "main", sha: "b" },
-    checks: [],
-    summary: "all pass",
-    file: ".tenbox/rounds/1/checks.json",
-    tier: "fast",
-    ...fields,
-  };
 }
 
 /** What `read` gave and what it wrote to stderr meanwhile. */

@@ -1,8 +1,6 @@
 import path from "node:path";
-import type { DiffFile } from "../../domain/diffs.ts";
 import { gitFailedError } from "../../domain/errors/git.ts";
 import type { TenboxError } from "../../domain/errors/index.ts";
-import { durations, strings } from "../../domain/utils.ts";
 import { files } from "./files.ts";
 import { type ProcessResult, processes } from "./processes.ts";
 
@@ -21,12 +19,7 @@ export const git = {
   findMergeBase,
   findTopLevel,
   findBranch,
-  findConfig,
-  findBranchCreated,
-  listDiffFiles,
-  listGeneratedFiles,
   findCommonDir,
-  findMainDir,
   findCommit,
   refExists,
   branchExists,
@@ -39,7 +32,6 @@ export const git = {
   listMergeConflicts,
   isAncestor,
   push,
-  forcePush,
   pull,
   remoteBranchExists,
   findRemoteUrl,
@@ -47,23 +39,11 @@ export const git = {
   fetch,
   fastForwardBranch,
   addDetachedWorktree,
-  merge,
-  rebaseOnto,
   ensureExcludes,
   hasFileChanges,
-  listChangedPaths,
-  listDirtyPaths,
 };
 
 const GIT_LOCALE = "C";
-const REFLOG_TIME = /@\{(\d+)\}$/;
-const BINARY_COUNT = "-";
-const GENERATED_ATTR = "linguist-generated";
-const GENERATED_VALUES = ["set", "true"];
-/** `check-attr -z` prints path, attribute and value, each ended by NUL. */
-const ATTR_FIELDS = 3;
-/** `XY ` before the path in `status --porcelain`. */
-const STATUS_PREFIX = 3;
 const NOT_A_REPOSITORY = "not a git repository";
 
 /** Decides from a failed git result whether it is the expected "not found" answer. */
@@ -124,56 +104,6 @@ async function findCommonDir(dir: string): Promise<string | null> {
   const common = await find(["rev-parse", "--git-common-dir"], dir, outsideRepository);
   return common === null ? null : path.resolve(dir, common);
 }
-
-/** The main checkout: the directory that holds the shared `.git`; null outside a repository. */
-async function findMainDir(dir: string): Promise<string | null> {
-  const common = await findCommonDir(dir);
-  return common === null ? null : path.dirname(common);
-}
-
-/** Null when the key is not set. */
-function findConfig(dir: string, key: string): Promise<string | null> {
-  return find(["config", "--get", key], dir, exitedWithOne);
-}
-
-/** ISO time of the oldest reflog entry of the branch; null without a branch or a reflog. */
-async function findBranchCreated(dir: string, branch: string): Promise<string | null> {
-  const exists = await branchExists(dir, branch);
-  if (!exists) return null;
-  const log = await run(["log", "-g", "--date=unix", "--format=%gd", `refs/heads/${branch}`], dir);
-  const oldest = strings.lastNonEmptyLine(log.split("\n"));
-  const seconds = oldest === undefined ? undefined : REFLOG_TIME.exec(oldest)?.[1];
-  return seconds === undefined
-    ? null
-    : new Date(Number(seconds) * durations.MS_PER_SECOND).toISOString();
-}
-
-/** What the branch changed since it left `base`, from `git diff --numstat base...branch`. */
-async function listDiffFiles(dir: string, base: string, branch: string): Promise<DiffFile[]> {
-  const numstat = await run(["diff", "--numstat", `${base}...${branch}`], dir);
-  const lines = numstat.split("\n").filter((line) => line !== "");
-  return lines.map(parseNumstatLine);
-}
-
-/** The paths whose `linguist-generated` attribute is set; `dir` decides which `.gitattributes` apply. */
-async function listGeneratedFiles(dir: string, paths: string[]): Promise<string[]> {
-  if (paths.length === 0) return [];
-  const out = await run(["check-attr", "-z", GENERATED_ATTR, "--", ...paths], dir);
-  const fields = out.split("\0");
-  const generated: string[] = [];
-  for (let i = 0; i + 2 < fields.length; i += ATTR_FIELDS) {
-    if (GENERATED_VALUES.includes(fields[i + 2] ?? "")) generated.push(fields[i] ?? "");
-  }
-  return generated;
-}
-
-/** `added<TAB>removed<TAB>path`; a binary file shows `-` for both counts. */
-function parseNumstatLine(line: string): DiffFile {
-  const [added = "", removed = "", ...rest] = line.split("\t");
-  return { added: lineCount(added), removed: lineCount(removed), path: rest.join("\t") };
-}
-
-const lineCount = (count: string): number => (count === BINARY_COUNT ? 0 : Number(count));
 
 /** The sha of `ref`, or null when it does not exist. */
 function findCommit(dir: string, ref: string): Promise<string | null> {
@@ -245,11 +175,6 @@ async function push(dir: string, branch: string): Promise<void> {
   await run(["push", "-u", "origin", branch], dir);
 }
 
-/** Pushes the rebased branch; refuses when `origin` has commits this checkout has not fetched. */
-async function forcePush(dir: string, branch: string): Promise<void> {
-  await run(["push", "-u", "--force-with-lease", "origin", branch], dir);
-}
-
 /** Moves the checked-out `base` of `dir` to `origin/<base>`; throws unless it is a fast-forward. */
 async function pull(dir: string, base: string): Promise<void> {
   await run(["pull", "--quiet", "--ff-only", "origin", base], dir);
@@ -297,33 +222,6 @@ async function addDetachedWorktree(mainDir: string, worktree: string, ref: strin
   await run(["worktree", "add", "--detach", worktree, ref], mainDir);
 }
 
-/** A merge commit needs an author; the user's own git config is not required. */
-const MERGE_IDENTITY = ["-c", "user.name=Tenbox", "-c", "user.email=tenbox@localhost"];
-
-/** Merges `ref` into HEAD. Returns the conflicted files, empty after a clean merge. */
-async function merge(dir: string, ref: string): Promise<string[]> {
-  const args = [...MERGE_IDENTITY, "merge", "--no-edit", ref];
-  const result = await runRaw(args, dir);
-  if (result.code === 0) return [];
-  const out = await run(["diff", "--name-only", "--diff-filter=U"], dir);
-  if (out === "") throw gitError(args, result);
-  return out.split("\n");
-}
-
-/**
- * Replays the commits after `start` onto `onto`. On a conflict it aborts, so the branch is as
- * before, and returns the conflicted files; empty after a clean rebase.
- */
-async function rebaseOnto(dir: string, onto: string, start: string): Promise<string[]> {
-  const args = [...MERGE_IDENTITY, "rebase", "--onto", onto, start];
-  const result = await runRaw(args, dir);
-  if (result.code === 0) return [];
-  const out = await run(["diff", "--name-only", "--diff-filter=U"], dir);
-  await run(["rebase", "--abort"], dir);
-  if (out === "") throw gitError(args, result);
-  return out.split("\n");
-}
-
 /** Adds the missing patterns to `<commonDir>/info/exclude`; returns the ones added. */
 async function ensureExcludes(commonDir: string, patterns: readonly string[]): Promise<string[]> {
   const file = path.join(commonDir, "info", "exclude");
@@ -340,23 +238,4 @@ async function ensureExcludes(commonDir: string, patterns: readonly string[]): P
 async function hasFileChanges(dir: string, file: string): Promise<boolean> {
   const status = await run(["status", "--porcelain", "--", file], dir);
   return status !== "";
-}
-
-/** The paths of `paths` that differ between the commits `from` and `to`. */
-async function listChangedPaths(
-  dir: string,
-  range: { from: string; to: string },
-  paths: string[],
-): Promise<string[]> {
-  const out = await run(["diff", "--name-only", range.from, range.to, "--", ...paths], dir);
-  return out === "" ? [] : out.split("\n");
-}
-
-/** The paths of `paths` with staged, unstaged or untracked changes. */
-async function listDirtyPaths(dir: string, paths: string[]): Promise<string[]> {
-  const args = ["status", "--porcelain", "--", ...paths];
-  const result = await runRaw(args, dir);
-  if (result.code !== 0) throw gitError(args, result);
-  const lines = result.stdout.split("\n").filter((line) => line !== "");
-  return lines.map((line) => line.slice(STATUS_PREFIX));
 }

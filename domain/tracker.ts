@@ -50,7 +50,7 @@ export interface CommentRequest {
 }
 
 /** The title and the three sections of a task Tenbox opens: why, what, and when it is done. */
-export const TaskDraftSchema = z.object({
+const TaskDraftSchema = z.object({
   title: z.string().min(1),
   why: z.string().min(1),
   what: z.string().min(1),
@@ -86,7 +86,7 @@ export interface TaskPlace {
 }
 
 /** A task in the tracker, by its id and its page. */
-export const TaskRefSchema = z.object({ id: z.string(), url: z.string() });
+const TaskRefSchema = z.object({ id: z.string(), url: z.string() });
 
 export type TaskRef = z.infer<typeof TaskRefSchema>;
 

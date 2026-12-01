@@ -6,8 +6,6 @@ import {
   parseFailures,
 } from "../../domain/failures.ts";
 import type { Project } from "../../domain/projects.ts";
-import { roundNumbers } from "../../domain/rounds.ts";
-import { checksFile, roundDir, roundsDir } from "../../domain/taskDirs.ts";
 import { elapsedMs } from "../infra/clock.ts";
 import { log } from "../infra/env.ts";
 import { files } from "../infra/files.ts";
@@ -16,9 +14,9 @@ import { type BaselineHit, baselines } from "./baselines.ts";
 
 /**
  * One check run and judged: only failures the base commit did not have count. `find` reads what
- * `tenbox check` wrote to a round.
+ * `tenbox check` wrote.
  */
-export const checks = { run, summarize, find, findLatest };
+export const checks = { run, summarize, find };
 
 interface CheckRequest {
   project: Project;
@@ -133,13 +131,4 @@ function describeFlaky(outcome: CheckOutcome): string {
 async function find(file: string): Promise<CheckResult | null> {
   const text = await files.read(file);
   return text === null ? null : readCheckResult(text, file);
-}
-
-async function findLatest(roundsRoot: string): Promise<CheckResult | null> {
-  const names = await files.list(roundsDir(roundsRoot));
-  for (const round of roundNumbers(names).reverse()) {
-    const result = await find(checksFile(roundDir(roundsRoot, round)));
-    if (result !== null) return result;
-  }
-  return null;
 }

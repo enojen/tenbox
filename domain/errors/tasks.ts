@@ -7,29 +7,11 @@ export function noWorktreeError(id: string): TenboxError {
 }
 
 export function noSessionError(id: string): TenboxError {
-  return new TenboxError(`${id} has no background session; run: tenbox build ${id}`, "no-session");
-}
-
-export function sessionBusyError(id: string): TenboxError {
-  return new TenboxError(
-    `${id} has a busy background session; run: tenbox attach ${id}`,
-    "session-busy",
-  );
+  return new TenboxError(`${id} has no background session; run: tenbox start ${id}`, "no-session");
 }
 
 export function setupError(exitCode: number, cmd: string, output: string): TenboxError {
   return new TenboxError(`setup failed (exit ${exitCode}): ${cmd}`, "setup", { output });
-}
-
-export function waitTimeoutError(file: string, seconds: number): TenboxError {
-  return new TenboxError(`${file} did not appear within ${seconds} seconds`, "wait-timeout");
-}
-
-export function noRunError(id: string): TenboxError {
-  return new TenboxError(
-    `${id} has no tenbox-build run in the Claude Code session files; run: tenbox build ${id}`,
-    "no-run",
-  );
 }
 
 /** Another run works on the task: its branch is on `origin`, maybe with an open PR. */

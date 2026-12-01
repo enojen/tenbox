@@ -6,7 +6,7 @@ import { taskDir } from "../../domain/taskDirs.ts";
 import { manifests } from "../application/manifests.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
-import { type FakeClaude, makeFakeClaude, notificationHooks, tenbox } from "../test/cli.ts";
+import { type FakeClaude, makeFakeClaude } from "../test/cli.ts";
 import { fakeTool } from "../test/fakeTools.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
 import { type StartInput, startTask } from "./start.ts";
@@ -22,7 +22,6 @@ const input = (extra: Partial<StartInput> = {}): StartInput => ({
   base: undefined,
   claude: false,
   setup: true,
-  kind: undefined,
   force: false,
   ...extra,
 });
@@ -117,7 +116,7 @@ async function useFakeClaude(): Promise<FakeClaude> {
   return fake;
 }
 
-test("starts claude --bg with the plan in the task worktree", async () => {
+test("starts claude --bg with the Tenbox skill in the task worktree", async () => {
   await setup("project: demo\n");
   const fake = await useFakeClaude();
   const r = await startTask(input({ claude: true, setup: false }));
@@ -126,30 +125,18 @@ test("starts claude --bg with the plan in the task worktree", async () => {
   const real = await files.realPath(taskWorktree);
   const calls = await fake.calls();
   expect(r.claude).toEqual({ session: "tenbox-T-1", state: "started" });
-  const args = calls.at(-1)?.args ?? [];
-  const at = args.indexOf("--settings");
   expect(calls.at(-1)?.cwd).toBe(real);
-  expect(args.slice(0, at)).toEqual(["--bg", "--model", "sonnet", "--add-dir", dir]);
-  expect(args.slice(at + 2)).toEqual([
+  expect(calls.at(-1)?.args).toEqual([
+    "--bg",
+    "--model",
+    "sonnet",
+    "--add-dir",
+    dir,
     "-n",
     "tenbox-T-1",
-    "--allowedTools",
-    "Workflow",
     "--",
-    "/tenbox-plan T-1",
+    "/tenbox T-1",
   ]);
-});
-
-test("starts claude with a Notification hook for permission prompts that runs hook blocked", async () => {
-  await setup("project: demo\n");
-  const fake = await useFakeClaude();
-  await startTask(input({ claude: true, setup: false }));
-  const calls = await fake.calls();
-  const hooks = notificationHooks(calls.at(-1)?.args ?? []);
-  expect(hooks?.Notification.map((entry) => entry.matcher)).toEqual(["permission_prompt"]);
-  const [entry] = hooks?.Notification ?? [];
-  expect(entry?.hooks.map((hook) => hook.type)).toEqual(["command"]);
-  expect(entry?.hooks[0]?.command.endsWith(" hook blocked T-1")).toBe(true);
 });
 
 test("a background session in the task worktree is kept: exists, no second claude --bg", async () => {
@@ -271,34 +258,31 @@ test("start keeps a tenbox.yaml that already has an id", async () => {
   expect(stderr).not.toContain("commit tenbox.yaml");
 });
 
-const TASK_DIR_SUBS = ["parts", "rounds"];
 const PROJECT_ID = "k7f3qa";
 const ID_MANIFEST = `project: demo\nid: ${PROJECT_ID}\n`;
 const taskDirPath = (): string => path.join(project.tenboxHome, PROJECT_ID, "T-1");
 const linkPath = (): string => path.join(taskWorktree, ".tenbox");
 
-test("the task dir holds task.md, parts and rounds, and project.json names the project", async () => {
+test("the task dir holds only task.md and task.json, and project.json names the project", async () => {
   await setup(ID_MANIFEST);
   await startTask(input({ setup: false }));
   const taskMd = await files.read(path.join(taskDirPath(), "task.md"));
   const projectJson = await files.read(path.join(project.tenboxHome, PROJECT_ID, "project.json"));
+  const names = await files.list(taskDirPath());
   expect(taskMd).toContain("# T-1 · Cancel");
-  for (const sub of TASK_DIR_SUBS) {
-    const isDir = await files.isDir(path.join(taskDirPath(), sub));
-    expect(isDir).toBe(true);
-  }
+  expect(names.sort()).toEqual(["task.json", "task.md"]);
   expect(JSON.parse(projectJson ?? "null")).toEqual({ id: PROJECT_ID, name: "demo" });
 });
 
 test("the worktree .tenbox is an absolute link to the task dir and git status stays clean", async () => {
   await setup(ID_MANIFEST);
   await startTask(input({ setup: false }));
-  await files.write(path.join(linkPath(), "plan.md"), "plan");
+  await files.write(path.join(linkPath(), "notes.md"), "notes");
   const target = await files.readLink(linkPath());
-  const written = await files.read(path.join(taskDirPath(), "plan.md"));
+  const written = await files.read(path.join(taskDirPath(), "notes.md"));
   const status = await git.run(["status", "--porcelain"], taskWorktree);
   expect(target).toBe(taskDirPath());
-  expect(written).toBe("plan");
+  expect(written).toBe("notes");
   expect(status).toBe("");
 });
 
@@ -350,11 +334,11 @@ test("a real .tenbox directory is kept and not replaced by a link", async () => 
   await setup(ID_MANIFEST);
   await startTask(input({ setup: false }));
   await rm(linkPath(), { recursive: true, force: true });
-  await files.write(path.join(linkPath(), "plan.md"), "old");
+  await files.write(path.join(linkPath(), "notes.md"), "old");
   await startTask(input({ setup: false }));
   const target = await files.readLink(linkPath());
-  const plan = await files.read(path.join(linkPath(), "plan.md"));
-  expect([target, plan]).toEqual([null, "old"]);
+  const notes = await files.read(path.join(linkPath(), "notes.md"));
+  expect([target, notes]).toEqual([null, "old"]);
 });
 
 /** A fake ClickUp API: the task, its list and the given comments. */
@@ -415,45 +399,6 @@ test("a tracker task without comments, or started with a title, has no Comments 
   await startTask(input({ setup: false }));
   const withTitle = await files.read(taskMdPath());
   expect([withoutComments, withTitle].join("")).not.toContain("## Comments");
-});
-
-test("--kind tiny is a usage error and makes no worktree", async () => {
-  await setup("project: demo\n");
-  const run = await tenbox(
-    ["start", "T-1", "--title", "x", "--kind", "tiny", "--no-claude", "--no-setup"],
-    project.mainDir,
-  );
-  const made = await files.exists(taskWorktree);
-  expect([run.code, run.json.code, made]).toEqual([2, "usage", false]);
-});
-
-test("--kind small is saved in task.json", async () => {
-  await setup("project: demo\n");
-  await startTask(input({ kind: "small" }));
-  const text = await files.read(path.join(taskWorktree, ".tenbox", "task.json"));
-  expect(JSON.parse(text ?? "null")).toMatchObject({ id: "T-1", kind: "small" });
-});
-
-test("--kind docs writes the plan and starts no session", async () => {
-  await setup("project: demo\n");
-  const r = await startTask(input({ kind: "docs", claude: true, title: "Fix typo" }));
-  const dir = path.join(taskWorktree, ".tenbox");
-  const planText = await files.read(path.join(dir, "plan.json"));
-  const plan = JSON.parse(planText ?? "null");
-  const planMd = await files.read(path.join(dir, "plan.md"));
-  const hasPart = await files.exists(path.join(dir, "parts", "01-docs.md"));
-  expect(r.claude.state).toBe("skipped");
-  expect(plan).toMatchObject({
-    kind: "docs",
-    parts: [{ id: "01", difficulty: "easy" }],
-    examples: [],
-    decisions: [],
-    questions: [],
-  });
-  expect(planMd).toContain("# T-1 · Fix typo");
-  expect(hasPart).toBe(true);
-  const approved = await tenbox(["approve", "T-1"], project.mainDir);
-  expect([approved.code, approved.json.ok]).toEqual([0, true]);
 });
 
 /** A bare origin with `main` pushed, and a second clone that pushes one more commit to it. */

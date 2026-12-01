@@ -1,7 +1,6 @@
 import { setDefaultTimeout } from "bun:test";
 import { chmod } from "node:fs/promises";
 import path from "node:path";
-import { z } from "zod";
 import { jsons, objects } from "../../domain/utils.ts";
 import { files } from "../infra/files.ts";
 import { bundledMain } from "./bundle.ts";
@@ -22,33 +21,24 @@ export interface CliRun {
   json: Json;
 }
 
-/** One run of the CLI: its arguments, working directory, extra env and what it reads on stdin. */
+/** One run of the CLI: its arguments, working directory and extra env. */
 interface CliInput {
   args: string[];
   cwd: string;
-  env?: Record<string, string>;
-  stdin?: string;
-}
-
-/** Runs `tenbox <args>` with bun by full path, so tests may change `PATH`. */
-export function tenbox(
-  args: string[],
-  cwd: string,
-  extraEnv: Record<string, string> = {},
-): Promise<CliRun> {
-  return tenboxInput({ args, cwd, env: extraEnv });
+  env: Record<string, string>;
 }
 
 /**
- * Like `tenbox`, with text on stdin, as a Claude Code hook gets it. A run without stdin runs in
- * this process unless another one is running; else, and with stdin, it starts a process.
+ * Runs `tenbox <args>` in this process unless another run is in it; else it starts a process,
+ * with bun by full path, so tests may change `PATH`.
  */
-export async function tenboxInput(input: CliInput): Promise<CliRun> {
-  const { args, cwd, env = {}, stdin } = input;
-  const inProcess = stdin === undefined && !inProcessBusy();
-  const run = inProcess
-    ? runInProcess({ args, cwd, env })
-    : runInChild({ args, cwd, env, stdin: stdin ?? "" });
+export async function tenbox(
+  args: string[],
+  cwd: string,
+  env: Record<string, string> = {},
+): Promise<CliRun> {
+  const input = { args, cwd, env };
+  const run = inProcessBusy() ? runInChild(input) : runInProcess(input);
   const { code, out, err } = await run;
   const json = jsons.parse(out);
   if (!objects.isRecord(json))
@@ -56,13 +46,13 @@ export async function tenboxInput(input: CliInput): Promise<CliRun> {
   return { code, out, err, json };
 }
 
-async function runInChild(input: Required<CliInput>): Promise<CliOutput> {
-  const { args, cwd, env, stdin } = input;
+async function runInChild(input: CliInput): Promise<CliOutput> {
+  const { args, cwd, env } = input;
   const main = await bundledMain();
   const proc = Bun.spawn([process.execPath, main, ...args], {
     cwd,
     env: { ...process.env, ...env },
-    stdin: new Blob([stdin]),
+    stdin: "ignore",
     stdout: "pipe",
     stderr: "pipe",
   });
@@ -84,7 +74,7 @@ interface ClaudeCall {
 type FakeSessionKind = "background" | "interactive";
 
 /** A background session as `claude agents --json` lists it. */
-export interface FakeSession {
+interface FakeSession {
   id: string;
   sessionId?: string;
   cwd: string;
@@ -132,26 +122,6 @@ export async function makeFakeClaude(root: string): Promise<FakeClaude> {
     setSessions: (sessions) => files.write(sessionsFile, JSON.stringify(sessions)),
     failWith: (stderr) => files.write(failFile, stderr),
   };
-}
-
-const NotificationHooksSchema = z.object({
-  Notification: z.array(
-    z.object({
-      matcher: z.string(),
-      hooks: z.array(z.object({ type: z.string(), command: z.string() })),
-    }),
-  ),
-});
-
-type NotificationHooks = z.infer<typeof NotificationHooksSchema>;
-
-const HookSettings = z.object({ hooks: NotificationHooksSchema });
-
-/** The `Notification` hooks in the `--settings` JSON of a `claude` call; null without a valid one. */
-export function notificationHooks(args: string[]): NotificationHooks | null {
-  const at = args.indexOf("--settings");
-  const result = jsons.check(HookSettings, args[at + 1] ?? "");
-  return result.ok ? result.value.hooks : null;
 }
 
 async function readCalls(file: string): Promise<ClaudeCall[]> {

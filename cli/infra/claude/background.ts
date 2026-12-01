@@ -1,15 +1,10 @@
 import { z } from "zod";
-import { COMMAND } from "../../../domain/commands.ts";
 import { claudeError } from "../../../domain/errors/tools.ts";
-import type { TaskId } from "../../../domain/ids.ts";
 import { jsons } from "../../../domain/utils.ts";
 import { processes } from "../processes.ts";
-import type { ResumableRun } from "./sessionFiles.ts";
 
 /** What a task's background `claude` session starts with. */
 export interface ClaudeStart {
-  /** The task whose `tenbox hook blocked` the session runs when it waits on a permission prompt. */
-  id: TaskId;
   model: string;
   /** A dir outside the worktree that `claude` may read and write: the task dir. */
   addDir: string;
@@ -40,47 +35,14 @@ export interface ClaudeRun {
   cwd: string;
 }
 
-const SAFE_SHELL_WORD = /^[\w@%+=:,./-]+$/;
-
-/** One word of a shell command line, in single quotes unless it has only safe characters. */
-function shellWord(word: string): string {
-  return SAFE_SHELL_WORD.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`;
-}
-
-/** The `--settings` JSON with a `Notification` hook for permission prompts that runs `tenbox hook blocked <id>`. */
-function blockedHookSettings(id: TaskId): string {
-  const command = processes.selfCommand([COMMAND.hook, "blocked", id]).map(shellWord).join(" ");
-  const hooks = {
-    Notification: [{ matcher: "permission_prompt", hooks: [{ type: "command", command }] }],
-  };
-  return JSON.stringify({ hooks });
-}
-
 /** The background session commands of the `claude` CLI. */
 export const claude = {
   find,
   startBackground,
-  resumeBackground,
   listBackground,
-  listUnder,
   attach,
   stop,
 };
-
-/** A stopped background session to wake with one more prompt. */
-export interface ClaudeResume {
-  /** The full session id; the 8-char id of `claude agents` is not enough. */
-  session: string;
-  prompt: string;
-}
-
-/** The prompt that resumes a workflow run: same script and args up to the answer, so every earlier agent returns from the cache. */
-export function resumePrompt(run: ResumableRun, args: object): string {
-  return [
-    `Run the Workflow tool with scriptPath ${JSON.stringify(run.scriptPath)},`,
-    `resumeFromRunId ${JSON.stringify(run.runId)} and these args: ${JSON.stringify(args)}`,
-  ].join(" ");
-}
 
 /** The output of `claude agents --json`: interactive and background sessions. A session whose
  * process is gone, as after a reboot of the machine, is still listed, without a `pid`. */
@@ -109,32 +71,12 @@ function find(): string | null {
 }
 
 /**
- * `--bg` returns once the session runs. `--add-dir` and `--allowedTools` take several values, so
- * `--` keeps the prompt out of them. `Workflow` is allowed so the slash command runs unattended.
- * `--settings` adds the hook that tells a person when the session waits on a permission prompt.
+ * `--bg` returns once the session runs. `--add-dir` takes several values, so `--` keeps the
+ * prompt out of them.
  */
 async function startBackground(run: ClaudeRun, start: ClaudeStart): Promise<void> {
-  const settings = blockedHookSettings(start.id);
   const args = ["--bg", "--model", start.model, "--add-dir", start.addDir];
-  await runChecked(run, [
-    ...args,
-    "--settings",
-    settings,
-    "-n",
-    start.name,
-    "--allowedTools",
-    "Workflow",
-    "--",
-    start.prompt,
-  ]);
-}
-
-/**
- * Wakes the same session with its saved options, its `--settings` hook among them; any other
- * flag makes claude start a copy under a new id instead, so none is passed.
- */
-async function resumeBackground(run: ClaudeRun, resume: ClaudeResume): Promise<void> {
-  await runChecked(run, ["--bg", "--resume", resume.session, "--", resume.prompt]);
+  await runChecked(run, [...args, "-n", start.name, "--", start.prompt]);
 }
 
 /** The background sessions started in exactly `run.cwd` that still have a process; `--cwd` also
@@ -173,7 +115,7 @@ async function attach(run: ClaudeRun, id: string): Promise<void> {
   if (code !== 0) throw claudeError("attach", `exit ${code}`);
 }
 
-/** The conversation stays, so `tenbox stats` can still read it. */
+/** The conversation stays on disk. */
 async function stop(run: ClaudeRun, id: string): Promise<void> {
   await runChecked(run, ["stop", id]);
 }

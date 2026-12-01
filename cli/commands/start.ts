@@ -2,13 +2,11 @@ import { TenboxError } from "../../domain/errors/index.ts";
 import { taskInProgressError } from "../../domain/errors/tasks.ts";
 import { taskStarted } from "../../domain/event.ts";
 import type { TaskId } from "../../domain/ids.ts";
-import type { TaskKind } from "../../domain/kinds.ts";
 import { taskDir } from "../../domain/taskDirs.ts";
 import { TASK_STATUS } from "../../domain/tracker.ts";
 import { sessionName, taskBranch, taskWorktreeDir } from "../../domain/worktrees.ts";
 import { events } from "../application/event.ts";
 import { manifests } from "../application/manifests.ts";
-import { plans } from "../application/plans.ts";
 import { projects } from "../application/projects.ts";
 import { sessions } from "../application/sessions.ts";
 import { setups } from "../application/setups.ts";
@@ -27,18 +25,16 @@ export interface StartInput {
   title: string | undefined;
   /** Default: the manifest's `base`. */
   base: string | undefined;
-  /** `--kind`: saved in `task.json`; `docs` writes the plan and starts no planner. */
-  kind: TaskKind | undefined;
-  /** False with `--no-claude`: no background `claude` with the plan. */
+  /** False with `--no-claude`: no background `claude` session. */
   claude: boolean;
   setup: boolean;
   /** `--force`: start even when the task branch is on `origin`. */
   force: boolean;
 }
 
-/** Worktree + branch from `base`, task dir with `task.md` linked as `.tenbox`, setup, then `claude --bg` with the plan in the task worktree. */
+/** Worktree + branch from `base`, task dir with `task.md` linked as `.tenbox`, setup, then `claude --bg` with the Tenbox skill in the task worktree. */
 export async function startTask(input: StartInput): Promise<StartResult> {
-  const { id, kind } = input;
+  const { id } = input;
   const { project, manifest } = await projects.get(env().cwd);
   const projectId = await manifests.ensureId(project.mainDir);
   const base = input.base ?? manifest.base;
@@ -53,8 +49,7 @@ export async function startTask(input: StartInput): Promise<StartResult> {
   if (!input.force)
     await assertNotInProgress({ id, mainDir: project.mainDir, taskWorktree, branch });
   const created = await worktrees.ensure({ project, taskWorktree, taskDir: dir, branch, base });
-  const task_md = await tasks.ensureFiles(taskWorktree, task, kind);
-  if (kind === "docs") await plans.ensureDocs(taskWorktree, task);
+  const task_md = await tasks.ensureFiles(taskWorktree, task);
   const setup = await setups.run(taskWorktree, manifest.setup, input.setup);
   const status = await tasks.updateStatus(input, tracker, TASK_STATUS.inProgress);
   await events.send(
@@ -63,13 +58,12 @@ export async function startTask(input: StartInput): Promise<StartResult> {
   const claude = await sessions.ensure({
     target: { id, taskWorktree },
     start: {
-      id,
       model: manifest.model,
       addDir: dir,
       name: sessionName(manifest.names, id),
-      prompt: `/tenbox-plan ${id}`,
+      prompt: `/tenbox ${id}`,
     },
-    enabled: input.claude && kind !== "docs",
+    enabled: input.claude,
   });
   return {
     ok: true,

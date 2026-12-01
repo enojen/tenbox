@@ -71,55 +71,6 @@ export function noLoginError(file: string): TenboxError {
   );
 }
 
-export function loginExpiredError(expiry: Date): TenboxError {
-  return new TenboxError(
-    `the claude.ai login expired at ${expiry.toISOString()}; run /login in claude on this computer`,
-    "login-expired",
-  );
-}
-
-export function noProjectIdError(mainDir: string): TenboxError {
-  return new TenboxError(
-    `no project id in ${mainDir}/tenbox.yaml; run tenbox start once and commit tenbox.yaml`,
-    "no-project-id",
-  );
-}
-
-export function noMachineRunError(task: string): TenboxError {
-  return new TenboxError(
-    `task ${task} has no run; start one with tenbox machine run`,
-    "no-machine-run",
-  );
-}
-
-export function machineBusyError(task: string, runs: string[]): TenboxError {
-  return new TenboxError(
-    `task ${task} still runs on the cluster: ${runs.join(", ")}; wait until it ends`,
-    "machine-busy",
-  );
-}
-
-/** `details` is the result of the run: its phase, reason, exit code and output. */
-export function machineFailedError(run: string, details: unknown): TenboxError {
-  return new TenboxError(`run ${run} failed on the cluster`, "machine-failed", details);
-}
-
-/** `details` as in machineFailedError: the box could not download or upload the task archive. */
-export function archiveFailedError(run: string, details: unknown): TenboxError {
-  return new TenboxError(
-    `run ${run} could not download or upload the task archive; run the command again later`,
-    "archive-failed",
-    details,
-  );
-}
-
-export function machineTimeoutError(task: string, runs: string[]): TenboxError {
-  return new TenboxError(
-    `task ${task} still runs on the cluster after the timeout: ${runs.join(", ")}; it keeps running`,
-    "machine-timeout",
-  );
-}
-
 export function noTenportError(): TenboxError {
   return new TenboxError("no Tenport; set TENPORT_URL and TENPORT_TOKEN", "no-tenport");
 }
@@ -135,14 +86,4 @@ export function noAgentError(name: string | null): TenboxError {
 
 export function agentExistsError(name: string): TenboxError {
   return new TenboxError(`you have an agent named ${name} already`, "agent-exists");
-}
-
-/** A box that waits for something that does not come by itself, such as a missing Secret. */
-export function boxNotStartedError(run: string, reason: string): TenboxError {
-  return new TenboxError(`the box of run ${run} cannot start: ${reason}`, "box-not-started");
-}
-
-/** Tenport keeps the run, but its Job and its log are gone. */
-export function logGoneError(run: string): TenboxError {
-  return new TenboxError(`the log of run ${run} is gone with its Job`, "job-gone");
 }

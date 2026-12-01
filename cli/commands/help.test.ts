@@ -11,7 +11,7 @@ describe("tenbox help", () => {
     expect(run.code).toBe(0);
     expect(run.json).toMatchObject({ ok: true, command: "start" });
     expect(run.err).toContain(String(run.json.usage));
-    expect(run.err).toContain("docs, small, normal, large");
+    expect(run.err).toContain("--no-claude     do not start the background session");
     expect(run.err).toContain("Output:");
     expect(run.err).toContain("Example:");
     expect(run.json.help).toBe(run.err.trimEnd());
@@ -30,7 +30,17 @@ describe("tenbox help", () => {
     async () => {
       const list = await tenbox(["help"], cwd);
       const names = Object.keys(z.record(z.string(), z.string()).parse(list.json.commands));
-      expect(names.length).toBeGreaterThan(0);
+      expect(names.toSorted()).toEqual([
+        "agent",
+        "attach",
+        "check",
+        "close",
+        "pr",
+        "queue",
+        "report",
+        "start",
+        "task",
+      ]);
       const runs = await Promise.all(names.map((name) => tenbox(["help", name], cwd)));
       for (const run of runs) {
         expect(run.code).toBe(0);

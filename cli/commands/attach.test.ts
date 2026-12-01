@@ -39,13 +39,13 @@ describe("tenbox attach", () => {
     ]);
   });
 
-  test("with no background session it is no-session and names tenbox build", async () => {
+  test("with no background session it is no-session and names tenbox start", async () => {
     await setup();
     await fake.setSessions([{ id: "shell", cwd: real, kind: "interactive", startedAt: 5 }]);
     const run = await attach("attach", "T-1");
     const calls = await fake.calls();
     expect([run.code, run.json.code]).toEqual([1, "no-session"]);
-    expect(run.json.error).toContain("tenbox build T-1");
+    expect(run.json.error).toContain("tenbox start T-1");
     expect(calls.map((call) => call.args[0])).toEqual(["agents"]);
   });
 });

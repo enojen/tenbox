@@ -48,23 +48,21 @@ export function inTaskWorktreeError(taskWorktree: string): TenboxError {
 
 export interface ChecksStale {
   id: string;
-  group: number;
-  /** The commit of the latest round's checks.json; null when no round ran. */
+  /** The commit of the last `checks.json`; null when no check ran. */
   checked: string | null;
   head: string;
 }
 
 export function checksStaleError(input: ChecksStale): TenboxError {
-  const { id, group, checked, head } = input;
+  const { id, checked, head } = input;
   const ran = checked === null ? "no tenbox check ran" : `tenbox check ran at ${checked}`;
-  const flag = group > 1 ? ` --group ${group}` : "";
   return new TenboxError(
-    `group ${group}: ${ran}, HEAD is ${head}; run: tenbox check ${id}${flag}, or pass --force`,
+    `${ran}, HEAD is ${head}; run: tenbox check ${id}, or pass --force`,
     "checks-stale",
   );
 }
 
-/** `result` is the whole `tenbox pr` result, with the `ci` of each group. */
+/** `result` is the whole `tenbox pr` result, with its `ci`. */
 
 export function ciFailedError(result: unknown): TenboxError {
   return new TenboxError("the CI checks of a PR failed", "ci-failed", result);

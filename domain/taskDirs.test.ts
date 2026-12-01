@@ -1,28 +1,15 @@
 import { expect, test } from "bun:test";
 import { projectId, taskId } from "./ids.ts";
 import {
-  approvedFile,
-  autoAnswerLog,
-  buildFile,
   checkLogFile,
   checkLogsDir,
   checksFile,
   checksFullFile,
-  decisionsFile,
-  groupDir,
-  groupFile,
-  groupRoot,
+  outboxDir,
+  outboxEventFile,
   overrideFile,
-  partsDir,
-  planFile,
-  planMdFile,
   projectDir,
   projectFile,
-  proofsFile,
-  questionsFile,
-  roundDir,
-  roundsDir,
-  statsFile,
   taskDir,
   taskFile,
   taskMdFile,
@@ -36,56 +23,26 @@ test("projectDir and taskDir sit under the Tenbox home, by project id", () => {
   expect(taskDir("/h/.tenbox", projectId("k7f3qa"), taskId("T-1"))).toBe("/h/.tenbox/k7f3qa/T-1");
 });
 
+test("the outbox of a project holds one file per event", () => {
+  const outbox = outboxDir("/h/.tenbox/k7f3qa");
+  expect(outbox).toBe("/h/.tenbox/k7f3qa/outbox");
+  expect(outboxEventFile(outbox, "e1")).toBe("/h/.tenbox/k7f3qa/outbox/e1.json");
+});
+
 test("the files of a task dir, reached through .tenbox in the task worktree", () => {
   const dir = tenboxDir("/wt/app/T-1");
   expect(dir).toBe("/wt/app/T-1/.tenbox");
-  expect([
-    taskFile(dir),
-    taskMdFile(dir),
-    planFile(dir),
-    planMdFile(dir),
-    approvedFile(dir),
-    buildFile(dir),
-    proofsFile(dir),
-    statsFile(dir),
-    decisionsFile(dir),
-    questionsFile(dir),
-    overrideFile(dir),
-    autoAnswerLog(dir),
-    partsDir(dir),
-    roundsDir(dir),
-  ]).toEqual([
+  expect([taskFile(dir), taskMdFile(dir), overrideFile(dir)]).toEqual([
     "/wt/app/T-1/.tenbox/task.json",
     "/wt/app/T-1/.tenbox/task.md",
-    "/wt/app/T-1/.tenbox/plan.json",
-    "/wt/app/T-1/.tenbox/plan.md",
-    "/wt/app/T-1/.tenbox/approved.json",
-    "/wt/app/T-1/.tenbox/build.json",
-    "/wt/app/T-1/.tenbox/proofs.json",
-    "/wt/app/T-1/.tenbox/stats.json",
-    "/wt/app/T-1/.tenbox/decisions.md",
-    "/wt/app/T-1/.tenbox/questions.md",
     "/wt/app/T-1/.tenbox/override.yaml",
-    "/wt/app/T-1/.tenbox/auto-answer.log",
-    "/wt/app/T-1/.tenbox/parts",
-    "/wt/app/T-1/.tenbox/rounds",
   ]);
 });
 
-test("a round holds the check results and one log per check", () => {
-  const round = roundDir("/t", 2);
-  expect(round).toBe("/t/rounds/2");
-  expect(checksFile(round)).toBe("/t/rounds/2/checks.json");
-  expect(checksFullFile(round)).toBe("/t/rounds/2/checks-full.json");
-  expect(checkLogsDir(round)).toBe("/t/rounds/2/checks");
-  expect(checkLogFile(round, "lint")).toBe("/t/rounds/2/checks/lint.log");
-});
-
-test("a group holds group.json", () => {
-  expect(groupFile(groupDir("/t", 2))).toBe("/t/groups/2/group.json");
-});
-
-test("groupRoot is the .tenbox folder for group 1 and groups/N above it", () => {
-  expect(groupRoot("/wt/app/T-1", 1)).toBe("/wt/app/T-1/.tenbox");
-  expect(groupRoot("/wt/app/T-1", 2)).toBe("/wt/app/T-1/.tenbox/groups/2");
+test("the task dir holds the check results and one log per check", () => {
+  const dir = tenboxDir("/wt/app/T-1");
+  expect(checksFile(dir)).toBe("/wt/app/T-1/.tenbox/checks.json");
+  expect(checksFullFile(dir)).toBe("/wt/app/T-1/.tenbox/checks-full.json");
+  expect(checkLogsDir(dir)).toBe("/wt/app/T-1/.tenbox/checks");
+  expect(checkLogFile(dir, "lint")).toBe("/wt/app/T-1/.tenbox/checks/lint.log");
 });

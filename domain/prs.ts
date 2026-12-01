@@ -1,45 +1,32 @@
 import type { TaskId } from "./ids.ts";
 import type { CheckTier } from "./manifests.ts";
 
-/** What `tenbox pr` did with the PR. */
-export const PR_STATE = { created: "created", updated: "updated" } as const;
-
-/** What `tenbox pr` did with one group: a PR state, or why it left the group alone. */
-export const GROUP_PR_STATE = {
-  ...PR_STATE,
-  waiting: "waiting",
+/** What `tenbox pr` did with the PR, or why it left the branch alone. */
+export const PR_STATE = {
+  created: "created",
+  updated: "updated",
   merged: "merged",
   conflict: "conflict",
 } as const;
 
-export type GroupPrState = (typeof GROUP_PR_STATE)[keyof typeof GROUP_PR_STATE];
+export type PrState = (typeof PR_STATE)[keyof typeof PR_STATE];
 
 /** `<id> · <title>`, or just the id when the task has no title. */
 export function prTitle(id: TaskId, title: string | null): string {
   return title ? `${id} · ${title}` : id;
 }
 
-/** The first line of a group's PR body; `tenbox pr` and `tenbox close` find the PR by it. */
-export const groupLine = (id: TaskId, group: number): string => `tenbox: ${id} group ${group}`;
-
-export const bodyHasLine = (body: string, line: string): boolean =>
-  body.split(/\r?\n/).some((l) => l === line);
-
-/** The summary of one tier's checks in a round, as `checks.json` and `checks-full.json` keep it. */
+/** The summary of one tier's checks, as `checks.json` and `checks-full.json` keep it. */
 export interface TierSummary {
   tier: CheckTier;
   summary: string;
 }
 
-/** The group line, the summary of each tier, then the whole plan folded; a part with no text is left out. */
-export function prBody(line: string, planText: string | null, tiers: TierSummary[]): string {
+/** The summary of each tier; empty when no check ran. */
+export function prBody(tiers: TierSummary[]): string {
+  if (tiers.length === 0) return "";
   const checks = tiers.map((t) => `### ${t.tier} tier\n\n${t.summary}`).join("\n\n");
-  const parts = [
-    line,
-    tiers.length > 0 ? `## Checks\n\n${checks}` : null,
-    planText ? `<details><summary>Plan</summary>\n\n${planText.trim()}\n</details>` : null,
-  ];
-  return parts.filter((part) => part !== null).join("\n\n");
+  return `## Checks\n\n${checks}`;
 }
 
 /** What the CI checks of a PR add up to; `none` is a PR with no checks reported. */

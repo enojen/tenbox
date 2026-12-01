@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { type CheckResult, type CheckRun, readCheckResult } from "./checks.ts";
 
-const FILE = "/t/.tenbox/rounds/1/checks.json";
+const FILE = "/t/.tenbox/checks.json";
 
 const RUN: CheckRun = {
   name: "unit",
@@ -14,19 +14,18 @@ const RUN: CheckRun = {
   flaky: [],
   fixed: [],
   baseline: { sha: "b", source: "main", failures: 0 },
-  log: "rounds/1/unit.log",
+  log: "checks/unit.log",
 };
 
 const RESULT: CheckResult = {
   ok: true,
   task: "T-1",
-  round: 1,
   worktree: "/wt/demo/T-1",
   commit: "c",
   base: { ref: "main", sha: "b" },
   checks: [RUN],
   summary: "all pass",
-  file: ".tenbox/rounds/1/checks.json",
+  file: ".tenbox/checks.json",
   tier: "fast",
 };
 

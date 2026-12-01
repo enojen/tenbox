@@ -48,13 +48,6 @@ describe("mergeManifest", () => {
       /tracker\.statuses\.done/,
     );
   });
-  test("decisions are the project's lines for every task; a line that is not text is an error", () => {
-    const decisions = ["The box runs no real eval: plans and workers leave it out."];
-    const m = mergeManifest([{ file: "tenbox.yaml", value: { decisions } }]);
-    expect([m.decisions, mergeManifest([]).decisions]).toEqual([decisions, []]);
-    const bad = [{ file: "tenbox.yaml", value: { decisions: [""] } }];
-    expect(() => mergeManifest(bad)).toThrow(/decisions\.0/);
-  });
   test("babysitter is the path of the project file; default tenbox-babysitter.md; a value that is not text is an error", () => {
     const m = mergeManifest([{ file: "tenbox.yaml", value: { babysitter: "notes/lanes.md" } }]);
     expect(m.babysitter).toBe("notes/lanes.md");
@@ -135,36 +128,6 @@ describe("names", () => {
   });
 });
 
-test("machine.class is build by default", () => {
-  expect(mergeManifest([]).machine.class).toBe("build");
-  const heavy = { file: "tenbox.yaml", value: { machine: { class: "heavy" } } };
-  expect(mergeManifest([heavy]).machine.class).toBe("heavy");
-  const huge = { file: "tenbox.yaml", value: { machine: { class: "huge" } } };
-  expect(() => mergeManifest([huge])).toThrow(/machine\.class/);
-});
-
-describe("machine.env", () => {
-  const load = (env: unknown) =>
-    mergeManifest([{ file: "tenbox.yaml", value: { machine: { env } } }]);
-  test("empty by default", () => {
-    expect(mergeManifest([]).machine.env).toEqual({});
-  });
-  test("a map of variable names to text", () => {
-    expect(load({ TEST_MAX_WORKERS: "1", _x: "a b" }).machine.env).toEqual({
-      TEST_MAX_WORKERS: "1",
-      _x: "a b",
-    });
-  });
-  test("a name a shell cannot set is an error", () => {
-    for (const name of ["1X", "A-B", "A B", ""]) {
-      expect(() => load({ [name]: "1" })).toThrow(/machine\.env/);
-    }
-  });
-  test("a value that is not text is an error", () => {
-    expect(() => load({ TEST_MAX_WORKERS: 1 })).toThrow(/machine\.env\.TEST_MAX_WORKERS/);
-  });
-});
-
 test("project name cannot leave the worktree root", () => {
   expect(() => mergeManifest([{ file: "tenbox.yaml", value: { project: "../x" } }])).toThrow(
     /project: letters, digits, _ and - only/,
@@ -184,25 +147,4 @@ describe("id", () => {
       expect(() => load(id)).toThrow(/id: 6 characters, a-z and 0-9/);
     }
   });
-});
-
-test("notify takes a ntfy URL; no notify means none", () => {
-  const url = "https://ntfy.example.com/tenbox";
-  const set = mergeManifest([{ file: "tenbox.yaml", value: { notify: { ntfy: url } } }]);
-  expect(set.notify).toEqual({ ntfy: url });
-  expect(mergeManifest([]).notify).toEqual({});
-  expect(() => mergeManifest([{ file: "tenbox.yaml", value: { notify: { ntfy: "x" } } }])).toThrow(
-    /notify\.ntfy/,
-  );
-  expect(() =>
-    mergeManifest([{ file: "tenbox.yaml", value: { notify: { desktop: true } } }]),
-  ).toThrow(/notify/);
-});
-
-test("machine.plan_class is plan by default", () => {
-  expect(mergeManifest([]).machine.plan_class).toBe("plan");
-  const heavy = { file: "tenbox.yaml", value: { machine: { plan_class: "heavy" } } };
-  expect(mergeManifest([heavy]).machine.plan_class).toBe("heavy");
-  const huge = { file: "tenbox.yaml", value: { machine: { plan_class: "huge" } } };
-  expect(() => mergeManifest([huge])).toThrow(/machine\.plan_class/);
 });

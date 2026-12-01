@@ -2,7 +2,6 @@ import { z } from "zod";
 import { issueLines } from "./errors/index.ts";
 import { manifestError } from "./errors/manifest.ts";
 import { isProjectId, isSafeName, projectId } from "./ids.ts";
-import { RESOURCE_CLASS } from "./machines.ts";
 import { objects } from "./utils.ts";
 
 /** The trackers Tenbox has an adapter for; `none` is no tracker. */
@@ -72,7 +71,7 @@ function compiles(pattern: string): boolean {
 
 const CheckCommandsSchema = z.record(z.string(), z.string().min(1));
 
-/** `fast` runs every round, `full` once at the close of a round. */
+/** `fast` is the quick loop of the worker agent, `full` runs once before the PR. */
 export const CHECK_TIER = { fast: "fast", full: "full" } as const;
 
 export const CHECK_TIERS = Object.values(CHECK_TIER);
@@ -91,7 +90,7 @@ function namesInBothTiers(checks: { fast: Record<string, string>; full: Record<s
   return Object.keys(checks.fast).filter((name) => name in checks.full);
 }
 
-/** `fast` runs every round, `full` once at the close of a round; a name is in one tier only. */
+/** A check name is in one tier only. */
 const ChecksSchema = z.preprocess(
   toTiers,
   z
@@ -106,27 +105,6 @@ const ChecksSchema = z.preprocess(
       }
     }),
 );
-
-/** Where Tenbox sends the one-line notifications; without `ntfy` it sends none. */
-const NotifySchema = z.object({ ntfy: z.url().optional() }).strict();
-
-/** A name the box's `env` can set: a shell variable name. */
-const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
-
-/** What a machine run of the project asks Tenport for, and the variables of the command in the box. */
-const MachineSchema = z
-  .object({
-    /** The resource class of a build in the box. */
-    class: z.enum(RESOURCE_CLASS).default(RESOURCE_CLASS.build),
-    /** The resource class of `tenbox start` in the box, the planner's run. */
-    plan_class: z.enum(RESOURCE_CLASS).default(RESOURCE_CLASS.plan),
-    /** The services of Tenport's run template that a build gets, such as `postgres`. */
-    services: z
-      .array(z.string().refine(isSafeName, { message: "letters, digits, _ and - only" }))
-      .default([]),
-    env: z.record(z.string().regex(ENV_NAME), z.string()).default({}),
-  })
-  .strict();
 
 /** `tenbox.yaml`, phase 1 subset. Keys of later phases are dropped until `tenbox validate`. */
 const ManifestSchema = z.object({
@@ -150,10 +128,6 @@ const ManifestSchema = z.object({
   checks: ChecksSchema.default({ fast: {}, full: {} }),
   tracker: TrackerConfigSchema.prefault({}),
   names: NamesSchema.prefault({}),
-  notify: NotifySchema.prefault({}),
-  machine: MachineSchema.prefault({}),
-  /** Decisions that hold for every task of the project; the agents read them as `decisions.md` lines. */
-  decisions: z.array(z.string().min(1)).default([]),
   /** The project file of the `tenbox-babysitter` skill; only the skill reads it. */
   babysitter: z.string().min(1).default("tenbox-babysitter.md"),
 });

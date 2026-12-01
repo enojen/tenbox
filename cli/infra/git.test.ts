@@ -5,7 +5,6 @@ import path from "node:path";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
 import { files } from "./files.ts";
 import { git } from "./git.ts";
-import { processes } from "./processes.ts";
 
 let project: TempProject;
 
@@ -54,43 +53,6 @@ test("a missing ref and unrelated histories are null", async () => {
   expect(mergeBase).toBeNull();
 });
 
-test("findConfig answers null for an unset key", async () => {
-  const unset = await git.findConfig(project.mainDir, "tenbox.unset");
-  await git.run(["config", "user.email", "me@example.com"], project.mainDir);
-  const set = await git.findConfig(project.mainDir, "user.email");
-  expect(set).toBe("me@example.com");
-  expect(unset).toBeNull();
-});
-
-test("findBranchCreated is the branch creation time, not the commit time", async () => {
-  const old = "2020-01-01T00:00:00Z";
-  await files.write(path.join(project.mainDir, "old.txt"), "x\n");
-  await git.run(["add", "old.txt"], project.mainDir);
-  const env = { GIT_AUTHOR_DATE: old, GIT_COMMITTER_DATE: old };
-  await processes.run(["git", "commit", "-q", "-m", "old"], { cwd: project.mainDir, env });
-  await git.run(["branch", "feat/old"], project.mainDir);
-  const created = await git.findBranchCreated(project.mainDir, "feat/old");
-  expect(Date.now() - Date.parse(created ?? "")).toBeLessThan(60_000);
-});
-
-test("findBranchCreated reads the reflog; listDiffFiles lists the branch changes", async () => {
-  await git.run(["branch", "feat/x"], project.mainDir);
-  const created = await git.findBranchCreated(project.mainDir, "feat/x");
-  const missing = await git.findBranchCreated(project.mainDir, "feat/none");
-  expect(Date.now() - Date.parse(created ?? "")).toBeLessThan(60_000);
-  expect(missing).toBeNull();
-  await git.run(["checkout", "-q", "feat/x"], project.mainDir);
-  await files.write(path.join(project.mainDir, "b.txt"), "1\n2\n");
-  await files.write(path.join(project.mainDir, "c.bin"), "\0\0");
-  await git.run(["add", "b.txt", "c.bin"], project.mainDir);
-  await git.run(["commit", "-q", "-m", "b"], project.mainDir);
-  const changed = await git.listDiffFiles(project.mainDir, "main", "feat/x");
-  expect(changed).toEqual([
-    { added: 2, removed: 0, path: "b.txt" },
-    { added: 0, removed: 0, path: "c.bin" },
-  ]);
-});
-
 test("push puts the branch on origin at HEAD and sets the upstream", async () => {
   const origin = await mkdtemp(path.join(os.tmpdir(), "tenbox-origin-"));
   try {
@@ -106,45 +68,4 @@ test("push puts the branch on origin at HEAD and sets the upstream", async () =>
   } finally {
     await rm(origin, { recursive: true, force: true });
   }
-});
-
-test("listGeneratedFiles answers the paths marked linguist-generated", async () => {
-  await files.write(
-    path.join(project.mainDir, ".gitattributes"),
-    "gen.lock linguist-generated\nsub/** linguist-generated=false\n",
-  );
-  const generated = await git.listGeneratedFiles(project.mainDir, ["gen.lock", "a.txt", "sub/x"]);
-  expect(generated).toEqual(["gen.lock"]);
-});
-
-async function commitFile(name: string, text: string): Promise<string> {
-  await files.write(path.join(project.mainDir, name), text);
-  await git.run(["add", name], project.mainDir);
-  await git.run(["commit", "-q", "-m", name], project.mainDir);
-  return git.run(["rev-parse", "HEAD"], project.mainDir);
-}
-
-test("rebaseOnto keeps only the commits after the start", async () => {
-  await git.run(["checkout", "-q", "-b", "need"], project.mainDir);
-  const start = await commitFile("need.txt", "need\n");
-  await git.run(["checkout", "-q", "-b", "own"], project.mainDir);
-  await commitFile("own.txt", "own\n");
-  const conflicted = await git.rebaseOnto(project.mainDir, "main", start);
-  const log = await git.run(["log", "--format=%s", "main..HEAD"], project.mainDir);
-  expect(conflicted).toEqual([]);
-  expect(log).toBe("own.txt");
-});
-
-test("rebaseOnto gives the conflicted files and leaves the branch as before", async () => {
-  await git.run(["checkout", "-q", "-b", "own"], project.mainDir);
-  const start = await git.run(["rev-parse", "HEAD"], project.mainDir);
-  const before = await commitFile("a.txt", "own\n");
-  await git.run(["checkout", "-q", "main"], project.mainDir);
-  await commitFile("a.txt", "main\n");
-  await git.run(["checkout", "-q", "own"], project.mainDir);
-  const conflicted = await git.rebaseOnto(project.mainDir, "main", start);
-  const head = await git.findHead(project.mainDir);
-  const branch = await git.findBranch(project.mainDir);
-  expect(conflicted).toEqual(["a.txt"]);
-  expect([head, branch]).toEqual([before, "own"]);
 });

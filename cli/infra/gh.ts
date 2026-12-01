@@ -1,8 +1,7 @@
 import { z } from "zod";
 import { TenboxError } from "../../domain/errors/index.ts";
 import { ghError } from "../../domain/errors/tools.ts";
-import type { GitHubUser } from "../../domain/machines.ts";
-import { bodyHasLine, type CiCheck, parseCiChecks } from "../../domain/prs.ts";
+import { type CiCheck, parseCiChecks } from "../../domain/prs.ts";
 import { jsons } from "../../domain/utils.ts";
 import { processes } from "./processes.ts";
 
@@ -21,7 +20,7 @@ export const GH_STATE = { open: "OPEN", closed: "CLOSED", merged: "MERGED" } as 
 
 export type GhPrState = (typeof GH_STATE)[keyof typeof GH_STATE];
 
-export interface GroupPr {
+export interface TaskPr {
   number: number;
   url: string;
   draft: boolean;
@@ -46,12 +45,6 @@ interface NewIssue {
 }
 
 /** The output of `gh issue view <n> --json number,title,body,url,state`. */
-const GitHubUserSchema = z.object({
-  login: z.string().min(1),
-  id: z.number().int(),
-  name: z.string().nullable(),
-});
-
 const IssueSchema = z.object({
   number: z.number(),
   title: z.string(),
@@ -88,13 +81,10 @@ const ISSUE_URL = /\/issues\/(\d+)$/;
 
 /** The GitHub CLI commands Tenbox uses, run in the directory of the repository. */
 export const gh = {
-  user,
   findPr,
   isMergedAt,
   countParents,
-  findByLine,
   findByBranch,
-  listOpen,
   create,
   edit,
   markReady,
@@ -126,7 +116,7 @@ const PrListSchema = z.array(ListedPrSchema);
 
 type ListedPr = z.infer<typeof ListedPrSchema>;
 
-const toGroupPr = (pr: ListedPr): GroupPr => ({
+const toTaskPr = (pr: ListedPr): TaskPr => ({
   number: pr.number,
   url: pr.url,
   draft: pr.isDraft,
@@ -134,17 +124,9 @@ const toGroupPr = (pr: ListedPr): GroupPr => ({
   branch: pr.headRefName,
 });
 
-/** The open PR first: a closed PR with the same line or branch is old. */
+/** The open PR first: a closed PR with the same branch is old. */
 const pickPr = (prs: ListedPr[]): ListedPr | undefined =>
   prs.find((pr) => pr.state === GH_STATE.open) ?? prs[0];
-
-/** The output of `gh pr list --json number,headRefName`. */
-const PrBranchListSchema = z.array(z.object({ number: z.number(), headRefName: z.string() }));
-
-export interface PrBranch {
-  number: number;
-  branch: string;
-}
 
 /** `gh pr list` shows 30 by default. */
 const LIST_LIMIT = "100";
@@ -157,7 +139,7 @@ const PrViewSchema = z.object({
   createdAt: z.iso.datetime(),
   mergedAt: z.iso.datetime().nullish(),
 });
-export type PrState = z.infer<typeof PrViewSchema>;
+type PrState = z.infer<typeof PrViewSchema>;
 
 /** Merged at exactly this head: a commit after the PR head is not on GitHub. */
 function isMergedAt(pr: PrState, head: string): boolean {
@@ -188,11 +170,6 @@ async function run(args: string[], cwd: string): Promise<string> {
   throw ghError(args.slice(0, SUBCOMMAND_WORDS).join(" "), reason);
 }
 
-async function user(dir: string): Promise<GitHubUser> {
-  const out = await run(["api", "user"], dir);
-  return checkOutput({ schema: GitHubUserSchema, subcommand: "api user", stdout: out });
-}
-
 /** The PR of the branch, or null when there is none or `gh` cannot answer (missing, no login). */
 async function findPr(dir: string, branch: string): Promise<PrState | null> {
   const args = ["pr", "view", branch, "--json", "state,headRefOid,mergeCommit,createdAt,mergedAt"];
@@ -215,32 +192,11 @@ async function countParents(dir: string, sha: string): Promise<number> {
   return parents;
 }
 
-/** GitHub search finds the body text; the exact line match is ours. */
-async function findByLine(dir: string, line: string): Promise<GroupPr | null> {
-  const args = ["pr", "list", "--state", "all", "--search", `"${line}" in:body`];
-  const out = await run([...args, "--limit", LIST_LIMIT, "--json", PR_FIELDS], dir);
-  const listed = checkOutput({ schema: PrListSchema, subcommand: "pr list", stdout: out });
-  const found = listed.filter((pr) => bodyHasLine(pr.body, line));
-  const pr = pickPr(found);
-  return pr === undefined ? null : toGroupPr(pr);
-}
-
-async function findByBranch(dir: string, branch: string): Promise<GroupPr | null> {
+async function findByBranch(dir: string, branch: string): Promise<TaskPr | null> {
   const args = ["pr", "list", "--head", branch, "--state", "all", "--json", PR_FIELDS];
   const out = await run(args, dir);
   const pr = pickPr(checkOutput({ schema: PrListSchema, subcommand: "pr list", stdout: out }));
-  return pr === undefined ? null : toGroupPr(pr);
-}
-
-/** Every open PR into `base`. */
-async function listOpen(dir: string, base: string): Promise<PrBranch[]> {
-  const args = ["pr", "list", "--state", "open", "--base", base, "--limit", LIST_LIMIT];
-  const out = await run([...args, "--json", "number,headRefName"], dir);
-  const listed = checkOutput({ schema: PrBranchListSchema, subcommand: "pr list", stdout: out });
-  return listed.map((pr) => ({
-    number: pr.number,
-    branch: pr.headRefName,
-  }));
+  return pr === undefined ? null : toTaskPr(pr);
 }
 
 async function create(dir: string, input: CreatePrInput): Promise<void> {

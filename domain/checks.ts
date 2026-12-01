@@ -29,11 +29,10 @@ const CheckRunSchema = CheckOutcomeSchema.extend({ log: z.string() });
 
 const BaseInfoSchema = z.object({ ref: z.string(), sha: z.string() });
 
-/** What `tenbox check` writes to a round's `checks.json` (`checks-full.json` for `full`). */
+/** What `tenbox check` writes to `checks.json` (`checks-full.json` for `full`). */
 const CheckResultSchema = z.object({
   ok: z.boolean(),
   task: z.string(),
-  round: z.number(),
   worktree: z.string(),
   commit: z.string(),
   base: BaseInfoSchema,
@@ -45,7 +44,6 @@ const CheckResultSchema = z.object({
 
 export type CheckOutcome = z.infer<typeof CheckOutcomeSchema>;
 export type CheckRun = z.infer<typeof CheckRunSchema>;
-export type BaseInfo = z.infer<typeof BaseInfoSchema>;
 export type CheckResult = z.infer<typeof CheckResultSchema>;
 
 /** The check result in the text of `checks.json`; `bad-file` when it is not JSON or does not match. */

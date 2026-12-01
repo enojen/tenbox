@@ -1,8 +1,7 @@
 import { failedState } from "../../domain/errors/index.ts";
 import type { TaskId } from "../../domain/ids.ts";
-import type { TaskKind } from "../../domain/kinds.ts";
 import { TRACKER_KIND, type TrackerConfig } from "../../domain/manifests.ts";
-import { partsDir, roundsDir, taskFile, taskMdFile, tenboxDir } from "../../domain/taskDirs.ts";
+import { taskFile, taskMdFile, tenboxDir } from "../../domain/taskDirs.ts";
 import {
   readTaskFile,
   renderTaskMd,
@@ -74,20 +73,15 @@ async function find(dir: string): Promise<TaskFile | null> {
 }
 
 /** Makes the task files through `.tenbox` and returns the path of `task.md`; existing ones are kept. */
-async function ensureFiles(
-  taskWorktree: string,
-  task: Task,
-  kind: TaskKind | undefined,
-): Promise<string> {
+async function ensureFiles(taskWorktree: string, task: Task): Promise<string> {
   const dir = tenboxDir(taskWorktree);
-  await files.mkdir(partsDir(dir));
-  await files.mkdir(roundsDir(dir));
+  await files.mkdir(dir);
   const taskMd = taskMdFile(dir);
   const kept = await files.exists(taskMd);
   if (!kept) await files.write(taskMd, renderTaskMd(task));
   const taskJson = taskFile(dir);
   const jsonKept = await files.exists(taskJson);
-  if (!jsonKept) await files.writeJson(taskJson, taskFileOf(task, kind));
+  if (!jsonKept) await files.writeJson(taskJson, taskFileOf(task));
   return taskMd;
 }
 
@@ -129,7 +123,7 @@ async function updateStatusOf(change: TaskDirStatus): Promise<StatusUpdate> {
   }
 }
 
-/** Writes the state into `task.json` of `dir`; a missing or invalid file is left alone. */
+/** Writes the state into `task.json` of `dir`; a missing file is left alone. */
 async function saveStatus(dir: string, status: string): Promise<void> {
   const task = await find(dir);
   if (task === null) return;
