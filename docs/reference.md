@@ -104,12 +104,6 @@ checkout stays on one branch, `main`, and work happens only in task worktrees: h
 there never reaches another project. A merge plus `git pull` in the main checkout is the
 release; the commit is the version.
 
-## The babysitter skill: `skills/tenbox-babysitter/`
-
-The skill still describes the old commands (`tenbox wait`, `tenbox machine run` and others) and
-waits for a rewrite. The manifest key `babysitter:` names its project file; no tenbox code reads
-it, and the manifest schema only checks that it is non-empty text (else `manifest`).
-
 ## Task files: `.tenbox/`
 
 The files live in the task dir `~/.tenbox/<project id>/<id>/`. The task worktree has `.tenbox`, a
@@ -144,7 +138,6 @@ checks:                          # name: command; tenbox check runs them all (th
 model: sonnet                    # optional: the --model of the task's claude session; default sonnet
 failure_pattern: "..."           # optional: a regex for a failure line; the default knows bun, vitest, jest and tsc
 names: { branch: "feat/{id}", session: "tenbox-{id}" }   # optional; these are the defaults; session is the claude -n name; an unknown key such as the old tmux is an error
-babysitter: tenbox-babysitter.md # optional; the project file of the tenbox-babysitter skill; non-empty text; default tenbox-babysitter.md
 ```
 
 **Tenport events.** With `TENPORT_URL` and `TENPORT_TOKEN` set, `tenbox start` sends
@@ -182,7 +175,7 @@ cli/          the tenbox CLI; entry cli/main.ts (layers: see CLAUDE.md)
   infra/        git, gh, shell, files, env, baselines on disk, http, tenport, claude/ (Claude Code)
   test/         temporary projects and the CLI runner for tests
 agents/       worker.md, reviewer.md
-skills/       tenbox/SKILL.md, the skill for a session in any project; tenbox-babysitter/
+skills/       tenbox/SKILL.md, the skill for a session in any project
               (SKILL.md, references/)
 rules/        the Biome GritQL plugins of the lint check
 machines/     the box image (k8s/) and the login sync (login/); see machines/README.md

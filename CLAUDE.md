@@ -18,7 +18,7 @@ is being built; read its "Log" first.
 What exists now: the commands `start` (worktree, task dir, setup, `claude --bg` with the prompt
 `/tenbox <id>`), `check`, `pr` (one PR per task), `close` (the cleanup), `attach`,
 `agent add` and `agent login`, and `report`; the Tenport events `task.started` and `task.closed`; the box image (`machines/k8s/`)
-and the login sync (`machines/login/`). `agents/worker.md`, `agents/reviewer.md`, both skills
+and the login sync (`machines/login/`). `agents/worker.md`, `agents/reviewer.md`, the skill
 and `machines/k8s/boot.sh` still describe or call the old commands and wait for a rewrite.
 
 Tenbox knows no tracker: the tracker moves to Tenport
@@ -150,8 +150,7 @@ cli/        tenbox CLI, entry cli/main.ts; cli/args.ts reads the command line
   test/         tempProject.ts, cli.ts (runs the CLI in the test process, inProcess.ts, or as a process for stdin, bundle.ts), hermetic.ts (no real claude, gh or docker in PATH), fakeTools.ts and fakeGh.ts (gh answered in the test process), the end-to-end test and the
                 layers test
 agents/     worker.md, reviewer.md
-skills/     tenbox/SKILL.md: when and how a session in any project uses tenbox;
-            tenbox-babysitter/
+skills/     tenbox/SKILL.md: when and how a session in any project uses tenbox
 rules/      Biome GritQL plugins of the lint check: rule.grit, bad.ts, good.ts, rule.md;
             rules.test.ts proves each one
 machines/   k8s/ (the box image: Dockerfile, boot.sh; .github/workflows/box.yml pushes it to GHCR

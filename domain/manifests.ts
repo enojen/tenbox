@@ -99,8 +99,6 @@ const ManifestSchema = z.object({
   model: z.string().min(1).default("sonnet"),
   checks: ChecksSchema.default({ fast: {}, full: {} }),
   names: NamesSchema.prefault({}),
-  /** The project file of the `tenbox-babysitter` skill; only the skill reads it. */
-  babysitter: z.string().min(1).default("tenbox-babysitter.md"),
 });
 
 export type Manifest = z.infer<typeof ManifestSchema>;
