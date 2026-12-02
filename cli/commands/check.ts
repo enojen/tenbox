@@ -33,7 +33,7 @@ interface TierRun {
   dir: string;
   tier: CheckTier;
   taskWorktree: string;
-  checks: Record<string, string>;
+  commands: Record<string, string>;
   head: string;
   timeoutMs: number;
 }
@@ -51,7 +51,7 @@ const RESULT_FILES: Record<CheckTier, (dir: string) => string> = {
 export async function runChecks(input: CheckInput): Promise<CheckResult> {
   const run = await prepareRun(input);
   const results: CheckOutcome[] = [];
-  for (const [name, cmd] of Object.entries(run.checks)) {
+  for (const [name, cmd] of Object.entries(run.commands)) {
     const checked = await runCheck(run, { name, cmd });
     results.push(checked);
   }
@@ -71,7 +71,7 @@ async function prepareRun(input: CheckInput): Promise<TierRun> {
     dir,
     tier: input.tier,
     taskWorktree,
-    checks: tierChecks,
+    commands: tierChecks,
     head,
     timeoutMs: input.timeoutMs,
   };

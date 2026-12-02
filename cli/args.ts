@@ -18,7 +18,6 @@ export interface ArgSpec {
   options: ParseArgsOptionsConfig;
 }
 
-/** Strict parsing: an unknown flag is a usage error that shows the command's usage. */
 export function parseCommandArgs(spec: ArgSpec, args: string[]): ParsedArgs {
   try {
     return parseArgs({
@@ -57,7 +56,6 @@ export function flagValue(values: Values, name: string): boolean {
   return values[name] === true;
 }
 
-/** `--tier`: `fast` when missing. */
 export function tierValue(values: Values): CheckTier {
   const value = stringValue(values, "tier") ?? CHECK_TIER.fast;
   const tier = CHECK_TIERS.find((candidate) => candidate === value);

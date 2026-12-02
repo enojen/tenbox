@@ -1,6 +1,3 @@
-import { usageError } from "../../domain/errors/usage.ts";
-
-/** What `tenbox help <command>` prints and returns. */
 export interface CommandHelp {
   ok: true;
   command: string;
@@ -8,14 +5,12 @@ export interface CommandHelp {
   help: string;
 }
 
-/** A command and its usage line, as `main.ts` lists them. */
 interface HelpRequest {
-  name: string;
+  name: CommandName;
   usage: string;
 }
 
-/** The text of each command under its usage line; a command with no entry has no help. */
-const COMMAND_TEXTS: Record<string, string> = {
+const COMMAND_TEXTS = {
   start: `Opens the task worktree and branch, the task dir and the background session of the worker agent.
 
 Flags:
@@ -47,7 +42,8 @@ Example:
   close: `Cleans up a merged task: stops its session, removes the worktree and the branch.
 
 Flags:
-  --force   close a task whose PR is not merged
+  --force   close a task with uncommitted changes, an unmerged branch or a merge commit
+            whose branch head is not in the base; never from inside the task worktree
 
 Output: { ok, task, project, forced, pull, session, worktree, branch, remote_branch }
 
@@ -74,10 +70,9 @@ Example:
   tenbox agent add personal && tenbox agent login`,
 };
 
-/** The usage line and full help of one command; usage error when it has no text. */
+export type CommandName = keyof typeof COMMAND_TEXTS;
+
 export function commandHelp(request: HelpRequest): CommandHelp {
   const { name, usage } = request;
-  const text = COMMAND_TEXTS[name];
-  if (text === undefined) throw usageError(`no help for command: ${name}`);
-  return { ok: true, command: name, usage, help: `${usage}\n\n${text}` };
+  return { ok: true, command: name, usage, help: `${usage}\n\n${COMMAND_TEXTS[name]}` };
 }

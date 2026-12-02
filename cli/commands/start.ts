@@ -20,16 +20,12 @@ import type { StartResult } from "./results.ts";
 export interface StartInput {
   id: TaskId;
   title: string | undefined;
-  /** Default: the manifest's `base`. */
   base: string | undefined;
-  /** False with `--no-claude`: no background `claude` session. */
   claude: boolean;
   setup: boolean;
-  /** `--force`: start even when the task branch is on `origin`. */
   force: boolean;
 }
 
-/** Worktree + branch from `base`, task dir linked as `.tenbox`, setup, then `claude --bg` with the Tenbox skill in the task worktree. */
 export async function startTask(input: StartInput): Promise<StartResult> {
   const { id } = input;
   const { project, manifest } = await projects.get(env().cwd);
@@ -91,7 +87,6 @@ async function assertNotInProgress(target: ProgressTarget): Promise<void> {
   throw taskInProgressError(id, branch);
 }
 
-/** A failed `ls-remote` is one stderr line and counts as no branch, as a failed fetch does. */
 async function findOnOrigin(mainDir: string, branch: string): Promise<boolean> {
   try {
     return await git.remoteBranchExists(mainDir, branch);

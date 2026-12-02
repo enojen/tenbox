@@ -59,7 +59,6 @@ it has no rerun.
 | `TENBOX_HOME` | Where task dirs are kept; default `~/.tenbox` |
 | `TENBOX_WT_ROOT` | The worktree root; default `~/wt` |
 | `CLAUDE_CONFIG_DIR` | Claude Code's directory, where `tenbox agent login` reads `.credentials.json`; default `~/.claude` |
-
 | `TENBOX_DEBUG` | `1` logs spawned commands and prints stacks |
 | `TENPORT_URL` | The Tenport server: the Tenport events and the agents; with `TENPORT_TOKEN` only |
 | `TENPORT_TOKEN` | The `tbx_` token of your Tenport login, sent as `Authorization: Bearer` |

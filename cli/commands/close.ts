@@ -18,21 +18,20 @@ import { files } from "../infra/files.ts";
 import { GH_STATE, gh } from "../infra/gh.ts";
 import { git } from "../infra/git.ts";
 import { log } from "../infra/log.ts";
-import type { CloseResult, PullState, RemoteBranchState, SessionState } from "./results.ts";
+import {
+  type CloseResult,
+  PULL_STATE,
+  type PullState,
+  REMOTE_BRANCH_STATE,
+  type RemoteBranchState,
+  type SessionState,
+} from "./results.ts";
 
 export interface CloseInput {
   id: TaskId;
-  /** Closes a task with uncommitted changes or commits that are not on `main`. */
   force: boolean;
 }
 
-/** What the close did with the base of the main checkout. */
-export const PULL_STATE = { pulled: "pulled", skipped: "skipped" } as const;
-
-/** What the close did with the task branch on `origin`. */
-export const REMOTE_BRANCH_STATE = { deleted: "deleted", skipped: "skipped" } as const;
-
-/** Who says the branch is merged: GitHub, a test merge in git, or nobody. */
 const MERGE_SOURCE = { github: "github", git: "git", unmerged: "unmerged" } as const;
 
 interface CloseTarget {
@@ -42,17 +41,12 @@ interface CloseTarget {
   base: string;
 }
 
-/**
- * Stops the task's background sessions, removes the worktree and the branch. The
- * task dir stays. The safety checks run first; a step with nothing to do is skipped.
- */
 export async function closeTask(input: CloseInput): Promise<CloseResult> {
   const { id, force } = input;
   const { cwd, wtRoot } = env();
   const { project, manifest } = await projects.get(cwd);
   const taskWorktree = taskWorktreeDir(wtRoot, project.name, id);
   const branch = taskBranch(manifest.names, id);
-  // Read only: a project with no id yet has no task dirs, and close must not write the manifest.
   const projectId = manifest.id;
   const { base } = manifest;
   const closeTarget = { mainDir: project.mainDir, taskWorktree, branch, base };
@@ -75,10 +69,6 @@ export async function closeTask(input: CloseInput): Promise<CloseResult> {
   };
 }
 
-/**
- * Throws before anything changes; true when GitHub said the PR is merged. `force` skips the
- * dirty, unmerged and merge-commit checks, not the one for the task worktree.
- */
 async function assertSafe(target: CloseTarget, force: boolean): Promise<boolean> {
   await assertOutsideWorktree(target.taskWorktree);
   if (force) return false;
@@ -86,7 +76,6 @@ async function assertSafe(target: CloseTarget, force: boolean): Promise<boolean>
   return assertMerged(target);
 }
 
-/** The close removes the task worktree; a run inside it would end in a directory that is gone. */
 async function assertOutsideWorktree(taskWorktree: string): Promise<void> {
   const exists = await files.isDir(taskWorktree);
   if (!exists) return;
@@ -105,7 +94,6 @@ async function assertClean(target: CloseTarget): Promise<void> {
   throw dirtyBeforeCloseError(target.taskWorktree);
 }
 
-/** Throws when the branch is not merged; true when GitHub said the PR is merged. */
 async function assertMerged(target: CloseTarget): Promise<boolean> {
   const merge = await findMerge(target);
   if (merge.source === MERGE_SOURCE.unmerged) throw unmergedError(target.branch, target.base);
@@ -114,7 +102,6 @@ async function assertMerged(target: CloseTarget): Promise<boolean> {
   return true;
 }
 
-/** A squash or rebase merge has one parent; a merge commit counts when the head is in the base. */
 async function assertNotMergeCommit(target: CloseTarget, sha: string | null) {
   if (sha === null) return;
   const parents = await gh.countParents(target.mainDir, sha);
@@ -126,7 +113,6 @@ async function assertNotMergeCommit(target: CloseTarget, sha: string | null) {
   if (reason !== null) throw mergeCommitError({ branch, base: remote, reason });
 }
 
-/** Fetches `origin`; null when `head` is in `remote`, else why it is not known to be. */
 async function headNotInBase(
   mainDir: string,
   head: string | null,
@@ -144,22 +130,17 @@ async function headNotInBase(
 
 interface Merge {
   source: (typeof MERGE_SOURCE)[keyof typeof MERGE_SOURCE];
-  /** The merge commit GitHub reports; null when there is none. */
   commit: string | null;
 }
 
 const UNMERGED: Merge = { source: MERGE_SOURCE.unmerged, commit: null };
 const MERGED_IN_GIT: Merge = { source: MERGE_SOURCE.git, commit: null };
 
-/**
- * A MERGED PR at the branch head decides, else a test merge into the base; when either says
- * unmerged, a head in `origin/<base>` still counts as merged.
- */
 async function findMerge(target: CloseTarget): Promise<Merge> {
   const { mainDir, branch, base } = target;
   await fastForwardBranch(target);
   const head = await git.findCommit(mainDir, `refs/heads/${branch}`);
-  if (head === null) return MERGED_IN_GIT; // no local branch: nothing left to merge
+  if (head === null) return MERGED_IN_GIT;
   const pr = await gh.findPr(mainDir, branch);
   if (pr !== null && gh.isMergedAt(pr, head)) return githubMerge(pr.mergeCommit?.oid);
   if (pr === null) {
@@ -176,7 +157,6 @@ function githubMerge(commit: string | undefined): Merge {
   return { source: MERGE_SOURCE.github, commit: commit ?? null };
 }
 
-/** A PR merged from another clone has a head the local branch lacks; a failure changes nothing. */
 async function fastForwardBranch(target: CloseTarget): Promise<void> {
   const { mainDir, taskWorktree, branch } = target;
   const hasWorktree = await files.isDir(taskWorktree);
@@ -193,7 +173,6 @@ async function findTestMerge(target: CloseTarget): Promise<Merge> {
   return merged ? MERGED_IN_GIT : UNMERGED;
 }
 
-/** Moves the base of the main checkout to `origin`; a failure never stops the close. */
 async function pullBase(target: CloseTarget, mergedOnGithub: boolean): Promise<PullState> {
   const { mainDir, base } = target;
   if (!mergedOnGithub) return PULL_STATE.skipped;
@@ -207,7 +186,6 @@ async function pullBase(target: CloseTarget, mergedOnGithub: boolean): Promise<P
   }
 }
 
-/** Runs last; a failure never undoes the close. */
 async function removeRemoteBranch(
   target: CloseTarget,
   mergedOnGithub: boolean,
@@ -224,7 +202,6 @@ async function removeRemoteBranch(
   }
 }
 
-/** A `claude` that fails must not stop the close: the worktree and branch still go. */
 async function stopSessions(target: SessionTarget): Promise<SessionState> {
   try {
     return await sessions.stop(target);

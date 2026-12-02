@@ -3,9 +3,6 @@ import type { FailedState } from "../../domain/errors/index.ts";
 import type { SessionStartInfo, SessionStopState } from "../application/sessions.ts";
 import type { SetupResult } from "../application/setups.ts";
 import type { BranchDeleteState, WorktreeRemoveState } from "../application/worktrees/index.ts";
-import type { PULL_STATE, REMOTE_BRANCH_STATE } from "./close.ts";
-
-/* Command outputs: the shape of the one JSON document each command prints. */
 
 export interface StartResult {
   ok: true;
@@ -36,12 +33,16 @@ interface BranchRemoveInfo {
   state: BranchDeleteState;
 }
 
+export const PULL_STATE = { pulled: "pulled", skipped: "skipped" } as const;
+
 export type PullState = (typeof PULL_STATE)[keyof typeof PULL_STATE] | FailedState;
 
 interface PullInfo {
   base: string;
   state: PullState;
 }
+
+export const REMOTE_BRANCH_STATE = { deleted: "deleted", skipped: "skipped" } as const;
 
 export type RemoteBranchState =
   | (typeof REMOTE_BRANCH_STATE)[keyof typeof REMOTE_BRANCH_STATE]
@@ -67,7 +68,6 @@ export interface CloseResult {
 export interface AttachResult {
   ok: true;
   task: string;
-  /** The id of the background session that was opened. */
   session: string;
 }
 
@@ -78,13 +78,11 @@ export interface Failure {
   details?: unknown;
 }
 
-/** `tenbox agent add <name>`: the agent as Tenport keeps it. */
 export interface AgentAddResult {
   ok: true;
   agent: Agent;
 }
 
-/** `tenbox agent login [<name>]`: the agent id and when its login changed; never the login. */
 export interface AgentLoginResult {
   ok: true;
   agent: string;

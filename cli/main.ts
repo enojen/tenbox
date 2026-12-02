@@ -13,11 +13,11 @@ import {
   tierValue,
   type Values,
 } from "./args.ts";
-import { addAgent, writeAgentLogin } from "./commands/agent.ts";
+import { addAgent, loginAgent } from "./commands/agent.ts";
 import { attachTask } from "./commands/attach.ts";
 import { runChecks } from "./commands/check.ts";
 import { closeTask } from "./commands/close.ts";
-import { commandHelp } from "./commands/help.ts";
+import { type CommandName, commandHelp } from "./commands/help.ts";
 import type { Failure } from "./commands/results.ts";
 import { startTask } from "./commands/start.ts";
 import { env } from "./infra/env.ts";
@@ -31,7 +31,7 @@ interface Command extends ArgSpec {
 
 const START_USAGE =
   'tenbox start <id> [--title "..."] [--base <branch>] [--no-setup] [--no-claude] [--force]';
-const CHECK_USAGE = "tenbox check <id> [--tier fast|full] [--base <branch>] [--timeout 600]";
+const CHECK_USAGE = "tenbox check <id> [--tier fast|full] [--timeout 600]";
 const CLOSE_USAGE = "tenbox close <id> [--force]";
 const ATTACH_USAGE = "tenbox attach <id>";
 const AGENT_USAGE = "tenbox agent add <name> | tenbox agent login [<name>]";
@@ -39,7 +39,6 @@ const DEFAULT_TIMEOUT_SECONDS = 600;
 const SUCCESS_EXIT_CODE = 0;
 const USAGE_EXIT_CODE = 2;
 const FAILURE_EXIT_CODE = 1;
-/** 128 + the signal number, as shells report it. */
 const SIGINT_EXIT_CODE = 130;
 const SIGTERM_EXIT_CODE = 143;
 const STOP_SIGNALS = [
@@ -47,7 +46,7 @@ const STOP_SIGNALS = [
   ["SIGTERM", SIGTERM_EXIT_CODE],
 ] as const;
 
-const COMMANDS: Record<string, Command> = {
+const COMMANDS: Record<CommandName, Command> = {
   start: {
     usage: START_USAGE,
     options: {
@@ -99,7 +98,7 @@ const COMMANDS: Record<string, Command> = {
       const [action, ...names] = positionals;
       const [name] = names;
       if (action === "add" && names.length === 1 && name !== undefined) return addAgent(name);
-      if (action === "login" && names.length <= 1) return writeAgentLogin(name ?? null);
+      if (action === "login" && names.length <= 1) return loginAgent(name ?? null);
       throw usageError(`usage: ${AGENT_USAGE}`);
     },
   },
@@ -115,16 +114,15 @@ async function main(argv: string[]): Promise<void> {
     printHelp();
     return;
   }
-  const command = getCommand(name);
+  assertCommandName(name);
+  const command = COMMANDS[name];
   const parsed = parseCommandArgs(command, rest);
   const result = await command.run(parsed.positionals, parsed.values);
   emit(result);
 }
 
-function getCommand(name: string): Command {
-  const command = Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : undefined;
-  if (command === undefined) throw usageError(`unknown command: ${name}`);
-  return command;
+function assertCommandName(name: string): asserts name is CommandName {
+  if (!Object.hasOwn(COMMANDS, name)) throw usageError(`unknown command: ${name}`);
 }
 
 function emit(value: unknown): void {
@@ -138,8 +136,8 @@ function printHelp(): void {
 }
 
 function printCommandHelp(name: string): void {
-  const command = getCommand(name);
-  const result = commandHelp({ name, usage: command.usage });
+  assertCommandName(name);
+  const result = commandHelp({ name, usage: COMMANDS[name].usage });
   process.stderr.write(`${result.help}\n`);
   emit(result);
 }
@@ -159,7 +157,6 @@ function reportFailure(e: unknown): number {
   return isUsageError(e) ? USAGE_EXIT_CODE : FAILURE_EXIT_CODE;
 }
 
-/** Internal errors always show their stack; Tenbox's errors and HTTP failures only with TENBOX_DEBUG=1. */
 function printStack(e: unknown): void {
   if (!(e instanceof Error)) return;
   const known = e instanceof TenboxError || httpFailureMessage(e) !== null;
@@ -176,7 +173,6 @@ function exitOnStop(): void {
   }
 }
 
-/** One command: its JSON on stdout and its exit code, without leaving, so tests run it in theirs. */
 export async function runCli(argv: string[]): Promise<number> {
   try {
     await main(argv);
