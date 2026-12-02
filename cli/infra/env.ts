@@ -2,42 +2,26 @@ import os from "node:os";
 import path from "node:path";
 import type { HttpServer } from "./http.ts";
 
-export const CLAUDE_SESSION_VAR = "CLAUDE_CODE_SESSION_ID";
-
 export interface Env {
   cwd: string;
-  /** `~/wt`; `TENBOX_WT_ROOT` overrides. */
   wtRoot: string;
-  /** `~/.tenbox`; `TENBOX_HOME` overrides. */
   tenboxHome: string;
-  /** The checkout this code runs from; `tenbox install` links from its main checkout. */
   tenboxRoot: string;
-  /** `~/.claude`; `CLAUDE_CONFIG_DIR` overrides. */
   claudeDir: string;
-  /** The home directory, for a `~/` path in the manifest. */
-  home: string;
-  /** `TENBOX_DEBUG=1`: log every run and print a stack for every error. */
   debug: boolean;
-  /** `CLAUDE_CODE_SESSION_ID`: the full id of the Claude Code session that runs this command. */
-  claudeSession: string | null;
-  /** `CLAUDECODE` is set: the command runs inside a Claude Code session, so an agent runs it. */
-  agent: boolean;
+  insideClaudeCode: boolean;
   tenport: HttpServer | null;
 }
 
-/** Read at each call, so tests can set `process.env` and `process.chdir` first. */
 export function env(): Env {
-  const wtRoot = process.env.TENBOX_WT_ROOT ?? path.join(os.homedir(), "wt");
   return {
     cwd: process.cwd(),
-    wtRoot,
+    wtRoot: process.env.TENBOX_WT_ROOT ?? path.join(os.homedir(), "wt"),
     tenboxHome: process.env.TENBOX_HOME ?? path.join(os.homedir(), ".tenbox"),
     tenboxRoot: path.resolve(import.meta.dir, "..", ".."),
     claudeDir: process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), ".claude"),
-    home: os.homedir(),
     debug: process.env.TENBOX_DEBUG === "1",
-    claudeSession: process.env[CLAUDE_SESSION_VAR] ?? null,
-    agent: Boolean(process.env.CLAUDECODE),
+    insideClaudeCode: Boolean(process.env.CLAUDECODE),
     tenport: tenportServer(),
   };
 }
@@ -47,9 +31,4 @@ function tenportServer(): HttpServer | null {
   const token = process.env.TENPORT_TOKEN;
   if (!url || !token) return null;
   return { url, token };
-}
-
-/** Human text goes to stderr; stdout carries exactly one JSON document per command. */
-export function log(text: string): void {
-  process.stderr.write(text.endsWith("\n") ? text : `${text}\n`);
 }

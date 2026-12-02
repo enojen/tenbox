@@ -24,8 +24,9 @@ import { openPr } from "./commands/pr.ts";
 import { REPORT_REPOS, type ReportDraftInput, type ReportRepo, report } from "./commands/report.ts";
 import type { Failure } from "./commands/results.ts";
 import { startTask } from "./commands/start.ts";
-import { env, log } from "./infra/env.ts";
+import { env } from "./infra/env.ts";
 import { httpFailureMessage } from "./infra/http.ts";
+import { log } from "./infra/log.ts";
 import { processes } from "./infra/processes.ts";
 
 interface Command extends ArgSpec {

@@ -10,9 +10,10 @@ import {
 } from "../../domain/events.ts";
 import { newEventId } from "../../domain/ids.ts";
 import { projectDir } from "../../domain/projects.ts";
-import { env, log } from "../infra/env.ts";
+import { env } from "../infra/env.ts";
 import { files } from "../infra/files.ts";
 import { failedStatus, HTTP_STATUS, httpFailureMessage } from "../infra/http.ts";
+import { log } from "../infra/log.ts";
 import { tenport } from "../infra/tenport.ts";
 
 export const events = { send };

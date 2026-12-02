@@ -1,6 +1,6 @@
 import { setupError } from "../../domain/errors/tasks.ts";
 import { elapsedMs } from "../infra/clock.ts";
-import { log } from "../infra/env.ts";
+import { log } from "../infra/log.ts";
 import { shell } from "../infra/shell.ts";
 
 const SETUP_STATE = { ran: "ran", skipped: "skipped" } as const;

@@ -11,10 +11,11 @@ import { projects } from "../application/projects.ts";
 import { sessions } from "../application/sessions.ts";
 import { setups } from "../application/setups.ts";
 import { worktrees } from "../application/worktrees/index.ts";
-import { env, log } from "../infra/env.ts";
+import { env } from "../infra/env.ts";
 import { files } from "../infra/files.ts";
 import { GH_STATE, gh } from "../infra/gh.ts";
 import { git } from "../infra/git.ts";
+import { log } from "../infra/log.ts";
 import type { StartResult } from "./results.ts";
 
 export interface StartInput {

@@ -154,7 +154,7 @@ domain/       pure code: ids, checks, manifest schema, Tenport events,
 cli/          the tenbox CLI; entry cli/main.ts (layers: see CLAUDE.md)
   commands/     one file per CLI command
   application/  use cases
-  infra/        git, gh, shell, files, env, http, tenport, claude/ (Claude Code)
+  infra/        git, gh, shell, files, env, log, http, tenport, claude/ (Claude Code)
   test/         temporary projects and the CLI runner for tests
 agents/       worker.md, reviewer.md
 skills/       tenbox/SKILL.md, the skill for a session in any project

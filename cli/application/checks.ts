@@ -1,8 +1,8 @@
 import path from "node:path";
 import { type CheckOutcome, type CheckResult, readCheckResult } from "../../domain/checks.ts";
 import { elapsedMs } from "../infra/clock.ts";
-import { log } from "../infra/env.ts";
 import { files } from "../infra/files.ts";
+import { log } from "../infra/log.ts";
 import { type ShellResult, shell } from "../infra/shell.ts";
 
 export const checks = { run, find };

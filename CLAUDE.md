@@ -142,7 +142,7 @@ cli/        tenbox CLI, entry cli/main.ts; cli/args.ts reads the command line
                 help.ts holds the text of `tenbox help <command>`
   application/  use cases, and one module per glossary concept
     manifests  projects  worktrees/  setups  sessions  checks  agents  events
-  infra/        the outside world: files, git, gh, shell, processes, env, clock, poll, nodeErrors,
+  infra/        the outside world: files, git, gh, shell, processes, env, log, clock, poll, nodeErrors,
                 http, tenport (POST /events, the agents);
                 claude/ (background sessions, claudeFiles, credentials, settings)
   test/         tempProject.ts, cli.ts (runs the CLI in the test process, inProcess.ts, or as a process for stdin, bundle.ts), hermetic.ts (no real claude, gh or docker in PATH), fakeTools.ts and fakeGh.ts (gh answered in the test process), the end-to-end test and the

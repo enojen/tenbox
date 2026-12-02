@@ -10,9 +10,9 @@ import {
 } from "../../domain/manifests.ts";
 import { overrideFile, taskDirLink } from "../../domain/taskDirs.ts";
 import { objects } from "../../domain/utils.ts";
-import { log } from "../infra/env.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
+import { log } from "../infra/log.ts";
 
 /** The manifest of a project: `tenbox.yaml` and its local layers. */
 export const manifests = { get, ensureId, requireCommitted };

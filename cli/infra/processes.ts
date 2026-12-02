@@ -2,8 +2,9 @@ import { closeSync, openSync } from "node:fs";
 import type { TenboxError } from "../../domain/errors/index.ts";
 import { noCommandError, noDirError } from "../../domain/errors/tools.ts";
 import { elapsedMs } from "./clock.ts";
-import { CLAUDE_SESSION_VAR, env, log } from "./env.ts";
+import { env } from "./env.ts";
 import { files } from "./files.ts";
+import { log } from "./log.ts";
 import { hasErrorCode } from "./nodeErrors.ts";
 
 interface ProcessOptions {
@@ -27,6 +28,7 @@ export interface ProcessResult {
   timedOut: boolean;
 }
 
+export const CLAUDE_SESSION_VAR = "CLAUDE_CODE_SESSION_ID";
 const ENOENT = "ENOENT";
 
 /** Process groups still running, so `stopAll` can end them when tenbox itself is stopped. */

@@ -7,8 +7,8 @@ import {
   type ClaudeStart,
   claude,
 } from "../infra/claude/background.ts";
-import { log } from "../infra/env.ts";
 import { files } from "../infra/files.ts";
+import { log } from "../infra/log.ts";
 
 const SESSION_START_STATE = {
   started: "started",

@@ -10,10 +10,11 @@ import {
   type TaskDraft,
   type TaskOrigin,
 } from "../../domain/tasks.ts";
-import { env, log } from "../infra/env.ts";
+import { env } from "../infra/env.ts";
 import { files } from "../infra/files.ts";
 import { type CreatedIssue, gh, type IssueTarget } from "../infra/gh.ts";
 import { git } from "../infra/git.ts";
+import { log } from "../infra/log.ts";
 import type { ReportResult } from "./results.ts";
 
 /** The repositories a report may go to: `tenbox` for the CLI, roles and workflows, `tenyard` for the cluster. */
@@ -56,7 +57,7 @@ export async function report(input: ReportInput): Promise<ReportResult> {
 function draftOf(input: ReportDraftInput): TaskDraft {
   const draft =
     input.json === undefined ? parseTaskDraftFlags(flagsOf(input)) : parseTaskDraftJson(input.json);
-  if (!env().agent || draft.labels.includes(AGENT_LABEL)) return draft;
+  if (!env().insideClaudeCode || draft.labels.includes(AGENT_LABEL)) return draft;
   return { ...draft, labels: [...draft.labels, AGENT_LABEL] };
 }
 

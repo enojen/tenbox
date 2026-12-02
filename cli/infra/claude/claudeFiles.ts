@@ -1,7 +1,7 @@
 import type { z } from "zod";
 import { jsons } from "../../../domain/utils.ts";
-import { log } from "../env.ts";
 import { files } from "../files.ts";
+import { log } from "../log.ts";
 
 /*
  * Files that Claude Code writes (not a public API): their format can change under us. A missing

@@ -5,9 +5,9 @@ import type { Project } from "../../../domain/projects.ts";
 import { taskDirLink } from "../../../domain/taskDirs.ts";
 import { EXCLUDED_PATHS } from "../../../domain/worktrees.ts";
 import { claudeSettings } from "../../infra/claude/settings.ts";
-import { log } from "../../infra/env.ts";
 import { files } from "../../infra/files.ts";
 import { git } from "../../infra/git.ts";
+import { log } from "../../infra/log.ts";
 
 export interface WorktreeInput {
   project: Project;
