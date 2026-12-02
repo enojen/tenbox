@@ -63,6 +63,14 @@ test("reuses an existing worktree", async () => {
   expect(r.setup).toEqual({ state: "skipped", reason: "--no-setup" });
 });
 
+test("a task worktree path that is not a git worktree fails with not-worktree", async () => {
+  await setup("project: demo\n");
+  await files.write(path.join(taskWorktree, "file.txt"), "x\n");
+  await expect(startTask(input({ setup: false }))).rejects.toMatchObject({
+    code: "not-worktree",
+  });
+});
+
 test("a second start through a symlinked worktree root reuses the worktree", async () => {
   await setup("project: demo\n");
   const link = path.join(project.root, "link");
@@ -229,8 +237,8 @@ test("the task dir starts empty, and the project folder holds only the task dir"
   await setup(ID_MANIFEST);
   await startTask(input({ setup: false }));
   const inTaskDir = await files.list(taskDirPath());
-  const inProjectDir = await files.list(path.join(project.tenboxHome, PROJECT_ID));
-  expect([inTaskDir, inProjectDir]).toEqual([[], ["T-1"]]);
+  const inProjectHome = await files.list(path.join(project.tenboxHome, PROJECT_ID));
+  expect([inTaskDir, inProjectHome]).toEqual([[], ["T-1"]]);
 });
 
 test("the worktree .tenbox is an absolute link to the task dir and git status stays clean", async () => {

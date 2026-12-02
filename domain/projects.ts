@@ -15,6 +15,6 @@ export function projectName(mainDir: string, manifestProject: string | undefined
   return base === MAIN_CHECKOUT_DIR ? path.basename(path.dirname(mainDir)) : base;
 }
 
-export function projectDir(tenboxHome: string, id: ProjectId): string {
+export function projectHome(tenboxHome: string, id: ProjectId): string {
   return path.join(tenboxHome, id);
 }

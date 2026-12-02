@@ -2,7 +2,7 @@ import { afterEach, expect, spyOn, test } from "bun:test";
 import path from "node:path";
 import { outboxDir, taskClosed, taskStarted } from "../../domain/events.ts";
 import { projectId, taskId } from "../../domain/ids.ts";
-import { projectDir } from "../../domain/projects.ts";
+import { projectHome } from "../../domain/projects.ts";
 import { jsons, objects } from "../../domain/utils.ts";
 import { files } from "../infra/files.ts";
 import { exists } from "../test/helpers.ts";
@@ -30,7 +30,7 @@ async function setup(): Promise<void> {
   tenport = startFakeTenport();
 }
 
-const outbox = (): string => outboxDir(projectDir(temp.tenboxHome, project));
+const outbox = (): string => outboxDir(projectHome(temp.tenboxHome, project));
 
 async function outboxEvents(): Promise<Record<string, unknown>[]> {
   const names = await files.list(outbox());

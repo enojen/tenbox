@@ -1,11 +1,11 @@
 import path from "node:path";
 import type { ProjectId, TaskId } from "./ids.ts";
-import { projectDir } from "./projects.ts";
+import { projectHome } from "./projects.ts";
 
 export const TASK_DIR_LINK = ".tenbox";
 
 export function taskDir(tenboxHome: string, projectId: ProjectId, id: TaskId): string {
-  return path.join(projectDir(tenboxHome, projectId), id);
+  return path.join(projectHome(tenboxHome, projectId), id);
 }
 
 export function taskDirLink(taskWorktree: string): string {

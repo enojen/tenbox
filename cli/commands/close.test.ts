@@ -108,15 +108,17 @@ describe("tenbox close", () => {
     expect(branches).toBe("");
   });
 
-  test("a tracked change or an untracked file stops the close", async () => {
+  test("a tracked change or an untracked file stops the close with dirty-worktree", async () => {
     await setup();
     await files.write(path.join(taskWorktree, "a.txt"), "changed\n");
     const trackedRun = await closeT1();
     await expectUntouched(trackedRun);
+    expect(trackedRun.json.code).toBe("dirty-worktree");
     await git.run(["checkout", "a.txt"], taskWorktree);
     await files.write(path.join(taskWorktree, "new.txt"), "new\n");
     const untrackedRun = await closeT1();
     await expectUntouched(untrackedRun);
+    expect(untrackedRun.json.code).toBe("dirty-worktree");
   });
 
   test("a commit that is not on main stops the close", async () => {

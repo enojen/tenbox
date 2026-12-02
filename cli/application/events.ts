@@ -9,7 +9,7 @@ import {
   type TenportEventBody,
 } from "../../domain/events.ts";
 import { newEventId } from "../../domain/ids.ts";
-import { projectDir } from "../../domain/projects.ts";
+import { projectHome } from "../../domain/projects.ts";
 import { env } from "../infra/env.ts";
 import { files } from "../infra/files.ts";
 import { failedStatus, HTTP_STATUS, httpFailureMessage } from "../infra/http.ts";
@@ -22,7 +22,7 @@ async function send(body: TenportEventBody): Promise<void> {
   const config = env();
   if (config.tenport === null) return;
   const event: TenportEvent = { id: newEventId(), at: new Date().toISOString(), ...body };
-  const outbox = outboxDir(projectDir(config.tenboxHome, body.project));
+  const outbox = outboxDir(projectHome(config.tenboxHome, body.project));
   try {
     await files.write(outboxEventFile(outbox, event.id), `${JSON.stringify(event)}\n`);
     await sendAll(outbox);

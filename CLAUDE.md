@@ -54,7 +54,8 @@ One name per concept, in code, docs, prompts and JSON. Code names in brackets.
 | main checkout | The project's own clone, the directory that holds `.git`; by habit `~/wt/<project>/main` (`mainDir`). |
 | worktree root | The directory that holds every project's checkouts, `~/wt` (`wtRoot`). |
 | task worktree | The git worktree of one task, `~/wt/<project>/<id>` (`taskWorktree`). |
-| task dir | Where one task's files live, `~/.tenbox/<project id>/<id>`: the check results and logs; `.tenbox` in the task worktree links to it (`taskDir`). |
+| project home | `~/.tenbox/<project id>`: the task dirs and the outbox of one project (`projectHome`). |
+| task dir | Where one task's files live, `<id>` in the project home: the check results and logs; `.tenbox` in the task worktree links to it (`taskDir`). |
 | manifest | `tenbox.yaml` plus its local layers (`Manifest`). |
 | setup | The manifest command that prepares a new task worktree, e.g. `bun install`. |
 | check result | What `tenbox check` prints and writes to `.tenbox/checks.json` (`checks-full.json` for the `full` tier): the commit, each check with its exit code and `flaky`, the summary (`CheckResult`). |
@@ -67,7 +68,7 @@ One name per concept, in code, docs, prompts and JSON. Code names in brackets.
 | agent | A coding agent of the user and its account in Tenport: kind `claude-code`, a name, and the claude.ai login that its runs use. `tenbox agent add <name>` adds one, the first is the default; `tenbox agent login [<name>]` sends `~/.claude/.credentials.json` to it, and Tenport writes it to the Secret `agent-<agent id>` and never gives it back (`agents`). |
 | session | A background Claude Code session of one task (`claude --bg` in the task worktree), named by `names.session`; `tenbox start` starts it, `attach` opens the newest, `close` stops them (`sessions`). |
 | Tenport event | `task.started` (`tenbox start`) or `task.closed` (`tenbox close`), sent to `POST <TENPORT_URL>/events` with `TENPORT_TOKEN`; nothing is sent without both (`TenportEvent`, `events.send`). Its names and fields are checked against `cli/test/tenport-openapi.json`, a copy of Tenport's `openapi.json`. |
-| outbox | `~/.tenbox/<project id>/outbox/<event id>.json`: one file per Tenport event, written before the send and removed when Tenport takes it; each send sends every file oldest first and stops at the first that fails; a 409 counts as sent, and a 400 or a file that is not JSON is dropped (`outboxDir`). |
+| outbox | `outbox/<event id>.json` in the project home: one file per Tenport event, written before the send and removed when Tenport takes it; each send sends every file oldest first and stops at the first that fails; a 409 counts as sent, and a 400 or a file that is not JSON is dropped (`outboxDir`). |
 
 ## Code rules
 

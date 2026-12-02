@@ -46,8 +46,8 @@ export function readOutboxEvent(text: string): unknown {
   return jsons.parse(text);
 }
 
-export function outboxDir(projectDir: string): string {
-  return path.join(projectDir, "outbox");
+export function outboxDir(projectHome: string): string {
+  return path.join(projectHome, "outbox");
 }
 
 const OUTBOX_EVENT_EXTENSION = ".json";

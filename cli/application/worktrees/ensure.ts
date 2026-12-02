@@ -1,6 +1,6 @@
 import path from "node:path";
 import { errorMessage } from "../../../domain/errors/index.ts";
-import { noBaseError, worktreeError } from "../../../domain/errors/worktrees.ts";
+import { noBaseError, notWorktreeError } from "../../../domain/errors/worktrees.ts";
 import type { Project } from "../../../domain/projects.ts";
 import { taskDirLink } from "../../../domain/taskDirs.ts";
 import { EXCLUDED_PATTERNS } from "../../../domain/worktrees.ts";
@@ -45,7 +45,7 @@ async function assertWorktree(taskWorktree: string): Promise<void> {
   const top = await git.findTopLevel(taskWorktree);
   const real = await files.realPath(taskWorktree);
   if (top === real) return;
-  throw worktreeError(taskWorktree);
+  throw notWorktreeError(taskWorktree);
 }
 
 async function ensureLink(link: string, taskDir: string): Promise<void> {

@@ -4,8 +4,8 @@ export function noWorktreeError(id: string): TenboxError {
   return new TenboxError(`no worktree for ${id}; run: tenbox start ${id}`, "no-worktree");
 }
 
-export function worktreeError(taskWorktree: string): TenboxError {
-  return new TenboxError(`${taskWorktree} exists but is not a git worktree`, "worktree");
+export function notWorktreeError(taskWorktree: string): TenboxError {
+  return new TenboxError(`${taskWorktree} exists but is not a git worktree`, "not-worktree");
 }
 
 export function noBaseError(base: string): TenboxError {
@@ -15,7 +15,7 @@ export function noBaseError(base: string): TenboxError {
 export function dirtyBeforeCloseError(taskWorktree: string): TenboxError {
   return new TenboxError(
     `${taskWorktree} has uncommitted changes; commit them or pass --force`,
-    "dirty",
+    "dirty-worktree",
   );
 }
 
