@@ -25,7 +25,7 @@ test("listUnknownKeys names the top-level keys the manifest does not know", () =
 });
 
 describe("mergeManifest", () => {
-  test("layers, defaults, later-phase keys dropped", () => {
+  test("layers merge in order, and unknown keys are left out of the manifest", () => {
     const m = mergeManifest([
       {
         file: "tenbox.yaml",

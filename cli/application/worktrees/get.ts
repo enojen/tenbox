@@ -1,5 +1,5 @@
 import path from "node:path";
-import { noWorktreeError } from "../../../domain/errors/tasks.ts";
+import { noWorktreeError } from "../../../domain/errors/worktrees.ts";
 import type { TaskId } from "../../../domain/ids.ts";
 import type { Manifest } from "../../../domain/manifests.ts";
 import { taskDirLink } from "../../../domain/taskDirs.ts";

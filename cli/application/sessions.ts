@@ -1,4 +1,4 @@
-import { noSessionError } from "../../domain/errors/tasks.ts";
+import { noSessionError } from "../../domain/errors/sessions.ts";
 import { noCommandError } from "../../domain/errors/tools.ts";
 import type { TaskId } from "../../domain/ids.ts";
 import {

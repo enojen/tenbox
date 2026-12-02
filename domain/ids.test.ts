@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { isProjectId, newProjectId, projectId, taskId } from "./ids.ts";
 
 describe("taskId", () => {
-  test("accepts tracker ids", () => {
+  test("accepts task ids", () => {
     for (const id of ["TEN-301", "86abc123", "DEMO-1", "a_b"]) expect(String(taskId(id))).toBe(id);
   });
   test("rejects ids unsafe for git, a session name or the shell", () => {

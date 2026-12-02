@@ -7,10 +7,6 @@ export function noLoginError(file: string): TenboxError {
   );
 }
 
-export function noTenportError(): TenboxError {
-  return new TenboxError("no Tenport; set TENPORT_URL and TENPORT_TOKEN", "no-tenport");
-}
-
 export function noAgentError(name: string | null): TenboxError {
   const which = name === null ? "no agent of yours" : `no agent named ${name}`;
   return new TenboxError(

@@ -100,7 +100,7 @@ The roles carry the general code shape rules (`agents/worker.md`). For this repo
 - Start a process only through `cli/infra/processes.ts` (`rules/no-raw-spawn`).
 - Parse JSON only with `jsons.parse` / `jsons.check` from `domain/utils.ts` (`rules/no-raw-json-parse`).
 - Check JSON text against a schema with `jsons.check(schema, text)` (`rules/use-jsons-check`).
-  In `domain/`, `read*` reads a file and throws `badFileError` (`bad-file`).
+  In `domain/`, a `read*` function reads the text of one Tenbox file (`readOutboxEvent`).
   A missing file is null in `application/`; a broken one is an error.
 - Outside `domain/` and `cli/infra/`, read a Tenbox file with a `read*` function in `domain/`
   (`rules/json-readers-in-domain`).
@@ -128,11 +128,11 @@ The roles carry the general code shape rules (`agents/worker.md`). For this repo
 ## Layout
 
 ```
-domain/     pure code: ids, manifest schema, agents, checks, prs, tasks, Tenport events
+domain/     pure code: ids, manifest schema, agents, checks, projects, Tenport events
             (events.ts), worktrees.ts (names of task worktrees and their
             branches), sessions.ts (session names), taskDirs.ts (the paths of a task dir), utils.ts, errors/ (`index.ts`:
-            `TenboxError`, bad-file; one file per kind: agents, git, manifest, prs, tasks,
-            tools, usage)
+            `TenboxError`; one file per concept: agents, checks, events, git, manifests, sessions,
+            tasks, tools, usage, worktrees)
 cli/        tenbox CLI, entry cli/main.ts; cli/args.ts reads the command line
   commands/     one file per CLI command, named after it; results.ts is their JSON output;
                 help.ts holds the text of `tenbox help <command>`

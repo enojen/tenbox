@@ -6,8 +6,7 @@ import {
   hasFailed,
   summarizeChecks,
 } from "../../domain/checks.ts";
-import { noHeadError } from "../../domain/errors/git.ts";
-import { noChecksError } from "../../domain/errors/manifest.ts";
+import { noChecksError, noHeadError } from "../../domain/errors/checks.ts";
 import type { TaskId } from "../../domain/ids.ts";
 import {
   checkLogFile,

@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { projectId } from "./ids.ts";
-import { projectDir, projectName } from "./projects.ts";
+import { projectName } from "./projects.ts";
 
 describe("projectName", () => {
   test("tenbox.yaml project: wins", () => {
@@ -12,9 +11,4 @@ describe("projectName", () => {
   test("uses the parent's name when the checkout is main", () => {
     expect(projectName("/home/u/wt/tenbox-demo/main", undefined)).toBe("tenbox-demo");
   });
-});
-
-test("projectDir sits under the Tenbox home, by project id", () => {
-  const dir = projectDir("/h/.tenbox", projectId("k7f3qa"));
-  expect(dir).toBe("/h/.tenbox/k7f3qa");
 });

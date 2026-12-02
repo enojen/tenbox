@@ -5,7 +5,7 @@ import {
   inTaskWorktreeError,
   mergeCommitError,
   unmergedError,
-} from "../../domain/errors/prs.ts";
+} from "../../domain/errors/worktrees.ts";
 import { taskClosed } from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
 import { taskBranch, taskWorktreeDir } from "../../domain/worktrees.ts";

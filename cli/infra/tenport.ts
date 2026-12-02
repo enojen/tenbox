@@ -5,7 +5,7 @@ import {
   type WrittenLogin,
   WrittenLoginSchema,
 } from "../../domain/agents.ts";
-import { noTenportError } from "../../domain/errors/agents.ts";
+import { noTenportError } from "../../domain/errors/events.ts";
 import { RecordedEventsSchema } from "../../domain/events.ts";
 import { env } from "./env.ts";
 import { failedStatus, HTTP_STATUS, type HttpClient, http } from "./http.ts";

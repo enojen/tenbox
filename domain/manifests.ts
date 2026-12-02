@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { CHECK_TIERS } from "./checks.ts";
 import { issueLines } from "./errors/index.ts";
-import { manifestError } from "./errors/manifest.ts";
+import { manifestError } from "./errors/manifests.ts";
 import { isProjectId, isSafeName, projectId, type TaskId } from "./ids.ts";
 import { objects } from "./utils.ts";
 
@@ -93,16 +93,19 @@ export interface ManifestLayer {
 const PROTO_KEY = "__proto__";
 
 function deepMerge(
-  a: Record<string, unknown>,
-  b: Record<string, unknown>,
+  base: Record<string, unknown>,
+  later: Record<string, unknown>,
 ): Record<string, unknown> {
-  const out: Record<string, unknown> = { ...a };
-  for (const [k, v] of Object.entries(b)) {
-    if (k === PROTO_KEY) continue;
-    const prev = out[k];
-    out[k] = objects.isRecord(prev) && objects.isRecord(v) ? deepMerge(prev, v) : v;
+  const merged: Record<string, unknown> = { ...base };
+  for (const [key, laterValue] of Object.entries(later)) {
+    if (key === PROTO_KEY) continue;
+    const baseValue = merged[key];
+    merged[key] =
+      objects.isRecord(baseValue) && objects.isRecord(laterValue)
+        ? deepMerge(baseValue, laterValue)
+        : laterValue;
   }
-  return out;
+  return merged;
 }
 
 function withLongForms(value: Record<string, unknown>): Record<string, unknown> {
@@ -126,7 +129,7 @@ export function mergeManifest(layers: ManifestLayer[]): Manifest {
   }
   const parsed = ManifestSchema.safeParse(merged);
   if (!parsed.success) {
-    const where = layers.map((l) => l.file).join(", ") || "manifest";
+    const where = layers.map((layer) => layer.file).join(", ") || "manifest";
     const issues = issueLines(parsed.error);
     throw manifestError(`${where}: ${issues.join("; ")}`, issues);
   }

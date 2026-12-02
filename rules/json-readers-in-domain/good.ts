@@ -1,5 +1,5 @@
-declare function readProofs(text: string, file: string): string[];
+declare function readOutboxEvent(text: string): unknown;
 
-export function samples(text: string): string[] {
-  return readProofs(text, "proofs.json");
+export function samples(text: string): unknown {
+  return readOutboxEvent(text);
 }

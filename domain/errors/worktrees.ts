@@ -1,9 +1,28 @@
 import { TenboxError } from "./index.ts";
 
+export function noWorktreeError(id: string): TenboxError {
+  return new TenboxError(`no worktree for ${id}; run: tenbox start ${id}`, "no-worktree");
+}
+
+export function worktreeError(taskWorktree: string): TenboxError {
+  return new TenboxError(`${taskWorktree} exists but is not a git worktree`, "worktree");
+}
+
+export function noBaseError(base: string): TenboxError {
+  return new TenboxError(`base ${base} not found; pass --base <branch>`, "no-base");
+}
+
 export function dirtyBeforeCloseError(taskWorktree: string): TenboxError {
   return new TenboxError(
     `${taskWorktree} has uncommitted changes; commit them or pass --force`,
     "dirty",
+  );
+}
+
+export function inTaskWorktreeError(taskWorktree: string): TenboxError {
+  return new TenboxError(
+    `run tenbox close outside ${taskWorktree}; it removes that directory`,
+    "in-task-worktree",
   );
 }
 
@@ -25,12 +44,5 @@ export function mergeCommitError(input: MergeCommitInput): TenboxError {
   return new TenboxError(
     `${branch} was merged as a merge commit and ${reason}; push the work to ${base} or fix the fetch, then close again (--force skips every check)`,
     "merge-commit",
-  );
-}
-
-export function inTaskWorktreeError(taskWorktree: string): TenboxError {
-  return new TenboxError(
-    `run tenbox close outside ${taskWorktree}; it removes that directory`,
-    "in-task-worktree",
   );
 }

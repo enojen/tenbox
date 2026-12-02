@@ -1,9 +1,9 @@
 import path from "node:path";
-import { noBaseError, worktreeError } from "../../../domain/errors/git.ts";
 import { errorMessage } from "../../../domain/errors/index.ts";
+import { noBaseError, worktreeError } from "../../../domain/errors/worktrees.ts";
 import type { Project } from "../../../domain/projects.ts";
 import { taskDirLink } from "../../../domain/taskDirs.ts";
-import { EXCLUDED_PATHS } from "../../../domain/worktrees.ts";
+import { EXCLUDED_PATTERNS } from "../../../domain/worktrees.ts";
 import { files } from "../../infra/files.ts";
 import { git } from "../../infra/git.ts";
 import { log } from "../../infra/log.ts";
@@ -20,7 +20,7 @@ export async function ensure(input: WorktreeInput): Promise<boolean> {
   const { project } = input;
   const created = await addOrReuse(input);
   await ensureLink(taskDirLink(input.taskWorktree), input.taskDir);
-  await git.ensureExcludes(project.commonDir, EXCLUDED_PATHS);
+  await git.ensureExcludes(project.commonDir, EXCLUDED_PATTERNS);
   return created;
 }
 

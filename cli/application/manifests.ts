@@ -1,6 +1,6 @@
 import path from "node:path";
 import { errorMessage } from "../../domain/errors/index.ts";
-import { manifestError, manifestNotCommittedError } from "../../domain/errors/manifest.ts";
+import { manifestError, manifestNotCommittedError } from "../../domain/errors/manifests.ts";
 import { newProjectId, type ProjectId, projectId } from "../../domain/ids.ts";
 import {
   listUnknownKeys,

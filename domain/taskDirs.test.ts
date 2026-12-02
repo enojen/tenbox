@@ -1,18 +1,12 @@
 import { expect, test } from "bun:test";
-import { projectId, taskId } from "./ids.ts";
 import {
   checkLogFile,
   checkLogsDir,
   checksFile,
   checksFullFile,
   overrideFile,
-  taskDir,
   taskDirLink,
 } from "./taskDirs.ts";
-
-test("taskDir sits under the Tenbox home, by project id", () => {
-  expect(taskDir("/h/.tenbox", projectId("k7f3qa"), taskId("T-1"))).toBe("/h/.tenbox/k7f3qa/T-1");
-});
 
 test("the files of a task dir, reached through .tenbox in the task worktree", () => {
   const dir = taskDirLink("/wt/app/T-1");

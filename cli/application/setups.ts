@@ -1,4 +1,4 @@
-import { setupError } from "../../domain/errors/tasks.ts";
+import { setupError } from "../../domain/errors/manifests.ts";
 import { durations } from "../../domain/utils.ts";
 import { elapsedMs } from "../infra/clock.ts";
 import { log } from "../infra/log.ts";
