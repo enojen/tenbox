@@ -1,6 +1,6 @@
 import path from "node:path";
-import { worktreeError } from "../../../domain/errors/git.ts";
-import { errorMessage, noBaseError } from "../../../domain/errors/index.ts";
+import { noBaseError, worktreeError } from "../../../domain/errors/git.ts";
+import { errorMessage } from "../../../domain/errors/index.ts";
 import type { Project } from "../../../domain/projects.ts";
 import { taskDirLink } from "../../../domain/taskDirs.ts";
 import { EXCLUDED_PATHS } from "../../../domain/worktrees.ts";
@@ -41,7 +41,7 @@ async function addOrReuse(input: WorktreeInput): Promise<boolean> {
   }
   await fastForwardBase(project.mainDir, base);
   const baseExists = await git.refExists(project.mainDir, `${base}^{commit}`);
-  if (!baseExists) throw noBaseError(base, "not found");
+  if (!baseExists) throw noBaseError(base);
   await files.mkdir(path.dirname(taskWorktree));
   await git.addWorktree({ mainDir: project.mainDir, path: taskWorktree, branch, base });
   log(`tenbox start: worktree ${taskWorktree} on ${branch} from ${base}`);

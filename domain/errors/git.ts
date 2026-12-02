@@ -12,6 +12,10 @@ export function worktreeError(taskWorktree: string): TenboxError {
   return new TenboxError(`${taskWorktree} exists but is not a git worktree`, "worktree");
 }
 
+export function noBaseError(base: string): TenboxError {
+  return new TenboxError(`base ${base} not found; pass --base <branch>`, "no-base");
+}
+
 export function noHeadError(taskWorktree: string): TenboxError {
   return new TenboxError(`${taskWorktree} has no commit yet; commit first`, "no-head");
 }

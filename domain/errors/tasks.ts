@@ -1,7 +1,5 @@
 import { TenboxError } from "./index.ts";
 
-/* Errors of a task's place and run: its worktree, setup, background session, wait. */
-
 export function noWorktreeError(id: string): TenboxError {
   return new TenboxError(`no worktree for ${id}; run: tenbox start ${id}`, "no-worktree");
 }
@@ -14,7 +12,6 @@ export function setupError(exitCode: number, cmd: string, output: string): Tenbo
   return new TenboxError(`setup failed (exit ${exitCode}): ${cmd}`, "setup", { output });
 }
 
-/** Another run works on the task: its branch is on `origin`, maybe with an open PR. */
 export function taskInProgressError(id: string, branch: string, pr: string | null): TenboxError {
   const prText = pr === null ? "" : ` and the open PR ${pr}`;
   return new TenboxError(

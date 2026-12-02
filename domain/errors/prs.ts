@@ -1,7 +1,5 @@
 import { TenboxError } from "./index.ts";
 
-/* Errors of a PR, from push to close: dirty worktree, CI, merge. */
-
 export function dirtyBeforePrError(taskWorktree: string): TenboxError {
   return new TenboxError(`${taskWorktree} has uncommitted changes; commit them first`, "dirty");
 }
@@ -27,7 +25,6 @@ export function noCommitsError(branch: string, base: string): TenboxError {
 export interface MergeCommitInput {
   branch: string;
   base: string;
-  /** Why the head is not known to be in the base: it is missing, or the fetch failed. */
   reason: string;
 }
 
@@ -46,14 +43,13 @@ export function inTaskWorktreeError(taskWorktree: string): TenboxError {
   );
 }
 
-export interface ChecksStale {
+export interface ChecksStaleInput {
   id: string;
-  /** The commit of the last `checks.json`; null when no check ran. */
   checked: string | null;
   head: string;
 }
 
-export function checksStaleError(input: ChecksStale): TenboxError {
+export function checksStaleError(input: ChecksStaleInput): TenboxError {
   const { id, checked, head } = input;
   const ran = checked === null ? "no tenbox check ran" : `tenbox check ran at ${checked}`;
   return new TenboxError(
@@ -61,8 +57,6 @@ export function checksStaleError(input: ChecksStale): TenboxError {
     "checks-stale",
   );
 }
-
-/** `result` is the whole `tenbox pr` result, with its `ci`. */
 
 export function ciFailedError(result: unknown): TenboxError {
   return new TenboxError("the CI checks of a PR failed", "ci-failed", result);

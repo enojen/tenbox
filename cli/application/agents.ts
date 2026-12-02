@@ -1,4 +1,4 @@
-import { agentExistsError, noAgentError, noLoginError } from "../../domain/errors/tools.ts";
+import { agentExistsError, noAgentError, noLoginError } from "../../domain/errors/agents.ts";
 import { claudeCredentials } from "../infra/claude/credentials.ts";
 import { files } from "../infra/files.ts";
 import { failedStatus } from "../infra/http.ts";

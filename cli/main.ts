@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 import type { ParseArgsOptionsConfig } from "node:util";
 import { errorMessage, TenboxError } from "../domain/errors/index.ts";
-import { usageError } from "../domain/errors/usage.ts";
+import { isUsageError, usageError } from "../domain/errors/usage.ts";
 import { durations } from "../domain/utils.ts";
 import {
   type ArgSpec,
@@ -190,7 +190,7 @@ function reportFailure(e: unknown): number {
   const failure = toFailure(e);
   emit(failure);
   printStack(e);
-  return e instanceof TenboxError && e.code === "usage" ? USAGE_EXIT_CODE : FAILURE_EXIT_CODE;
+  return isUsageError(e) ? USAGE_EXIT_CODE : FAILURE_EXIT_CODE;
 }
 
 /** Internal errors always show their stack; Tenbox's own errors only with TENBOX_DEBUG=1. */

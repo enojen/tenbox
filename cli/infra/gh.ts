@@ -1,6 +1,5 @@
 import { z } from "zod";
-import { TenboxError } from "../../domain/errors/index.ts";
-import { ghError } from "../../domain/errors/tools.ts";
+import { ghError, isNoCommandError } from "../../domain/errors/tools.ts";
 import type { CiCheck } from "../../domain/prs.ts";
 import { jsons } from "../../domain/utils.ts";
 import { processes } from "./processes.ts";
@@ -147,7 +146,7 @@ async function findPr(dir: string, branch: string): Promise<PrView | null> {
     if (result.code !== 0) return null;
     return checkOutput({ schema: PrViewSchema, subcommand: "pr view", stdout: result.stdout });
   } catch (e) {
-    if (e instanceof TenboxError && e.code === "no-command") return null;
+    if (isNoCommandError(e)) return null;
     throw e;
   }
 }

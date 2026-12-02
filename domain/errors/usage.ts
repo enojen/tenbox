@@ -1,6 +1,11 @@
 import { TenboxError } from "./index.ts";
 
-/** The command line or an id is wrong. */
+const USAGE = "usage";
+
 export function usageError(message: string): TenboxError {
-  return new TenboxError(message, "usage");
+  return new TenboxError(message, USAGE);
+}
+
+export function isUsageError(e: unknown): boolean {
+  return e instanceof TenboxError && e.code === USAGE;
 }

@@ -12,8 +12,14 @@ export function claudeError(subcommand: string, reason: string): TenboxError {
   return new TenboxError(`claude ${subcommand} failed: ${reason}`, "claude");
 }
 
+const NO_COMMAND = "no-command";
+
 export function noCommandError(command: string | undefined): TenboxError {
-  return new TenboxError(`${command} not found in PATH`, "no-command");
+  return new TenboxError(`${command} not found in PATH`, NO_COMMAND);
+}
+
+export function isNoCommandError(e: unknown): boolean {
+  return e instanceof TenboxError && e.code === NO_COMMAND;
 }
 
 export function noDirError(dir: string): TenboxError {
@@ -24,7 +30,6 @@ export function settingsError(file: string, reason: string): TenboxError {
   return new TenboxError(`${file}: ${reason}`, "settings");
 }
 
-/** A remote service answered wrongly; `code` is the service's error code. */
 export function serviceError(
   service: string,
   code: string,
@@ -32,28 +37,4 @@ export function serviceError(
   details?: unknown,
 ): TenboxError {
   return new TenboxError(`${service}: ${message}`, code, details);
-}
-
-export function noLoginError(file: string): TenboxError {
-  return new TenboxError(
-    `no claude.ai login at ${file}; run /login in claude on this computer`,
-    "no-login",
-  );
-}
-
-export function noTenportError(): TenboxError {
-  return new TenboxError("no Tenport; set TENPORT_URL and TENPORT_TOKEN", "no-tenport");
-}
-
-/** No agent of the user in Tenport, or none with this name: a run needs one with a login. */
-export function noAgentError(name: string | null): TenboxError {
-  const which = name === null ? "no agent of yours" : `no agent named ${name}`;
-  return new TenboxError(
-    `${which} in Tenport; run tenbox agent add <name>, then tenbox agent login`,
-    "no-agent",
-  );
-}
-
-export function agentExistsError(name: string): TenboxError {
-  return new TenboxError(`you have an agent named ${name} already`, "agent-exists");
 }

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { noTenportError } from "../../domain/errors/tools.ts";
+import { noTenportError } from "../../domain/errors/agents.ts";
 import { env, type TenportServer } from "./env.ts";
 import { type Endpoint, failedStatus, http, wasUnreached } from "./http.ts";
 
