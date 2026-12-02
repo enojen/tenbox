@@ -65,7 +65,7 @@ describe("one task from start to close", () => {
       created: true,
       worktree: taskWorktree,
       branch: BRANCH,
-      setup: { state: "ran", cmd: "echo installed > .setup-ran" },
+      setup: { state: "ran", command: "echo installed > .setup-ran" },
       claude: { state: "skipped" },
     });
     expect(branch).toBe(BRANCH);

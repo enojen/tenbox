@@ -40,7 +40,7 @@ export async function startTask(input: StartInput): Promise<StartResult> {
   const created = await worktrees.ensure({ project, taskWorktree, taskDir: dir, branch, base });
   const setup = await setups.run({
     taskWorktree,
-    cmd: manifest.setup,
+    command: manifest.setup,
     wanted: input.setup,
   });
   await events.send(taskStarted({ project: projectId, task: id }));

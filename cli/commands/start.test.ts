@@ -50,7 +50,7 @@ test("creates the worktree, .tenbox, excludes and runs setup", async () => {
   for (const pattern of [".tenbox", ".claude/worktrees/"]) {
     expect((exclude ?? "").split("\n")).toContain(pattern);
   }
-  expect(r.setup).toMatchObject({ state: "ran", cmd: "echo ready > setup.txt", exit_code: 0 });
+  expect(r.setup).toMatchObject({ state: "ran", command: "echo ready > setup.txt", exit_code: 0 });
   expect(setupOutput).toBe("ready\n");
   expect(r.claude.state).toBe("skipped");
 });

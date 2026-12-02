@@ -11,6 +11,6 @@ export function manifestNotCommittedError(base: string): TenboxError {
   );
 }
 
-export function setupError(exitCode: number, cmd: string, output: string): TenboxError {
-  return new TenboxError(`setup failed (exit ${exitCode}): ${cmd}`, "setup", { output });
+export function setupError(exitCode: number, command: string, output: string): TenboxError {
+  return new TenboxError(`setup failed (exit ${exitCode}): ${command}`, "setup", { output });
 }
