@@ -19,7 +19,6 @@ import type { StartResult } from "./results.ts";
 
 export interface StartInput {
   id: TaskId;
-  title: string | undefined;
   base: string | undefined;
   claude: boolean;
   setup: boolean;
@@ -44,7 +43,7 @@ export async function startTask(input: StartInput): Promise<StartResult> {
     cmd: manifest.setup,
     wanted: input.setup,
   });
-  await events.send(taskStarted({ project: projectId, task: id, title: input.title }));
+  await events.send(taskStarted({ project: projectId, task: id }));
   const claude = await sessions.ensure({
     target: { id, taskWorktree },
     start: {
@@ -58,7 +57,6 @@ export async function startTask(input: StartInput): Promise<StartResult> {
   return {
     ok: true,
     task: id,
-    title: input.title ?? null,
     project: project.name,
     worktree: taskWorktree,
     branch,

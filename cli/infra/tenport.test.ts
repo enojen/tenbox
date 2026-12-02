@@ -52,11 +52,7 @@ function eventTypes(api: Api): Map<string, Fields> {
 }
 
 const task = { project: projectId("k7f3qa"), task: taskId("TEN-1") };
-const fullEvents: TenportEventBody[] = [taskStarted({ ...task, title: "Login" }), taskClosed(task)];
-const smallestEvents: TenportEventBody[] = [
-  taskStarted({ ...task, title: undefined }),
-  taskClosed(task),
-];
+const sentEvents: TenportEventBody[] = [taskStarted(task), taskClosed(task)];
 
 const fieldsOf = (event: TenportEventBody): string[] =>
   Object.keys(event).filter((field) => field !== "type");
@@ -64,13 +60,13 @@ const fieldsOf = (event: TenportEventBody): string[] =>
 test("every event type tenbox sends is one Tenport knows", async () => {
   const api = await readApi();
   const known = [...eventTypes(api).keys()];
-  for (const event of fullEvents) expect(known).toContain(event.type);
+  for (const event of sentEvents) expect(known).toContain(event.type);
 });
 
 test("every field tenbox sends is a field of its Tenport event", async () => {
   const api = await readApi();
   const types = eventTypes(api);
-  for (const event of fullEvents) {
+  for (const event of sentEvents) {
     const known = Object.keys(types.get(event.type)?.properties ?? {});
     expect(known).toEqual(expect.arrayContaining(fieldsOf(event)));
   }
@@ -79,7 +75,7 @@ test("every field tenbox sends is a field of its Tenport event", async () => {
 test("every field Tenport needs is in the smallest event tenbox sends", async () => {
   const api = await readApi();
   const types = eventTypes(api);
-  for (const event of smallestEvents) {
+  for (const event of sentEvents) {
     const needed = types.get(event.type)?.required ?? [];
     expect(fieldsOf(event)).toEqual(expect.arrayContaining(needed));
   }

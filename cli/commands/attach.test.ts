@@ -11,7 +11,7 @@ let real: string;
 async function setup(): Promise<void> {
   project = await makeTempProject({ "tenbox.yaml": "project: demo\n" });
   fake = await makeFakeClaude(project.root);
-  await attach("start", "T-1", "--title", "x", "--no-claude");
+  await attach("start", "T-1", "--no-claude");
   real = await files.realPath(path.join(project.wtRoot, "demo", "T-1"));
 }
 

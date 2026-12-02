@@ -47,7 +47,7 @@ checks:
 Then run one task:
 
 ```sh
-tenbox start TEN-1 --title "Add rate limits"   # worktree, branch, and a Claude Code session in the background
+tenbox start TEN-1                              # worktree, branch, and a Claude Code session in the background
 tenbox attach TEN-1                             # open that session
 tenbox check TEN-1                              # run the checks; a failed one runs once more
 tenbox close TEN-1                              # after the merge: clean up

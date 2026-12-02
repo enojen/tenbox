@@ -7,7 +7,6 @@ import type { BranchDeleteState, WorktreeRemoveState } from "../application/work
 export interface StartResult {
   ok: true;
   task: string;
-  title: string | null;
   project: string;
   worktree: string;
   branch: string;

@@ -102,9 +102,6 @@ The roles carry the general code shape rules (`agents/worker.md`). For this repo
 - Check JSON text against a schema with `jsons.check(schema, text)` (`rules/use-jsons-check`).
   In `domain/`, `read*` reads a file and throws `badFileError` (`bad-file`).
   A missing file is null in `application/`; a broken one is an error.
-- A file Claude Code writes (today: the credentials) is read with `claudeFiles.find`
-  in `cli/infra/claude/`, against a schema of only the fields Tenbox reads: missing or broken is
-  null, and broken gives one warning line on stderr (`rules/claude-files-only`).
 - Outside `domain/` and `cli/infra/`, read a Tenbox file with a `read*` function in `domain/`
   (`rules/json-readers-in-domain`).
 - Write a JSON file with `files.writeJson` (`rules/write-json-once`).
@@ -143,7 +140,7 @@ cli/        tenbox CLI, entry cli/main.ts; cli/args.ts reads the command line
     manifests  projects  worktrees/  setups  sessions  checks  agents  events
   infra/        the outside world: files, git, gh, shell, processes, env, log, clock, nodeErrors,
                 http, tenport (POST /events, the agents);
-                claude/ (background sessions, claudeFiles, credentials)
+                claude/ (background sessions, credentials)
   test/         tempProject.ts, cli.ts (runs the CLI in the test process, inProcess.ts), hermetic.ts (no real claude, gh or docker in PATH), fakeTools.ts (a tool such as gh answered in the test process), the end-to-end test and the
                 layers test
 agents/     worker.md, reviewer.md
@@ -157,4 +154,4 @@ docs/       design.md (the target design), reference.md, the icon
 ## Trying it
 
 A scratch project for the first runs lives outside this repo, in `~/wt/tenbox-demo/`
-(a small Bun + Hono API). `tenbox start DEMO-1 --title "..."` opens a worktree there.
+(a small Bun + Hono API). `tenbox start DEMO-1` opens a worktree there.

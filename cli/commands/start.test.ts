@@ -17,7 +17,6 @@ const startPath = process.env.PATH;
 
 const input = (extra: Partial<StartInput> = {}): StartInput => ({
   id: taskId("T-1"),
-  title: "Cancel",
   base: undefined,
   claude: false,
   setup: true,
@@ -72,12 +71,6 @@ test("a second start through a symlinked worktree root reuses the worktree", asy
   const first = await startTask(input({ setup: false }));
   const second = await startTask(input({ setup: false }));
   expect([first.created, second.created]).toEqual([true, false]);
-});
-
-test("without a title the task starts and its title is null", async () => {
-  await setup("project: demo\n");
-  const r = await startTask(input({ title: undefined, setup: false }));
-  expect([r.created, r.title]).toEqual([true, null]);
 });
 
 test("a failing setup is an error with the output tail", async () => {

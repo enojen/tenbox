@@ -19,7 +19,7 @@ let kept: string;
 async function setup(): Promise<void> {
   project = await makeTempProject({ "tenbox.yaml": "project: demo\n", "a.txt": "a\n" });
   taskWorktree = path.join(project.wtRoot, "demo", "T-1");
-  await tenbox(["start", "T-1", "--title", "x", "--no-claude"], project.mainDir);
+  await tenbox(["start", "T-1", "--no-claude"], project.mainDir);
   const id = await manifests.ensureId(project.mainDir);
   kept = taskDir(project.tenboxHome, id, taskId("T-1"));
 }
@@ -52,7 +52,7 @@ describe("tenbox close", () => {
     try {
       project = await makeTempProject({ "tenbox.yaml": "project: demo\n", "a.txt": "a\n" });
       tenport.use();
-      await tenbox(["start", "T-1", "--title", "Login page", "--no-claude"], project.mainDir);
+      await tenbox(["start", "T-1", "--no-claude"], project.mainDir);
       await closeT1();
     } finally {
       tenport.stop();
@@ -63,7 +63,6 @@ describe("tenbox close", () => {
       type: "task.started",
       project: id,
       task: "T-1",
-      title: "Login page",
     });
     expect(closed).toMatchObject({ type: "task.closed", project: id, task: "T-1" });
     expect(tenport.events()).toHaveLength(2);
@@ -514,7 +513,7 @@ describe("tenbox close", () => {
     ]);
     await fake.setSessions([]);
     await rm(kept, { recursive: true });
-    await tenbox(["start", "T-1", "--title", "x", "--no-claude"], project.mainDir);
+    await tenbox(["start", "T-1", "--no-claude"], project.mainDir);
     const again = await tenbox(["close", "T-1"], project.mainDir, fake.env);
     expect(again.json).toMatchObject({ ok: true, session: { state: "skipped" } });
   });

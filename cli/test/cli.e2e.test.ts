@@ -56,7 +56,7 @@ afterAll(async () => {
 
 describe("one task from start to close", () => {
   test("start makes the worktree and the branch, and runs setup", async () => {
-    const r = await tenbox(["start", "T-1", "--title", "First task", "--no-claude"], main);
+    const r = await tenbox(["start", "T-1", "--no-claude"], main);
     const branch = await git.run(["rev-parse", "--abbrev-ref", "HEAD"], taskWorktree);
     const setupRan = await exists(path.join(taskWorktree, ".setup-ran"));
     expect(r.exitCode).toBe(0);
@@ -124,7 +124,7 @@ describe("errors and debug", () => {
   test("a missing git binary is no-command", async () => {
     const empty = path.join(project.root, "empty-path");
     await files.write(path.join(empty, ".keep"), "");
-    const args = ["start", "T-9", "--title", "x", "--no-claude", "--no-setup"];
+    const args = ["start", "T-9", "--no-claude", "--no-setup"];
     const r = await tenbox(args, main, { PATH: empty });
     expect(r.exitCode).toBe(1);
     expect(r.json).toMatchObject({ ok: false, code: "no-command" });
@@ -148,7 +148,7 @@ describe("errors and debug", () => {
     }
   });
   test("TENBOX_DEBUG=1 logs each run and keeps stdout the same", async () => {
-    const args = ["start", "T-2", "--title", "Second task", "--no-claude", "--no-setup"];
+    const args = ["start", "T-2", "--no-claude", "--no-setup"];
     const plain = await tenbox(args, main);
     const debug = await tenbox(args, main, { TENBOX_DEBUG: "1" });
     expect(debug.json).toEqual({ ...plain.json, created: false });

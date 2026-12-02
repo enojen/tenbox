@@ -29,8 +29,7 @@ interface Command extends ArgSpec {
   run(positionals: string[], values: Values): Promise<unknown>;
 }
 
-const START_USAGE =
-  'tenbox start <id> [--title "..."] [--base <branch>] [--no-setup] [--no-claude] [--force]';
+const START_USAGE = "tenbox start <id> [--base <branch>] [--no-setup] [--no-claude] [--force]";
 const CHECK_USAGE = "tenbox check <id> [--tier fast|full] [--timeout 600]";
 const CLOSE_USAGE = "tenbox close <id> [--force]";
 const ATTACH_USAGE = "tenbox attach <id>";
@@ -50,7 +49,6 @@ const COMMANDS: Record<CommandName, Command> = {
   start: {
     usage: START_USAGE,
     options: {
-      title: { type: "string" },
       base: { type: "string" },
       setup: { type: "boolean", default: true },
       claude: { type: "boolean", default: true },
@@ -59,7 +57,6 @@ const COMMANDS: Record<CommandName, Command> = {
     run: (positionals, values) =>
       startTask({
         id: idArg(positionals, START_USAGE),
-        title: stringValue(values, "title"),
         base: stringValue(values, "base"),
         setup: flagValue(values, "setup"),
         claude: flagValue(values, "claude"),

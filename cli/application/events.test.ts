@@ -18,9 +18,9 @@ const OLD_ID = "019a0000-0000-7000-8000-000000000001";
 const OLD_AT = "2026-11-17T10:00:00.000Z";
 
 const project = projectId("k7f3qa");
-const started = taskStarted({ project, task: taskId("TEN-1"), title: "Login" });
+const started = taskStarted({ project, task: taskId("TEN-1") });
 const closed = taskClosed({ project, task: taskId("TEN-1") });
-const other = taskStarted({ project, task: taskId("TEN-2"), title: "Logout" });
+const other = taskStarted({ project, task: taskId("TEN-2") });
 
 let temp: TempProject;
 let tenport: FakeTenport;

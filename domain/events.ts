@@ -5,15 +5,12 @@ import { jsons } from "./utils.ts";
 
 const TENPORT_EVENT = { taskStarted: "task.started", taskClosed: "task.closed" } as const;
 
-const TITLE_MAX_CHARS = 200;
-
 export const RecordedEventsSchema = z.object({ stored: z.number(), skipped: z.number() });
 
 interface TaskStartedBody {
   type: typeof TENPORT_EVENT.taskStarted;
   project: ProjectId;
   task: TaskId;
-  title?: string;
 }
 
 interface TaskClosedBody {
@@ -31,25 +28,13 @@ interface Stamp {
 
 export type TenportEvent = TenportEventBody & Stamp;
 
-export interface StartedTask {
-  project: ProjectId;
-  task: TaskId;
-  title: string | undefined;
-}
+export type StartedTask = Omit<TaskStartedBody, "type">;
 
 export type ClosedTask = Omit<TaskClosedBody, "type">;
 
 export function taskStarted(started: StartedTask): TenportEventBody {
-  const { project, task, title } = started;
-  const shortTitle = Array.from((title ?? "").trim())
-    .slice(0, TITLE_MAX_CHARS)
-    .join("");
-  return {
-    type: TENPORT_EVENT.taskStarted,
-    project,
-    task,
-    ...(shortTitle === "" ? {} : { title: shortTitle }),
-  };
+  const { project, task } = started;
+  return { type: TENPORT_EVENT.taskStarted, project, task };
 }
 
 export function taskClosed(closed: ClosedTask): TenportEventBody {

@@ -58,15 +58,6 @@
       "plugins": ["./rules/no-raw-spawn/rule.grit"]
     },
     {
-      "includes": [
-        "**/cli/infra/claude/**",
-        "!**/*.test.ts",
-        "!**/cli/infra/claude/claudeFiles.ts",
-        "!**/cli/infra/claude/settings.ts"
-      ],
-      "plugins": ["./rules/claude-files-only/rule.grit"]
-    },
-    {
       "includes": ["**", "!**/*.test.ts", "!**/domain/utils.ts", "!**/rules/*/good.ts"],
       "plugins": ["./rules/no-raw-json-parse/rule.grit"]
     },
