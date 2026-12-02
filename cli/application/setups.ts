@@ -41,9 +41,9 @@ async function run(
   const started = performance.now();
   const result = await shell.run(cmd, { cwd: taskWorktree, timeoutMs: SETUP_TIMEOUT_MS });
   const duration_ms = elapsedMs(started);
-  if (result.code !== 0) {
+  if (result.exitCode !== 0) {
     const output = result.output.split("\n").slice(-SETUP_OUTPUT_TAIL_LINES).join("\n");
-    throw setupError(result.code, cmd, output);
+    throw setupError(result.exitCode, cmd, output);
   }
-  return { state: SETUP_STATE.ran, cmd, exit_code: result.code, duration_ms };
+  return { state: SETUP_STATE.ran, cmd, exit_code: result.exitCode, duration_ms };
 }

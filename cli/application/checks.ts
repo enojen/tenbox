@@ -22,7 +22,7 @@ async function run(request: CheckRequest): Promise<CheckOutcome> {
   const first = await shell.run(cmd, { cwd, timeoutMs });
   const rerun = await rerunWhenFailed(request, first);
   const last = rerun ?? first;
-  const exitCode = shell.exitCode(last);
+  const { exitCode } = last;
   const durationMs = elapsedMs(started);
   const flaky = rerun !== null && exitCode === 0;
   log(`tenbox check: ${name}: exit ${exitCode}, flaky ${flaky} (${durationMs} ms)`);
@@ -40,7 +40,7 @@ async function run(request: CheckRequest): Promise<CheckOutcome> {
 }
 
 function rerunWhenFailed(request: CheckRequest, first: ShellResult): Promise<ShellResult | null> {
-  if (shell.exitCode(first) === 0) return Promise.resolve(null);
+  if (first.exitCode === 0) return Promise.resolve(null);
   log(`tenbox check: ${request.name}: failed, running it once more`);
   return shell.run(request.cmd, { cwd: request.cwd, timeoutMs: request.timeoutMs });
 }
