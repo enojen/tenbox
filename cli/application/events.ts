@@ -12,7 +12,7 @@ import { newEventId } from "../../domain/ids.ts";
 import { projectDir } from "../../domain/projects.ts";
 import { env, log, type TenportServer } from "../infra/env.ts";
 import { files } from "../infra/files.ts";
-import { failedStatus, HTTP_STATUS } from "../infra/http.ts";
+import { failedStatus, HTTP_STATUS, httpFailureMessage } from "../infra/http.ts";
 import { tenport } from "../infra/tenport.ts";
 
 export const events = { send };
@@ -54,8 +54,9 @@ async function sendOne(server: TenportServer, file: string): Promise<boolean> {
   try {
     await tenport.sendEvents({ server, events: [event] });
   } catch (e) {
-    if (failedStatus(e) === HTTP_STATUS.badRequest) return drop(file, errorMessage(e));
-    log(`task event kept in the outbox: ${errorMessage(e)}`);
+    const reason = httpFailureMessage(e) ?? errorMessage(e);
+    if (failedStatus(e) === HTTP_STATUS.badRequest) return drop(file, reason);
+    log(`task event kept in the outbox: ${reason}`);
     return false;
   }
   await files.remove(file);

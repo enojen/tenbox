@@ -3,6 +3,7 @@ import path from "node:path";
 import { z } from "zod";
 import { type TenportEventBody, taskClosed, taskStarted } from "../../domain/events.ts";
 import { projectId, taskId } from "../../domain/ids.ts";
+import { failedStatus } from "./http.ts";
 import { tenport } from "./tenport.ts";
 
 const TENPORT_OPENAPI = path.join(import.meta.dir, "../test/tenport-openapi.json");
@@ -118,7 +119,22 @@ test("a 503 from Tenport is asked again, and the next answer is returned", async
 test("a 404 from Tenport is not asked again", async () => {
   const agentsServer = startAgentsServer([HTTP_NOT_FOUND]);
   const request = tenport.listAgents(agentsServer.tenportServer);
-  await expect(request).rejects.toMatchObject({ code: "tenport" });
+  const status = await request.catch(failedStatus);
+  expect(status).toBe(HTTP_NOT_FOUND);
   agentsServer.stop();
   expect(agentsServer.requests()).toBe(1);
+});
+
+const TENPORT_START_MS = 500;
+
+test("a Tenport that does not take connections yet is asked again", async () => {
+  const probe = Bun.serve({ port: 0, fetch: () => Response.json([]) });
+  const port = Number(probe.port);
+  probe.stop(true);
+  const agents = tenport.listAgents({ url: `http://localhost:${port}`, token: "t" });
+  await Bun.sleep(TENPORT_START_MS);
+  const started = Bun.serve({ port, fetch: () => Response.json([]) });
+  const listed = await agents;
+  started.stop(true);
+  expect(listed).toEqual([]);
 });

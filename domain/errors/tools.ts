@@ -30,11 +30,12 @@ export function settingsError(file: string, reason: string): TenboxError {
   return new TenboxError(`${file}: ${reason}`, "settings");
 }
 
-export function serviceError(
-  service: string,
-  code: string,
-  message: string,
-  details?: unknown,
-): TenboxError {
-  return new TenboxError(`${service}: ${message}`, code, details);
+export const HTTP_ERROR_CODE = "http";
+
+export function unansweredError(url: string, reason: string): TenboxError {
+  return new TenboxError(`${url}: ${reason}`, HTTP_ERROR_CODE);
+}
+
+export function unexpectedAnswerError(url: string): TenboxError {
+  return new TenboxError(`${url}: the answer is not the expected JSON`, HTTP_ERROR_CODE);
 }

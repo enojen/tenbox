@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 import type { ParseArgsOptionsConfig } from "node:util";
 import { errorMessage, TenboxError } from "../domain/errors/index.ts";
+import { HTTP_ERROR_CODE } from "../domain/errors/tools.ts";
 import { isUsageError, usageError } from "../domain/errors/usage.ts";
 import { durations } from "../domain/utils.ts";
 import {
@@ -24,6 +25,7 @@ import { REPORT_REPOS, type ReportDraftInput, type ReportRepo, report } from "./
 import type { Failure } from "./commands/results.ts";
 import { startTask } from "./commands/start.ts";
 import { env, log } from "./infra/env.ts";
+import { httpFailureMessage } from "./infra/http.ts";
 import { processes } from "./infra/processes.ts";
 
 interface Command extends ArgSpec {
@@ -181,6 +183,8 @@ function printCommandHelp(name: string): void {
 }
 
 function toFailure(e: unknown): Failure {
+  const httpMessage = httpFailureMessage(e);
+  if (httpMessage !== null) return { ok: false, error: httpMessage, code: HTTP_ERROR_CODE };
   if (!(e instanceof TenboxError)) return { ok: false, error: errorMessage(e), code: "internal" };
   const details = e.details !== undefined ? { details: e.details } : {};
   return { ok: false, error: e.message, code: e.code, ...details };
@@ -193,10 +197,11 @@ function reportFailure(e: unknown): number {
   return isUsageError(e) ? USAGE_EXIT_CODE : FAILURE_EXIT_CODE;
 }
 
-/** Internal errors always show their stack; Tenbox's own errors only with TENBOX_DEBUG=1. */
+/** Internal errors always show their stack; Tenbox's errors and HTTP failures only with TENBOX_DEBUG=1. */
 function printStack(e: unknown): void {
   if (!(e instanceof Error)) return;
-  if (e instanceof TenboxError && !env().debug) return;
+  const known = e instanceof TenboxError || httpFailureMessage(e) !== null;
+  if (known && !env().debug) return;
   log(e.stack ?? e.message);
 }
 

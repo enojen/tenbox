@@ -2,7 +2,7 @@ import type { RetryOptions } from "ky";
 import { z } from "zod";
 import { noTenportError } from "../../domain/errors/agents.ts";
 import { env, type TenportServer } from "./env.ts";
-import { type Endpoint, failedStatus, HTTP_STATUS, http } from "./http.ts";
+import { type Endpoint, failedStatus, HTTP_STATUS, http, retryWhenUnanswered } from "./http.ts";
 
 interface EventsPost {
   server: TenportServer;
@@ -17,6 +17,7 @@ const GAP_RETRY: RetryOptions = {
   statusCodes: [HTTP_STATUS.badGateway, HTTP_STATUS.serviceUnavailable],
   retryOnTimeout: true,
   delay: () => RETRY_MS,
+  shouldRetry: retryWhenUnanswered,
 };
 
 const RecordedSchema = z.object({ stored: z.number(), skipped: z.number() });
@@ -107,9 +108,7 @@ function writeAgentLogin(login: AgentLogin): Promise<WrittenLogin> {
 
 function endpoint(server: TenportServer, path: string): Endpoint {
   return {
-    service: "tenport",
     url: `${server.url.replace(/\/+$/, "")}${path}`,
     headers: { Authorization: `Bearer ${server.token}` },
-    errorCode: "tenport",
   };
 }
