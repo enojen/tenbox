@@ -17,6 +17,6 @@ export const shell = { run };
 
 async function run(command: string, options: ShellOptions): Promise<ShellResult> {
   const result = await processes.run(["sh", "-c", `( ${command}\n) 2>&1`], options);
-  const exitCode = result.timedOut ? TIMEOUT_EXIT_CODE : result.code;
+  const exitCode = result.timedOut ? TIMEOUT_EXIT_CODE : result.exitCode;
   return { exitCode, output: result.stdout, timedOut: result.timedOut };
 }

@@ -131,7 +131,7 @@ function checkOutput<T>(output: GhOutput<T>): T {
 
 async function run(args: string[], cwd: string): Promise<string> {
   const result = await processes.run(["gh", ...args], { cwd });
-  if (result.code === 0) return result.stdout.trim();
+  if (result.exitCode === 0) return result.stdout.trim();
   const reason = result.stderr.trim() || result.stdout.trim();
   throw ghError(args.slice(0, SUBCOMMAND_WORDS).join(" "), reason);
 }
@@ -141,7 +141,7 @@ async function findPr(dir: string, branch: string): Promise<PrView | null> {
   const args = ["pr", "view", branch, "--json", "state,headRefOid,mergeCommit,createdAt,mergedAt"];
   try {
     const result = await processes.run(["gh", ...args], { cwd: dir });
-    if (result.code !== 0) return null;
+    if (result.exitCode !== 0) return null;
     return checkOutput({ schema: PrViewSchema, subcommand: "pr view", stdout: result.stdout });
   } catch (e) {
     if (isNoCommandError(e)) return null;

@@ -70,7 +70,7 @@ function createIssue(call: GhCall): FakeAnswer {
   const labels = args.flatMap((a, i) => (a === "--label" ? [args[i + 1] ?? ""] : []));
   const missing = labels.find((label) => !state.labels.includes(label));
   if (missing !== undefined)
-    return { code: 1, stderr: `could not add label: '${missing}' not found` };
+    return { exitCode: 1, stderr: `could not add label: '${missing}' not found` };
   const number = state.issues.length + 1;
   const url = `https://github.com/${repo}/issues/${number}`;
   state.issues.push({

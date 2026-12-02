@@ -123,7 +123,7 @@ async function stop(run: ClaudeRun, id: string): Promise<void> {
 /** Its stdout; throws with claude's stderr, such as "Workspace not trusted", on a non-zero exit. */
 async function runChecked(run: ClaudeRun, args: string[]): Promise<string> {
   const result = await processes.run([run.claude, ...args], { cwd: run.cwd });
-  if (result.code === 0) return result.stdout;
+  if (result.exitCode === 0) return result.stdout;
   const reason = result.stderr.trim() || result.stdout.trim();
   throw claudeError(args[0] ?? "", reason);
 }

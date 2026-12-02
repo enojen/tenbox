@@ -50,7 +50,7 @@ type IsNotFound = (result: ProcessResult) => boolean;
 /** `git remote get-url` exits 2 for a remote that is not set. */
 const NO_REMOTE_CODE = 2;
 
-const exitedWithOne: IsNotFound = (result) => result.code === 1;
+const exitedWithOne: IsNotFound = (result) => result.exitCode === 1;
 const outsideRepository: IsNotFound = (result) => result.stderr.includes(NOT_A_REPOSITORY);
 
 /** English messages in any locale, so `outsideRepository` can match git's stderr. */
@@ -66,14 +66,14 @@ function gitError(args: string[], result: ProcessResult): TenboxError {
 /** Trimmed stdout; throws on a non-zero exit. */
 async function run(args: string[], cwd: string): Promise<string> {
   const result = await runRaw(args, cwd);
-  if (result.code !== 0) throw gitError(args, result);
+  if (result.exitCode !== 0) throw gitError(args, result);
   return result.stdout.trim();
 }
 
 /** Trimmed stdout, or null when `isNotFound` accepts the failure; any other failure throws. */
 async function find(args: string[], cwd: string, isNotFound: IsNotFound): Promise<string | null> {
   const result = await runRaw(args, cwd);
-  if (result.code === 0) return result.stdout.trim();
+  if (result.exitCode === 0) return result.stdout.trim();
   if (isNotFound(result)) return null;
   throw gitError(args, result);
 }
@@ -152,8 +152,8 @@ async function isMerged(dir: string, base: string, branch: string): Promise<bool
 async function listMergeConflicts(dir: string, base: string, branch: string): Promise<string[]> {
   const args = ["merge-tree", "--write-tree", "--name-only", "--no-messages", base, branch];
   const result = await runRaw(args, dir);
-  if (result.code === 0) return [];
-  if (result.code !== 1) throw gitError(args, result);
+  if (result.exitCode === 0) return [];
+  if (result.exitCode !== 1) throw gitError(args, result);
   return result.stdout.trim().split("\n").slice(1).filter(Boolean);
 }
 
@@ -175,7 +175,7 @@ async function pull(dir: string, base: string): Promise<void> {
 
 /** The URL of `origin`; null without that remote. */
 function findRemoteUrl(dir: string): Promise<string | null> {
-  return find(["remote", "get-url", "origin"], dir, (result) => result.code === NO_REMOTE_CODE);
+  return find(["remote", "get-url", "origin"], dir, (result) => result.exitCode === NO_REMOTE_CODE);
 }
 
 async function remoteBranchExists(dir: string, branch: string): Promise<boolean> {

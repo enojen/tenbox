@@ -55,7 +55,7 @@ const walkGh: FakeTool = (args) => {
     return {};
   }
   if (action === "list") return { stdout: JSON.stringify(listedPrs()) };
-  if (pr === null) return { code: 1, stderr: "no pull requests found" };
+  if (pr === null) return { exitCode: 1, stderr: "no pull requests found" };
   const view = { state: pr.state, headRefOid: pr.head, createdAt: "2026-01-01T00:00:00Z" };
   return { stdout: JSON.stringify(view) };
 };

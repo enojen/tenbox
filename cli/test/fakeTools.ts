@@ -15,7 +15,7 @@ processes.run = async (cmd, options) => {
   if (fake === undefined) return realRun(cmd, options);
   const answer = await fake(args);
   return {
-    code: answer.code ?? 0,
+    exitCode: answer.exitCode ?? 0,
     stdout: answer.stdout ?? "",
     stderr: answer.stderr ?? "",
     timedOut: false,
