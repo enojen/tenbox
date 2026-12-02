@@ -3,6 +3,7 @@ import path from "node:path";
 import { z } from "zod";
 import { type TenportEventBody, taskClosed, taskStarted } from "../../domain/events.ts";
 import { projectId, taskId } from "../../domain/ids.ts";
+import { tenport } from "./tenport.ts";
 
 const TENPORT_OPENAPI = path.join(import.meta.dir, "../test/tenport-openapi.json");
 
@@ -87,4 +88,37 @@ test("Tenport needs the id and the time that tenbox adds to each event", async (
   const api = await readApi();
   const [, stamp] = api.components.schemas.ReportedEvent.allOf;
   expect(stamp.required.toSorted()).toEqual(["at", "id"]);
+});
+
+const HTTP_SERVICE_UNAVAILABLE = 503;
+const HTTP_NOT_FOUND = 404;
+
+function startAgentsServer(statuses: number[]) {
+  let requests = 0;
+  const server = Bun.serve({
+    port: 0,
+    fetch() {
+      requests += 1;
+      const status = statuses.shift();
+      if (status !== undefined) return Response.json({ status }, { status });
+      return Response.json([]);
+    },
+  });
+  const tenportServer = { url: `http://localhost:${server.port}`, token: "t" };
+  return { tenportServer, requests: () => requests, stop: () => server.stop(true) };
+}
+
+test("a 503 from Tenport is asked again, and the next answer is returned", async () => {
+  const agentsServer = startAgentsServer([HTTP_SERVICE_UNAVAILABLE]);
+  const agents = await tenport.listAgents(agentsServer.tenportServer);
+  agentsServer.stop();
+  expect([agents, agentsServer.requests()]).toEqual([[], 2]);
+});
+
+test("a 404 from Tenport is not asked again", async () => {
+  const agentsServer = startAgentsServer([HTTP_NOT_FOUND]);
+  const request = tenport.listAgents(agentsServer.tenportServer);
+  await expect(request).rejects.toMatchObject({ code: "tenport" });
+  agentsServer.stop();
+  expect(agentsServer.requests()).toBe(1);
 });

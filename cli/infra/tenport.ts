@@ -1,7 +1,8 @@
+import type { RetryOptions } from "ky";
 import { z } from "zod";
 import { noTenportError } from "../../domain/errors/agents.ts";
 import { env, type TenportServer } from "./env.ts";
-import { type Endpoint, failedStatus, HTTP_STATUS, http, wasUnreached } from "./http.ts";
+import { type Endpoint, failedStatus, HTTP_STATUS, http } from "./http.ts";
 
 interface EventsPost {
   server: TenportServer;
@@ -9,8 +10,14 @@ interface EventsPost {
 }
 
 /** Tenport has one writer: a deploy leaves it without an answer for a few seconds. */
-const RETRY_ATTEMPTS = 10;
 const RETRY_MS = 1000;
+const GAP_RETRY: RetryOptions = {
+  limit: 9,
+  methods: ["get", "post", "put"],
+  statusCodes: [HTTP_STATUS.badGateway, HTTP_STATUS.serviceUnavailable],
+  retryOnTimeout: true,
+  delay: () => RETRY_MS,
+};
 
 const RecordedSchema = z.object({ stored: z.number(), skipped: z.number() });
 
@@ -73,21 +80,29 @@ async function sendEvents(post: EventsPost): Promise<void> {
 function addAgent(added: NewAgent): Promise<Agent> {
   const { server, name } = added;
   const body = { kind: AGENT_KIND, name };
-  const request = { endpoint: endpoint(server, "/agents"), body, schema: AgentSchema };
-  return retried(() => http.post(request));
+  return http.post({
+    endpoint: endpoint(server, "/agents"),
+    body,
+    schema: AgentSchema,
+    retry: GAP_RETRY,
+  });
 }
 
 function listAgents(server: TenportServer): Promise<Agent[]> {
-  const request = { endpoint: endpoint(server, "/agents"), schema: z.array(AgentSchema) };
-  return retried(() => http.get(request));
+  const schema = z.array(AgentSchema);
+  return http.get({ endpoint: endpoint(server, "/agents"), schema, retry: GAP_RETRY });
 }
 
 /** `PUT /agents/{agent}/login`: Tenport writes it to the Secret of the agent and keeps no copy. */
 function writeAgentLogin(login: AgentLogin): Promise<WrittenLogin> {
   const { server, agent, value } = login;
   const path = `/agents/${encodeURIComponent(agent)}/login`;
-  const request = { endpoint: endpoint(server, path), body: { value }, schema: WrittenLoginSchema };
-  return retried(() => http.put(request));
+  return http.put({
+    endpoint: endpoint(server, path),
+    body: { value },
+    schema: WrittenLoginSchema,
+    retry: GAP_RETRY,
+  });
 }
 
 function endpoint(server: TenportServer, path: string): Endpoint {
@@ -97,25 +112,4 @@ function endpoint(server: TenportServer, path: string): Endpoint {
     headers: { Authorization: `Bearer ${server.token}` },
     errorCode: "tenport",
   };
-}
-
-/** Asks again while Tenport gives no answer, as during a deploy, for a few seconds. */
-async function retried<T>(call: () => Promise<T>): Promise<T> {
-  for (let attempt = 1; ; attempt += 1) {
-    try {
-      return await call();
-    } catch (e) {
-      if (attempt === RETRY_ATTEMPTS || !isGap(e)) throw e;
-      await Bun.sleep(RETRY_MS);
-    }
-  }
-}
-
-function isGap(error: unknown): boolean {
-  const status = failedStatus(error);
-  return (
-    wasUnreached(error) ||
-    status === HTTP_STATUS.badGateway ||
-    status === HTTP_STATUS.serviceUnavailable
-  );
 }
