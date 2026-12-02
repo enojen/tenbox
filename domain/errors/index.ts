@@ -15,10 +15,6 @@ export function badFileError(file: string, issues: string[]): TenboxError {
   return new TenboxError(`${file} is not valid: ${issues.join("; ")}`, "bad-file", issues);
 }
 
-export function badInputError(what: string, issues: string[]): TenboxError {
-  return new TenboxError(`${what} is not valid: ${issues.join("; ")}`, "bad-input", issues);
-}
-
 export const errorMessage = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 export const issueLines = (error: z.ZodError): string[] =>

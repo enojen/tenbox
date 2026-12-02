@@ -3,8 +3,7 @@ import path from "node:path";
 
 const MAIN_TS = path.join(import.meta.dir, "..", "main.ts");
 
-/** Two levels under the repo, as `cli/infra/env.ts` is, so `tenboxRoot` stays the repo;
- * `node_modules` keeps it out of git, Biome and knip. */
+/** `node_modules` keeps the bundle out of git, Biome and knip. */
 const BUNDLE_DIR = path.join(import.meta.dir, "..", "..", "node_modules", ".tenbox-test");
 const BUNDLE_NAME = `main-${process.pid}.js`;
 

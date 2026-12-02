@@ -7,43 +7,12 @@ export const GH_STATE = { open: "OPEN", closed: "CLOSED", merged: "MERGED" } as 
 
 export type GhPrState = (typeof GH_STATE)[keyof typeof GH_STATE];
 
-/** The repository of the issues, `owner/name`; `gh` runs in `dir`. */
-export interface IssueTarget {
-  dir: string;
-  repo: string;
-}
-
-/** An issue to open: the title, the body and the labels, which must exist in the repository. */
-interface NewIssue {
-  title: string;
-  body: string;
-  labels: string[];
-}
-
-export interface CreatedIssue {
-  number: number;
-  url: string;
-}
-
-/** The output of `gh label list --json name`. */
-const LabelListSchema = z.array(z.object({ name: z.string() }));
-
-/** `gh issue create` prints the URL of the new issue. */
-const ISSUE_URL = /\/issues\/(\d+)$/;
-
 /** The GitHub CLI commands Tenbox uses, run in the directory of the repository. */
 export const gh = {
   findPr,
   isMergedAt,
   countParents,
-  createIssue,
-  listLabels,
-  createLabel,
-  canLabel,
 };
-
-/** `gh label list` shows 30 by default. */
-const LIST_LIMIT = "100";
 
 /** The output of `gh pr view --json state,headRefOid,mergeCommit,createdAt,mergedAt`. */
 const PrViewSchema = z.object({
@@ -104,32 +73,4 @@ async function countParents(dir: string, sha: string): Promise<number> {
   const parents = Number(out);
   if (!Number.isInteger(parents)) throw ghError("api", `not a parent count: ${out}`);
   return parents;
-}
-
-const repoArgs = (target: IssueTarget): string[] => ["--repo", target.repo];
-
-async function createIssue(target: IssueTarget, issue: NewIssue): Promise<CreatedIssue> {
-  const labels = issue.labels.flatMap((label) => ["--label", label]);
-  const args = ["issue", "create", "--title", issue.title, "--body", issue.body, ...labels];
-  const url = await run([...args, ...repoArgs(target)], target.dir);
-  const number = ISSUE_URL.exec(url)?.[1];
-  if (number === undefined) throw ghError("issue create", `not an issue URL: ${url}`);
-  return { number: Number(number), url };
-}
-
-/** Whether the login may set labels: GitHub lets only a user with push access label an issue. */
-async function canLabel(target: IssueTarget): Promise<boolean> {
-  const out = await run(["api", `repos/${target.repo}`, "--jq", ".permissions.push"], target.dir);
-  return out === "true";
-}
-
-async function listLabels(target: IssueTarget): Promise<string[]> {
-  const args = ["label", "list", "--limit", LIST_LIMIT, "--json", "name", ...repoArgs(target)];
-  const out = await run(args, target.dir);
-  const labels = checkOutput({ schema: LabelListSchema, subcommand: "label list", stdout: out });
-  return labels.map((label) => label.name);
-}
-
-async function createLabel(target: IssueTarget, name: string): Promise<void> {
-  await run(["label", "create", name, ...repoArgs(target)], target.dir);
 }

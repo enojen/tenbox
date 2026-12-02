@@ -14,11 +14,6 @@ interface HelpRequest {
   usage: string;
 }
 
-const TASK_DRAFT_HELP = `Flags:
-  --title X, --why X, --what X, --done X   the four parts of the task text; all four are required
-  --label L                                a label; repeat it for more
-  --json '{ title, why, what, done, labels }'   the same as one JSON input, instead of the flags`;
-
 /** The text of each command under its usage line; a command with no entry has no help. */
 const COMMAND_TEXTS: Record<string, string> = {
   start: `Opens the task worktree and branch, the task dir and the background session of the worker agent.
@@ -77,18 +72,6 @@ Output: add { ok, agent: { id, kind, name, default, login } }; login { ok, agent
 
 Example:
   tenbox agent add personal && tenbox agent login`,
-  report: `Opens an issue about Tenbox itself.
-
-${TASK_DRAFT_HELP}
-  --repo R   the repository: tenbox or tenyard; default tenbox
-
-The issue names nothing of the project it was seen in (repo, owner, project id, tracker ids,
-people, customers); write "a client project" instead.
-
-Output: { ok, task, url }
-
-Example:
-  tenbox report --title "Bug" --why "..." --what "..." --done "..." --repo tenbox`,
 };
 
 /** The usage line and full help of one command; usage error when it has no text. */

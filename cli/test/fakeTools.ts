@@ -1,7 +1,7 @@
 import { type ProcessResult, processes } from "../infra/processes.ts";
 
 /** What a fake tool answers; a missing field is an empty output or exit 0. */
-export type FakeAnswer = Partial<Omit<ProcessResult, "timedOut">>;
+type FakeAnswer = Partial<Omit<ProcessResult, "timedOut">>;
 
 /** A tool the CLI starts by name, answered in the test process: a fake script costs a bun start. */
 export type FakeTool = (args: string[]) => FakeAnswer | Promise<FakeAnswer>;

@@ -98,10 +98,6 @@
       "plugins": ["./rules/use-jsons-check/rule.grit"]
     },
     {
-      "includes": ["**/domain/**", "!**/*.test.ts"],
-      "plugins": ["./rules/read-file-parse-input/rule.grit"]
-    },
-    {
       "includes": ["**/domain/**", "!**/*.test.ts", "!**/domain/ids.ts"],
       "plugins": ["./rules/pure-domain/rule.grit"]
     },

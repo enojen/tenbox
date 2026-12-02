@@ -17,20 +17,12 @@ describe("tenbox help", () => {
     expect(run.json.help).toBe(run.err.trimEnd());
   });
 
-  test("help of report states that the issue names no client project", async () => {
-    const run = await tenbox(["help", "report"], cwd);
-    expect(run.code).toBe(0);
-    expect(run.err).toContain("a client project");
-    expect(run.err).toContain("tracker ids,");
-    expect(String(run.json.help)).toContain("a client project");
-  });
-
   test(
     "every command in the list has a help text",
     async () => {
       const list = await tenbox(["help"], cwd);
       const names = Object.keys(z.record(z.string(), z.string()).parse(list.json.commands));
-      expect(names.toSorted()).toEqual(["agent", "attach", "check", "close", "report", "start"]);
+      expect(names.toSorted()).toEqual(["agent", "attach", "check", "close", "start"]);
       const runs = await Promise.all(names.map((name) => tenbox(["help", name], cwd)));
       for (const run of runs) {
         expect(run.code).toBe(0);

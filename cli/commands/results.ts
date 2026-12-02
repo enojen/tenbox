@@ -20,12 +20,6 @@ export interface StartResult {
   claude: SessionStartInfo;
 }
 
-export interface ReportResult {
-  ok: true;
-  task: string;
-  url: string;
-}
-
 export type SessionState = SessionStopState | FailedState;
 
 interface SessionStopInfo {

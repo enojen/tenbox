@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { isProjectId, newProjectId, projectId, shortSha, taskId } from "./ids.ts";
+import { isProjectId, newProjectId, projectId, taskId } from "./ids.ts";
 
 describe("taskId", () => {
   test("accepts tracker ids", () => {
@@ -28,11 +28,5 @@ describe("projectId", () => {
       expect(isProjectId(id)).toBe(false);
       expect(() => projectId(id)).toThrow();
     }
-  });
-});
-
-describe("shortSha", () => {
-  test("keeps the first seven characters", () => {
-    expect(shortSha("d".repeat(40))).toBe("ddddddd");
   });
 });

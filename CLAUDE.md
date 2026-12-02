@@ -17,7 +17,7 @@ is being built; read its "Log" first.
 
 What exists now: the commands `start` (worktree, task dir, setup, `claude --bg` with the prompt
 `/tenbox <id>`), `check`, `close` (the cleanup), `attach`,
-`agent add` and `agent login`, and `report`; the Tenport events `task.started` and `task.closed`;
+`agent add` and `agent login`; the Tenport events `task.started` and `task.closed`;
 and the login sync (`machines/login/`). `agents/worker.md`, `agents/reviewer.md` and the skill
 still describe or call the old commands and wait for a rewrite. The box image is not built
 here any more: it moves to Tenyard (`tenbox-box-to-tenyard-2026-12-02.md`).
@@ -100,8 +100,7 @@ The roles carry the general code shape rules (`agents/worker.md`). For this repo
 - Start a process only through `cli/infra/processes.ts` (`rules/no-raw-spawn`).
 - Parse JSON only with `jsons.parse` / `jsons.check` from `domain/utils.ts` (`rules/no-raw-json-parse`).
 - Check JSON text against a schema with `jsons.check(schema, text)` (`rules/use-jsons-check`).
-  In `domain/`, `read*` reads a file and throws `badFileError` (`bad-file`); `parse*` reads
-  `--json` or stdin input and throws `badInputError` (`bad-input`) (`rules/read-file-parse-input`).
+  In `domain/`, `read*` reads a file and throws `badFileError` (`bad-file`).
   A missing file is null in `application/`; a broken one is an error.
 - A file Claude Code writes (today: the credentials) is read with `claudeFiles.find`
   in `cli/infra/claude/`, against a schema of only the fields Tenbox reads: missing or broken is
@@ -135,7 +134,7 @@ The roles carry the general code shape rules (`agents/worker.md`). For this repo
 domain/     pure code: ids, manifest schema, agents, checks, prs, tasks, Tenport events
             (events.ts), worktrees.ts (names of task worktrees and their
             branches), sessions.ts (session names), taskDirs.ts (the paths of a task dir), utils.ts, errors/ (`index.ts`:
-            `TenboxError`, bad-file, bad-input; one file per kind: agents, git, manifest, prs, tasks,
+            `TenboxError`, bad-file; one file per kind: agents, git, manifest, prs, tasks,
             tools, usage)
 cli/        tenbox CLI, entry cli/main.ts; cli/args.ts reads the command line
   commands/     one file per CLI command, named after it; results.ts is their JSON output;
