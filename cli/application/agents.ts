@@ -1,10 +1,8 @@
 import { agentExistsError, noAgentError, noLoginError } from "../../domain/errors/agents.ts";
 import { claudeCredentials } from "../infra/claude/credentials.ts";
 import { files } from "../infra/files.ts";
-import { failedStatus } from "../infra/http.ts";
+import { failedStatus, HTTP_STATUS } from "../infra/http.ts";
 import { type Agent, tenport, type WrittenLogin } from "../infra/tenport.ts";
-
-const HTTP_CONFLICT = 409;
 
 /** The coding agents of the user in Tenport, and the login each one's runs use. */
 export const agents = { add, login };
@@ -14,7 +12,7 @@ async function add(name: string): Promise<Agent> {
   try {
     return await tenport.addAgent({ server, name });
   } catch (e) {
-    if (failedStatus(e) === HTTP_CONFLICT) throw agentExistsError(name);
+    if (failedStatus(e) === HTTP_STATUS.conflict) throw agentExistsError(name);
     throw e;
   }
 }

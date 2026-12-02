@@ -12,10 +12,8 @@ import { newEventId } from "../../domain/ids.ts";
 import { projectDir } from "../../domain/projects.ts";
 import { env, log, type TenportServer } from "../infra/env.ts";
 import { files } from "../infra/files.ts";
-import { failedStatus } from "../infra/http.ts";
+import { failedStatus, HTTP_STATUS } from "../infra/http.ts";
 import { tenport } from "../infra/tenport.ts";
-
-const HTTP_BAD_REQUEST = 400;
 
 export const events = { send };
 
@@ -56,7 +54,7 @@ async function sendOne(server: TenportServer, file: string): Promise<boolean> {
   try {
     await tenport.sendEvents({ server, events: [event] });
   } catch (e) {
-    if (failedStatus(e) === HTTP_BAD_REQUEST) return drop(file, errorMessage(e));
+    if (failedStatus(e) === HTTP_STATUS.badRequest) return drop(file, errorMessage(e));
     log(`task event kept in the outbox: ${errorMessage(e)}`);
     return false;
   }

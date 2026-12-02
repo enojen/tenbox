@@ -1,16 +1,13 @@
 import { z } from "zod";
 import { noTenportError } from "../../domain/errors/agents.ts";
 import { env, type TenportServer } from "./env.ts";
-import { type Endpoint, failedStatus, http, wasUnreached } from "./http.ts";
+import { type Endpoint, failedStatus, HTTP_STATUS, http, wasUnreached } from "./http.ts";
 
 interface EventsPost {
   server: TenportServer;
   events: unknown[];
 }
 
-const HTTP_CONFLICT = 409;
-const HTTP_BAD_GATEWAY = 502;
-const HTTP_SERVICE_UNAVAILABLE = 503;
 /** Tenport has one writer: a deploy leaves it without an answer for a few seconds. */
 const RETRY_ATTEMPTS = 10;
 const RETRY_MS = 1000;
@@ -69,7 +66,7 @@ async function sendEvents(post: EventsPost): Promise<void> {
       schema: RecordedSchema,
     });
   } catch (e) {
-    if (failedStatus(e) !== HTTP_CONFLICT) throw e;
+    if (failedStatus(e) !== HTTP_STATUS.conflict) throw e;
   }
 }
 
@@ -116,5 +113,9 @@ async function retried<T>(call: () => Promise<T>): Promise<T> {
 
 function isGap(error: unknown): boolean {
   const status = failedStatus(error);
-  return wasUnreached(error) || status === HTTP_BAD_GATEWAY || status === HTTP_SERVICE_UNAVAILABLE;
+  return (
+    wasUnreached(error) ||
+    status === HTTP_STATUS.badGateway ||
+    status === HTTP_STATUS.serviceUnavailable
+  );
 }
