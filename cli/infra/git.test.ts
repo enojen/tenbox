@@ -19,7 +19,7 @@ afterEach(async () => {
 test("a broken .git/config throws a git error instead of returning null", async () => {
   await files.write(path.join(project.mainDir, ".git", "config"), "[broken");
   await expect(git.findTopLevel(project.mainDir)).rejects.toMatchObject({ code: "git" });
-  await expect(git.findHead(project.mainDir)).rejects.toMatchObject({ code: "git" });
+  await expect(git.findCommit(project.mainDir, "HEAD")).rejects.toMatchObject({ code: "git" });
 });
 
 test("outside a repository the finders answer null", async () => {
@@ -46,6 +46,6 @@ test("a missing ref and an unborn HEAD are null", async () => {
   const exists = await git.refExists(project.mainDir, "nope");
   expect(exists).toBe(false);
   await git.run(["checkout", "-q", "--orphan", "other"], project.mainDir);
-  const head = await git.findHead(project.mainDir);
+  const head = await git.findCommit(project.mainDir, "HEAD");
   expect(head).toBeNull();
 });

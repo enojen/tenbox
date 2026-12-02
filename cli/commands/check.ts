@@ -91,7 +91,7 @@ async function getChecks(
 }
 
 async function getHead(taskWorktree: string): Promise<string> {
-  const head = await git.findHead(taskWorktree);
+  const head = await git.findCommit(taskWorktree, "HEAD");
   if (head === null) throw noHeadError(taskWorktree);
   return head;
 }
