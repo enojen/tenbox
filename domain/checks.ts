@@ -1,41 +1,28 @@
-import { z } from "zod";
-import { badFileError } from "./errors/index.ts";
-import { jsons } from "./utils.ts";
-
 export const CHECK_TIER = { fast: "fast", full: "full" } as const;
 
 export const CHECK_TIERS = Object.values(CHECK_TIER);
 
 export type CheckTier = (typeof CHECK_TIER)[keyof typeof CHECK_TIER];
 
-const CheckOutcomeSchema = z.object({
-  name: z.string(),
-  cmd: z.string(),
-  exit_code: z.number(),
-  duration_ms: z.number(),
-  timed_out: z.boolean(),
-  flaky: z.boolean(),
-  log: z.string(),
-});
+export interface CheckOutcome {
+  name: string;
+  cmd: string;
+  exit_code: number;
+  duration_ms: number;
+  timed_out: boolean;
+  flaky: boolean;
+  log: string;
+}
 
-const CheckResultSchema = z.object({
-  ok: z.boolean(),
-  task: z.string(),
-  worktree: z.string(),
-  commit: z.string(),
-  checks: z.array(CheckOutcomeSchema),
-  summary: z.string(),
-  file: z.string(),
-  tier: z.enum(CHECK_TIERS),
-});
-
-export type CheckOutcome = z.infer<typeof CheckOutcomeSchema>;
-export type CheckResult = z.infer<typeof CheckResultSchema>;
-
-export function readCheckResult(text: string, file: string): CheckResult {
-  const result = jsons.check(CheckResultSchema, text);
-  if (!result.ok) throw badFileError(file, result.issues);
-  return result.value;
+export interface CheckResult {
+  ok: boolean;
+  task: string;
+  worktree: string;
+  commit: string;
+  checks: CheckOutcome[];
+  summary: string;
+  file: string;
+  tier: CheckTier;
 }
 
 export function hasFailed(outcome: CheckOutcome): boolean {

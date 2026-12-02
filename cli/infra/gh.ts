@@ -3,22 +3,11 @@ import { ghError, isNoCommandError } from "../../domain/errors/tools.ts";
 import { jsons } from "../../domain/utils.ts";
 import { processes } from "./processes.ts";
 
-export interface PrText {
-  title: string;
-  body: string;
-}
-
-interface CreatePrInput extends PrText {
-  branch: string;
-  base: string;
-  draft: boolean;
-}
-
 export const GH_STATE = { open: "OPEN", closed: "CLOSED", merged: "MERGED" } as const;
 
 export type GhPrState = (typeof GH_STATE)[keyof typeof GH_STATE];
 
-export interface TaskPr {
+interface TaskPr {
   number: number;
   url: string;
   draft: boolean;
@@ -57,9 +46,6 @@ export const gh = {
   isMergedAt,
   countParents,
   findByBranch,
-  create,
-  edit,
-  markReady,
   createIssue,
   listLabels,
   createLabel,
@@ -163,23 +149,6 @@ async function findByBranch(dir: string, branch: string): Promise<TaskPr | null>
   const out = await run(args, dir);
   const pr = pickPr(checkOutput({ schema: PrListSchema, subcommand: "pr list", stdout: out }));
   return pr === undefined ? null : toTaskPr(pr);
-}
-
-async function create(dir: string, input: CreatePrInput): Promise<void> {
-  const { branch, base, title, body } = input;
-  const args = ["pr", "create", "--base", base, "--head", branch, "--title", title, "--body", body];
-  await run(input.draft ? [...args, "--draft"] : args, dir);
-}
-
-/** Through the REST API: `gh pr edit` in gh 2.45 queries the removed classic Projects and fails. */
-async function edit(dir: string, number: number, text: PrText): Promise<void> {
-  const endpoint = `repos/{owner}/{repo}/pulls/${number}`;
-  const fields = ["-f", `title=${text.title}`, "-f", `body=${text.body}`];
-  await run(["api", "--method", "PATCH", endpoint, ...fields], dir);
-}
-
-async function markReady(dir: string, number: number): Promise<void> {
-  await run(["pr", "ready", String(number)], dir);
 }
 
 const repoArgs = (target: IssueTarget): string[] => ["--repo", target.repo];

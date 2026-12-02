@@ -59,21 +59,6 @@ Output: { ok, task, project, forced, pull, session, worktree, branch, remote_bra
 Example:
   tenbox close TEN-301`,
 
-  pr: `Pushes the task branch and creates or updates its PR with gh.
-
-Flags:
-  --ready   mark the PR ready for review; default draft
-  --force   push although the last tenbox check ran on another commit than HEAD, or never
-
-Output: { ok, task, branch, state, pr, files? }
-  state is created, updated, merged or conflict; pr is { number, url, draft } or null.
-  state conflict: the branch conflicts with the base; files names the files and nothing is
-  pushed. Next: merge origin/<base> into the branch with a merge commit (no force push),
-  run tenbox check, then tenbox pr again.
-
-Example:
-  tenbox pr TEN-301 --ready`,
-
   attach: `Opens the background session of the task in your terminal.
 
 Output: { ok, task, session }

@@ -20,7 +20,6 @@ import { attachTask } from "./commands/attach.ts";
 import { runChecks } from "./commands/check.ts";
 import { closeTask } from "./commands/close.ts";
 import { commandHelp } from "./commands/help.ts";
-import { openPr } from "./commands/pr.ts";
 import { REPORT_REPOS, type ReportDraftInput, type ReportRepo, report } from "./commands/report.ts";
 import type { Failure } from "./commands/results.ts";
 import { startTask } from "./commands/start.ts";
@@ -37,7 +36,6 @@ const START_USAGE =
   'tenbox start <id> [--title "..."] [--base <branch>] [--no-setup] [--no-claude] [--force]';
 const CHECK_USAGE = "tenbox check <id> [--tier fast|full] [--base <branch>] [--timeout 600]";
 const CLOSE_USAGE = "tenbox close <id> [--force]";
-const PR_USAGE = "tenbox pr <id> [--ready] [--force]";
 const ATTACH_USAGE = "tenbox attach <id>";
 const AGENT_USAGE = "tenbox agent add <name> | tenbox agent login [<name>]";
 const DRAFT_USAGE =
@@ -102,19 +100,6 @@ const COMMANDS: Record<string, Command> = {
     options: { force: { type: "boolean", default: false } },
     run: (positionals, values) =>
       closeTask({ id: idArg(positionals, CLOSE_USAGE), force: flagValue(values, "force") }),
-  },
-  pr: {
-    usage: PR_USAGE,
-    options: {
-      ready: { type: "boolean", default: false },
-      force: { type: "boolean", default: false },
-    },
-    run: (positionals, values) =>
-      openPr({
-        id: idArg(positionals, PR_USAGE),
-        ready: flagValue(values, "ready"),
-        force: flagValue(values, "force"),
-      }),
   },
   attach: {
     usage: ATTACH_USAGE,

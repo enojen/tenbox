@@ -16,7 +16,7 @@ server (it is the separate repo Tenport now). The new flow of `tenbox-new-flow-2
 is being built; read its "Log" first.
 
 What exists now: the commands `start` (worktree, task dir, setup, `claude --bg` with the prompt
-`/tenbox <id>`), `check`, `pr` (one PR per task), `close` (the cleanup), `attach`,
+`/tenbox <id>`), `check`, `close` (the cleanup), `attach`,
 `agent add` and `agent login`, and `report`; the Tenport events `task.started` and `task.closed`;
 and the login sync (`machines/login/`). `agents/worker.md`, `agents/reviewer.md` and the skill
 still describe or call the old commands and wait for a rewrite. The box image is not built
@@ -61,9 +61,9 @@ One name per concept, in code, docs, prompts and JSON. Code names in brackets.
 | check | One named command under `checks:`, in the tier `fast` or `full`; `tenbox check` runs the checks of one tier and writes the check result (`CheckTier`, `CheckOutcome`). |
 | failed | A check whose command exits with a code other than 0 in its first run and in its rerun; the only thing that makes a check result not `ok` (`hasFailed`). |
 | flaky | A check that failed in its first run and passed in its rerun; `flaky: true`, it does not fail. |
-| PR | The GitHub pull request of one task, found by its branch; `tenbox pr` gives it the state `created`, `updated`, `merged` or `conflict` (`PrState`, `TaskPr`). |
+| PR | The GitHub pull request of one task, found by its branch; Tenport opens it, `tenbox close` asks `gh` whether it is merged (`PrView`). |
 | role | A Tenbox subagent file in `agents/`: worker, reviewer. |
-| command | One tenbox CLI command, the first word after `tenbox`: `start`, `check`, `pr` ...; its name is its key in the command table of `cli/main.ts` (`COMMANDS`). |
+| command | One tenbox CLI command, the first word after `tenbox`: `start`, `check`, `close` ...; its name is its key in the command table of `cli/main.ts` (`COMMANDS`). |
 | agent | A coding agent of the user and its account in Tenport: kind `claude-code`, a name, and the claude.ai login that its runs use. `tenbox agent add <name>` adds one, the first is the default; `tenbox agent login [<name>]` sends `~/.claude/.credentials.json` to it, and Tenport writes it to the Secret `agent-<agent id>` and never gives it back (`agents`). |
 | session | A background Claude Code session of one task (`claude --bg` in the task worktree), named by `names.session`; `tenbox start` starts it, `attach` opens the newest, `close` stops them (`sessions`). |
 | Tenport event | `task.started` (`tenbox start`) or `task.closed` (`tenbox close`), sent to `POST <TENPORT_URL>/events` with `TENPORT_TOKEN`; nothing is sent without both (`TenportEvent`, `events.send`). Its names and fields are checked against `cli/test/tenport-openapi.json`, a copy of Tenport's `openapi.json`. |

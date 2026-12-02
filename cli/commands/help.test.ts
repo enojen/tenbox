@@ -30,15 +30,7 @@ describe("tenbox help", () => {
     async () => {
       const list = await tenbox(["help"], cwd);
       const names = Object.keys(z.record(z.string(), z.string()).parse(list.json.commands));
-      expect(names.toSorted()).toEqual([
-        "agent",
-        "attach",
-        "check",
-        "close",
-        "pr",
-        "report",
-        "start",
-      ]);
+      expect(names.toSorted()).toEqual(["agent", "attach", "check", "close", "report", "start"]);
       const runs = await Promise.all(names.map((name) => tenbox(["help", name], cwd)));
       for (const run of runs) {
         expect(run.code).toBe(0);

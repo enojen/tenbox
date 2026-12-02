@@ -28,9 +28,7 @@ export const git = {
   deleteBranch,
   hasChanges,
   isMerged,
-  listMergeConflicts,
   isAncestor,
-  push,
   pull,
   remoteBranchExists,
   findRemoteUrl,
@@ -148,24 +146,10 @@ async function isMerged(dir: string, base: string, branch: string): Promise<bool
   return mergedTree.split("\n")[0] === baseTree;
 }
 
-/** The files that conflict when `branch` is merged into `base`; empty for a clean merge. */
-async function listMergeConflicts(dir: string, base: string, branch: string): Promise<string[]> {
-  const args = ["merge-tree", "--write-tree", "--name-only", "--no-messages", base, branch];
-  const result = await runRaw(args, dir);
-  if (result.exitCode === 0) return [];
-  if (result.exitCode !== 1) throw gitError(args, result);
-  return result.stdout.trim().split("\n").slice(1).filter(Boolean);
-}
-
 /** True when `commit` is reachable from `ref`; exit 1 of `merge-base --is-ancestor` means no. */
 async function isAncestor(dir: string, commit: string, ref: string): Promise<boolean> {
   const found = await find(["merge-base", "--is-ancestor", commit, ref], dir, exitedWithOne);
   return found !== null;
-}
-
-/** Pushes the branch to `origin` and sets it as the upstream. A rejected push throws. */
-async function push(dir: string, branch: string): Promise<void> {
-  await run(["push", "-u", "origin", branch], dir);
 }
 
 /** Moves the checked-out `base` of `dir` to `origin/<base>`; throws unless it is a fast-forward. */

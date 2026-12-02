@@ -4,10 +4,6 @@ export function ghError(subcommand: string, reason: string): TenboxError {
   return new TenboxError(`gh ${subcommand} failed: ${reason}`, "gh");
 }
 
-export function ghNoPrError(branch: string): TenboxError {
-  return new TenboxError(`no open PR for ${branch} after gh ran`, "gh");
-}
-
 export function claudeError(subcommand: string, reason: string): TenboxError {
   return new TenboxError(`claude ${subcommand} failed: ${reason}`, "claude");
 }

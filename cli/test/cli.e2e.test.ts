@@ -11,14 +11,10 @@ import { exists } from "./helpers.ts";
 import { makeTempProject, type TempProject } from "./tempProject.ts";
 
 const BRANCH = "feat/T-1";
-const PR_URL = "https://example.com/pull/1";
 
 interface WalkPr {
   state: GhPrState;
   head: string;
-  draft: boolean;
-  title: string;
-  body: string;
 }
 
 let project: TempProject;
@@ -26,8 +22,6 @@ let main: string;
 let origin: string;
 let taskWorktree: string;
 let pr: WalkPr | null = null;
-
-const flagOf = (args: string[], name: string): string => args[args.indexOf(name) + 1] ?? "";
 
 const headOf = async (dir: string): Promise<string> => {
   const out = await git.run(["rev-parse", "HEAD"], dir);
@@ -42,29 +36,12 @@ const unitCheck = (json: Json) => {
 };
 
 const walkGh: FakeTool = (args) => {
-  const [group, action] = args;
+  const [group] = args;
   if (group === "api") return { stdout: "1\n" };
-  if (action === "create") {
-    pr = {
-      state: GH_STATE.open,
-      head: "",
-      draft: args.includes("--draft"),
-      title: flagOf(args, "--title"),
-      body: flagOf(args, "--body"),
-    };
-    return {};
-  }
-  if (action === "list") return { stdout: JSON.stringify(listedPrs()) };
   if (pr === null) return { exitCode: 1, stderr: "no pull requests found" };
   const view = { state: pr.state, headRefOid: pr.head, createdAt: "2026-01-01T00:00:00Z" };
   return { stdout: JSON.stringify(view) };
 };
-
-function listedPrs(): Json[] {
-  if (pr === null) return [];
-  const { state, draft, body } = pr;
-  return [{ number: 1, url: PR_URL, isDraft: draft, state, body, headRefName: BRANCH }];
-}
 
 beforeAll(async () => {
   project = await makeTempProject({
@@ -116,29 +93,13 @@ describe("one task from start to close", () => {
     expect(written).toBe(true);
   });
 
-  test("pr pushes the branch and creates a draft PR with the check summary", async () => {
-    fakeTool("gh", walkGh);
-    const r = await tenbox(["pr", "T-1"], main);
-    const branches = await originBranches();
-    expect(r.code).toBe(0);
-    expect(r.json).toEqual({
-      ok: true,
-      task: "T-1",
-      branch: BRANCH,
-      state: "created",
-      pr: { number: 1, url: PR_URL, draft: true },
-    });
-    expect(branches).toContain(BRANCH);
-    expect(pr?.title).toBe("T-1");
-    expect(pr?.body).toBe("## Checks\n\n### fast tier\n\nall 1 check(s) pass");
-  });
-
   test("close after the merge pulls the base and removes the worktree and both branches", async () => {
     const head = await headOf(taskWorktree);
+    await git.run(["push", "-q", "-u", "origin", BRANCH], taskWorktree);
     await git.run(["merge", "-q", "--squash", BRANCH], main);
     await git.run(["commit", "-q", "-m", "squash"], main);
     await git.run(["push", "-q", "origin", "main"], main);
-    pr = { state: GH_STATE.merged, head, draft: false, title: "", body: "" };
+    pr = { state: GH_STATE.merged, head };
     fakeTool("gh", walkGh);
     const r = await tenbox(["close", "T-1"], main);
     const worktreeExists = await exists(taskWorktree);

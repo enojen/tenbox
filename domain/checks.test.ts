@@ -1,13 +1,5 @@
 import { expect, test } from "bun:test";
-import {
-  type CheckOutcome,
-  type CheckResult,
-  hasFailed,
-  readCheckResult,
-  summarizeChecks,
-} from "./checks.ts";
-
-const FILE = "/t/.tenbox/checks.json";
+import { type CheckOutcome, hasFailed, summarizeChecks } from "./checks.ts";
 
 const RUN: CheckOutcome = {
   name: "unit",
@@ -18,34 +10,6 @@ const RUN: CheckOutcome = {
   flaky: false,
   log: ".tenbox/checks/unit.log",
 };
-
-const RESULT: CheckResult = {
-  ok: true,
-  task: "T-1",
-  worktree: "/wt/demo/T-1",
-  commit: "c",
-  checks: [RUN],
-  summary: "all pass",
-  file: ".tenbox/checks.json",
-  tier: "fast",
-};
-
-test("a check result that tenbox check writes is read", () => {
-  expect(readCheckResult(JSON.stringify(RESULT), FILE)).toEqual(RESULT);
-});
-
-test("a check result with a baseline, from before the baseline was removed, is bad-file", () => {
-  const old = { ...RUN, flaky: [], new_failures: [], baseline: { sha: "b" } };
-  const text = JSON.stringify({ ...RESULT, checks: [old] });
-  expect(() => readCheckResult(text, FILE)).toThrow(`${FILE} is not valid: checks.0.flaky`);
-});
-
-test("a check result without tier is bad-file", () => {
-  const { tier: _, ...old } = RESULT;
-  expect(() => readCheckResult(JSON.stringify(old), FILE)).toThrow(
-    expect.objectContaining({ code: "bad-file" }),
-  );
-});
 
 test("a check fails on a non-zero exit code; a flaky check passed on its rerun", () => {
   const failing = { ...RUN, exit_code: 1 };

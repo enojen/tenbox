@@ -1,6 +1,5 @@
 import type { Agent } from "../../domain/agents.ts";
 import type { FailedState } from "../../domain/errors/index.ts";
-import type { PrState } from "../../domain/prs.ts";
 import type { SessionStartInfo, SessionStopState } from "../application/sessions.ts";
 import type { SetupResult } from "../application/setups.ts";
 import type { BranchRemoveState, WorktreeRemoveState } from "../application/worktrees/index.ts";
@@ -76,23 +75,6 @@ export interface AttachResult {
   task: string;
   /** The id of the background session that was opened. */
   session: string;
-}
-
-export interface PrInfo {
-  number: number;
-  url: string;
-  draft: boolean;
-}
-
-/** `pr` is null when the branch has no PR yet, as with state `conflict` before the first push. */
-export interface PrResult {
-  ok: true;
-  task: string;
-  branch: string;
-  state: PrState;
-  pr: PrInfo | null;
-  /** Only with state `conflict`: the files the merge with the base conflicted in. */
-  files?: string[];
 }
 
 export interface Failure {

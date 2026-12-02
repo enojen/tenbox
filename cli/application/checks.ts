@@ -1,11 +1,11 @@
 import path from "node:path";
-import { type CheckOutcome, type CheckResult, readCheckResult } from "../../domain/checks.ts";
+import type { CheckOutcome } from "../../domain/checks.ts";
 import { elapsedMs } from "../infra/clock.ts";
 import { files } from "../infra/files.ts";
 import { log } from "../infra/log.ts";
 import { type ShellResult, shell } from "../infra/shell.ts";
 
-export const checks = { run, find };
+export const checks = { run };
 
 interface CheckRequest {
   cwd: string;
@@ -43,9 +43,4 @@ function rerunWhenFailed(request: CheckRequest, first: ShellResult): Promise<She
   if (first.exitCode === 0) return Promise.resolve(null);
   log(`tenbox check: ${request.name}: failed, running it once more`);
   return shell.run(request.cmd, { cwd: request.cwd, timeoutMs: request.timeoutMs });
-}
-
-async function find(file: string): Promise<CheckResult | null> {
-  const text = await files.read(file);
-  return text === null ? null : readCheckResult(text, file);
 }

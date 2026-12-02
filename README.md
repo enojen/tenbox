@@ -50,7 +50,6 @@ Then run one task:
 tenbox start TEN-1 --title "Add rate limits"   # worktree, branch, and a Claude Code session in the background
 tenbox attach TEN-1                             # open that session
 tenbox check TEN-1                              # run the checks; a failed one runs once more
-tenbox pr TEN-1 --ready                         # push and open the PR
 tenbox close TEN-1                              # after the merge: clean up
 ```
 
@@ -63,7 +62,6 @@ Every command prints JSON on stdout and human text on stderr.
 | `tenbox start <id>` | Opens the task worktree and starts the task's background session |
 | `tenbox attach <id>` | Opens the task's background session |
 | `tenbox check <id>` | Runs the checks; a failed one runs once more |
-| `tenbox pr <id>` | Pushes and opens or updates the PR |
 | `tenbox close <id>` | After the merge: cleans up |
 | `tenbox agent add <name>` / `agent login` | Adds your agent in Tenport and sends it the claude.ai login |
 | `tenbox report` | Opens a bug or a missing piece of Tenbox itself as an issue |
