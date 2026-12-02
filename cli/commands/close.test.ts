@@ -160,10 +160,8 @@ describe("tenbox close", () => {
       return bin;
     }
 
-    const CREATED = "2026-01-01T00:00:00Z";
-
     const answer = (state: string, sha: string) =>
-      `echo '{"state":"${state}","headRefOid":"${sha}","createdAt":"${CREATED}"}'`;
+      `echo '{"state":"${state}","headRefOid":"${sha}"}'`;
 
     /** Squash-merges the branch, then changes the same line on main, so the test merge fails. */
     async function squashThenConflict(): Promise<string> {
@@ -188,15 +186,6 @@ describe("tenbox close", () => {
       expect(run.err).not.toContain(FALLBACK_LINE);
       expect(worktreeExists).toBe(false);
       expect(branches).toBe("");
-    });
-
-    test("a gh pr view whose createdAt is not an ISO date-time fails and changes nothing", async () => {
-      await setup();
-      const head = await squashThenConflict();
-      const json = `{"state":"MERGED","headRefOid":"${head}","createdAt":"yesterday"}`;
-      const bin = await ghPath(`echo '${json}'`);
-      const run = await tenbox(["close", "T-1"], project.mainDir, { PATH: bin });
-      await expectUntouched(run);
     });
 
     test("a commit after the PR head is refused", async () => {
@@ -258,7 +247,7 @@ describe("tenbox close", () => {
 
     /** A `gh` that says MERGED at `head`; `parents` is what the commit lookup prints. */
     const mergedGh = (head: string, parents: number) =>
-      `case "$1" in\n  pr) echo '{"state":"MERGED","headRefOid":"${head}","mergeCommit":{"oid":"m1"},"createdAt":"${CREATED}"}';;\n  api) echo ${parents};;\nesac`;
+      `case "$1" in\n  pr) echo '{"state":"MERGED","headRefOid":"${head}","mergeCommit":{"oid":"m1"}}';;\n  api) echo ${parents};;\nesac`;
 
     /** A bare `origin` with `main` and the task branch pushed. */
     async function addOrigin(): Promise<string> {

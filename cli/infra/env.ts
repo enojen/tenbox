@@ -2,7 +2,7 @@ import os from "node:os";
 import path from "node:path";
 import type { HttpServer } from "./http.ts";
 
-export interface Env {
+interface Env {
   cwd: string;
   wtRoot: string;
   tenboxHome: string;

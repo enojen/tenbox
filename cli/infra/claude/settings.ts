@@ -3,13 +3,8 @@ import { settingsError } from "../../../domain/errors/tools.ts";
 import { jsons, objects } from "../../../domain/utils.ts";
 import { files } from "../files.ts";
 
-/** Claude Code's local settings in a checkout: `.claude/settings.local.json`. */
 export const claudeSettings = { ensureHeadBaseRef };
 
-/**
- * Subagent worktrees branch from HEAD, which inside the task worktree is feat/<id>.
- * Claude Code reads local settings from the main checkout, so the file lives there.
- */
 async function ensureHeadBaseRef(mainDir: string): Promise<void> {
   const file = path.join(mainDir, ".claude", "settings.local.json");
   const settings = await read(file);

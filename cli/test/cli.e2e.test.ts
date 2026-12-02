@@ -3,7 +3,7 @@ import { chmod } from "node:fs/promises";
 import path from "node:path";
 import { objects } from "../../domain/utils.ts";
 import { files } from "../infra/files.ts";
-import { GH_STATE, type GhPrState } from "../infra/gh.ts";
+import { GH_STATE } from "../infra/gh.ts";
 import { git } from "../infra/git.ts";
 import { type Json, tenbox } from "./cli.ts";
 import { type FakeTool, fakeTool } from "./fakeTools.ts";
@@ -13,7 +13,7 @@ import { makeTempProject, type TempProject } from "./tempProject.ts";
 const BRANCH = "feat/T-1";
 
 interface WalkPr {
-  state: GhPrState;
+  state: string;
   head: string;
 }
 
@@ -39,7 +39,7 @@ const walkGh: FakeTool = (args) => {
   const [group] = args;
   if (group === "api") return { stdout: "1\n" };
   if (pr === null) return { exitCode: 1, stderr: "no pull requests found" };
-  const view = { state: pr.state, headRefOid: pr.head, createdAt: "2026-01-01T00:00:00Z" };
+  const view = { state: pr.state, headRefOid: pr.head };
   return { stdout: JSON.stringify(view) };
 };
 
