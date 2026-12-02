@@ -7,25 +7,24 @@ const checkResult = (tier: CheckTier, summary: string): CheckResult => ({
   task: "T-1",
   worktree: "/wt/p/T-1",
   commit: "abc",
-  base: { ref: "main", sha: "def" },
   checks: [],
   summary,
   file: "checks.json",
   tier,
 });
 
-const fast = checkResult(CHECK_TIER.fast, "2 checks pass");
-const full = checkResult(CHECK_TIER.full, "e2e: 1 new failure(s)\n  FAIL x");
+const fast = checkResult(CHECK_TIER.fast, "all 2 check(s) pass");
+const full = checkResult(CHECK_TIER.full, "e2e: failed with exit 1, log e2e.log");
 
 test("prBody gives the summary of each tier under one Checks heading", () => {
   expect(prBody([fast, full])).toBe(
-    "## Checks\n\n### fast tier\n\n2 checks pass\n\n### full tier\n\ne2e: 1 new failure(s)\n  FAIL x",
+    "## Checks\n\n### fast tier\n\nall 2 check(s) pass\n\n### full tier\n\ne2e: failed with exit 1, log e2e.log",
   );
 });
 
 test("prBody leaves out what is missing", () => {
   expect(prBody([])).toBe("");
-  expect(prBody([fast])).toBe("## Checks\n\n### fast tier\n\n2 checks pass");
+  expect(prBody([fast])).toBe("## Checks\n\n### fast tier\n\nall 2 check(s) pass");
 });
 
 const ciCheck = (name: string, state: string): CiCheck => ({

@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 Tenbox: a small CLI on top of Claude Code for one tracker task: it opens the task worktree and
-a background session, runs the checks against a baseline, opens the PR and cleans up. Read
+a background session, runs the checks, opens the PR and cleans up. Read
 `docs/reference.md` first: it describes what is built today, and every statement in it must be true
 of the code. Where code and reference disagree, fix one of them in the same change.
 `docs/design.md` is the target design for later phases; it is not today's behaviour, so
@@ -57,13 +57,10 @@ One name per concept, in code, docs, prompts and JSON. Code names in brackets.
 | task dir | Where one task's files live, `~/.tenbox/<project id>/<id>`: the check results and logs; `.tenbox` in the task worktree links to it (`taskDir`). |
 | manifest | `tenbox.yaml` plus its local layers (`Manifest`). |
 | setup | The manifest command that prepares a new task worktree, e.g. `bun install`. |
-| check result | What `tenbox check` prints and writes to `.tenbox/checks.json` (`checks-full.json` for the `full` tier): the commit, the base, each check with its new failures, the summary (`CheckResult`). |
+| check result | What `tenbox check` prints and writes to `.tenbox/checks.json` (`checks-full.json` for the `full` tier): the commit, each check with its exit code and `flaky`, the summary (`CheckResult`). |
 | check | One named command under `checks:`, in the tier `fast` or `full`; `tenbox check` runs the checks of one tier and writes the check result (`CheckTier`, `CheckOutcome`). |
-| failure line | One output line of a check that matches the failure pattern (`FailureLine`). |
-| baseline | The failure lines a check has on `main` at one commit (`Baseline`). |
-| new failure | A failure line not in the baseline (after a rerun, one that both runs have); the only thing that fails a check. |
-| flaky | A new failure line that only one of a check's two runs has (the first run or its rerun); listed under `flaky`, it does not fail the check. |
-| fixed | A baseline failure line that no longer appears. |
+| failed | A check whose command exits with a code other than 0 in its first run and in its rerun; the only thing that makes a check result not `ok` (`hasFailed`). |
+| flaky | A check that failed in its first run and passed in its rerun; `flaky: true`, it does not fail. |
 | PR | The GitHub pull request of one task, found by its branch; `tenbox pr` gives it the state `created`, `updated`, `merged` or `conflict` (`PrState`, `TaskPr`). |
 | role | A Tenbox subagent file in `agents/`: worker, reviewer. |
 | command | One tenbox CLI command, the first word after `tenbox`: `start`, `check`, `pr` ...; its name is its key in the command table of `cli/main.ts` (`COMMANDS`). |
@@ -91,7 +88,7 @@ The roles carry the general code shape rules (`agents/worker.md`). For this repo
   the module name.
 - `domain/` is flat: one file per glossary concept, with the plural name of its application
   module (`domain/tasks.ts` ↔ `application/tasks.ts`). The file takes the bare noun: a
-  qualified concept (task worktree, new failure) lives in the file of its noun.
+  qualified concept (task worktree, check result) lives in the file of its noun.
 - Errors come from named functions in `domain/errors/<kind>.ts`, never `new TenboxError(`
   elsewhere (`rules/errors-from-domain`).
 - No `JSON.parse(JSON.stringify(x))`: copy with `structuredClone` (`rules/no-json-roundtrip`).
@@ -135,7 +132,7 @@ The roles carry the general code shape rules (`agents/worker.md`). For this repo
 ## Layout
 
 ```
-domain/     pure code: ids, failure lines, manifest schema, checks, prs, tasks, Tenport events
+domain/     pure code: ids, manifest schema, checks, prs, tasks, Tenport events
             (events.ts), worktrees.ts (names of task worktrees and their
             branches), sessions.ts (session names), taskDirs.ts (the paths of a task dir), utils.ts, errors/ (`index.ts`:
             `TenboxError`, bad-file, bad-input; one file per kind: git, manifest, prs, tasks,
@@ -144,9 +141,9 @@ cli/        tenbox CLI, entry cli/main.ts; cli/args.ts reads the command line
   commands/     one file per CLI command, named after it; results.ts is their JSON output;
                 help.ts holds the text of `tenbox help <command>`
   application/  use cases, and one module per glossary concept
-    manifests  projects  worktrees/  setups  sessions  baselines  checks  agents  events
+    manifests  projects  worktrees/  setups  sessions  checks  agents  events
   infra/        the outside world: files, git, gh, shell, processes, env, clock, poll, nodeErrors,
-                baselineStore, http, tenport (POST /events, the agents);
+                http, tenport (POST /events, the agents);
                 claude/ (background sessions, claudeFiles, credentials, settings)
   test/         tempProject.ts, cli.ts (runs the CLI in the test process, inProcess.ts, or as a process for stdin, bundle.ts), hermetic.ts (no real claude, gh or docker in PATH), fakeTools.ts and fakeGh.ts (gh answered in the test process), the end-to-end test and the
                 layers test

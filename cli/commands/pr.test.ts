@@ -375,14 +375,14 @@ async function runBothTiers(fullFails: boolean): Promise<void> {
   expect([fastRun.json.ok, fullRun.json.ok]).toEqual([true, !fullFails]);
 }
 
-test("a failed full tier is in the PR body with its new failures", async () => {
+test("a failed full tier is in the PR body with its log", async () => {
   await commit(taskWorktree, "b.txt");
   await runBothTiers(true);
   const gh = await installGh();
   await tenbox(["pr", "T-1"], project.mainDir, gh.env);
   const [pr] = await gh.prs();
   expect(String(pr?.body)).toBe(
-    "## Checks\n\n### fast tier\n\nall 1 check(s) pass with no new failures\n\n### full tier\n\ne2e: 1 new failure(s)\n  FAIL  e2e boom",
+    "## Checks\n\n### fast tier\n\nall 1 check(s) pass\n\n### full tier\n\ne2e: failed with exit 1, log .tenbox/checks/e2e.log",
   );
 });
 
@@ -392,7 +392,7 @@ test("a PR with both tiers green says so for each tier", async () => {
   const gh = await installGh();
   await tenbox(["pr", "T-1"], project.mainDir, gh.env);
   const [pr] = await gh.prs();
-  const pass = "all 1 check(s) pass with no new failures";
+  const pass = "all 1 check(s) pass";
   expect(String(pr?.body)).toBe(
     `## Checks\n\n### fast tier\n\n${pass}\n\n### full tier\n\n${pass}`,
   );

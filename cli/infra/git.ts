@@ -16,7 +16,6 @@ interface AddWorktreeInput {
 export const git = {
   run,
   findHead,
-  findMergeBase,
   findTopLevel,
   findBranch,
   findCommonDir,
@@ -38,7 +37,6 @@ export const git = {
   deleteRemoteBranch,
   fetch,
   fastForwardBranch,
-  addDetachedWorktree,
   ensureExcludes,
   hasFileChanges,
 };
@@ -82,11 +80,6 @@ async function find(args: string[], cwd: string, isNotFound: IsNotFound): Promis
 
 function findHead(dir: string): Promise<string | null> {
   return find(["rev-parse", "--verify", "--quiet", "HEAD"], dir, exitedWithOne);
-}
-
-/** Null when HEAD and `ref` have no common ancestor. */
-function findMergeBase(dir: string, ref: string): Promise<string | null> {
-  return find(["merge-base", "HEAD", ref], dir, exitedWithOne);
 }
 
 /** The root of the checkout that contains `dir`. */
@@ -215,11 +208,6 @@ async function fastForwardBranch(dir: string, branch: string): Promise<void> {
   const current = await findBranch(dir);
   if (current === branch) await run(["merge", "--ff-only", "--quiet", remote], dir);
   else await run(["update-ref", `refs/heads/${branch}`, remote, local], dir);
-}
-
-/** A worktree with no branch, checked out at `ref`. */
-async function addDetachedWorktree(mainDir: string, worktree: string, ref: string): Promise<void> {
-  await run(["worktree", "add", "--detach", worktree, ref], mainDir);
 }
 
 /** Adds the missing patterns to `<commonDir>/info/exclude`; returns the ones added. */

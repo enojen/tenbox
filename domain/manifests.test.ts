@@ -71,15 +71,6 @@ describe("mergeManifest", () => {
   });
 });
 
-test("failure_pattern must compile", () => {
-  expect(
-    mergeManifest([{ file: "tenbox.yaml", value: { failure_pattern: "FAILED" } }]).failure_pattern,
-  ).toBe("FAILED");
-  expect(() => mergeManifest([{ file: "tenbox.yaml", value: { failure_pattern: "(" } }])).toThrow(
-    /failure_pattern: not a valid regular expression/,
-  );
-});
-
 describe("names", () => {
   test("defaults", () => {
     expect(mergeManifest([]).names).toEqual({ branch: "feat/{id}", session: "tenbox-{id}" });

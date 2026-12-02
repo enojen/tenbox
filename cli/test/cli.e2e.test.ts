@@ -68,7 +68,7 @@ function listedPrs(): Json[] {
 beforeAll(async () => {
   project = await makeTempProject({
     ".gitignore": ".setup-ran\n",
-    "check.sh": "echo ' FAIL  old.test.ts > legacy'\nexit 1\n",
+    "check.sh": "echo ok\n",
     "tenbox.yaml":
       "project: demo\nsetup: echo installed > .setup-ran\nchecks:\n  unit: sh ./check.sh\n",
   });
@@ -102,7 +102,7 @@ describe("one task from start to close", () => {
     expect(setupRan).toBe(true);
   });
 
-  test("check passes a commit whose only failure line is in the baseline of the base", async () => {
+  test("check passes a commit whose checks exit 0", async () => {
     await files.write(path.join(taskWorktree, "feature.txt"), "feature\n");
     await git.run(["add", "feature.txt"], taskWorktree);
     await git.run(["commit", "-q", "-m", "feature"], taskWorktree);
@@ -111,11 +111,7 @@ describe("one task from start to close", () => {
     const written = await files.exists(path.join(taskWorktree, ".tenbox", "checks.json"));
     expect(r.code).toBe(0);
     expect(r.json).toMatchObject({ ok: true, worktree: taskWorktree, commit: head });
-    expect(unitCheck(r.json)).toMatchObject({
-      failures: 1,
-      new_failures: [],
-      baseline: { source: "base" },
-    });
+    expect(unitCheck(r.json)).toMatchObject({ exit_code: 0, flaky: false });
     expect(written).toBe(true);
   });
 
@@ -133,7 +129,7 @@ describe("one task from start to close", () => {
     });
     expect(branches).toContain(BRANCH);
     expect(pr?.title).toBe("T-1");
-    expect(pr?.body).toBe("## Checks\n\n### fast tier\n\nall 1 check(s) pass with no new failures");
+    expect(pr?.body).toBe("## Checks\n\n### fast tier\n\nall 1 check(s) pass");
   });
 
   test("close after the merge pulls the base and removes the worktree and both branches", async () => {

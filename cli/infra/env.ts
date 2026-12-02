@@ -1,6 +1,5 @@
 import os from "node:os";
 import path from "node:path";
-import { DEFAULT_FAILURE_PATTERN } from "../../domain/failures.ts";
 
 export const CLAUDE_SESSION_VAR = "CLAUDE_CODE_SESSION_ID";
 
@@ -15,10 +14,6 @@ export interface Env {
   wtRoot: string;
   /** `~/.tenbox`; `TENBOX_HOME` overrides. */
   tenboxHome: string;
-  /** `~/wt/.baselines`; `WTBASE_DIR` overrides. */
-  baselinesRoot: string;
-  /** Used when the manifest has no `failure_pattern`; `WTBASE_PATTERN` overrides. */
-  failurePattern: string;
   /** The checkout this code runs from; `tenbox install` links from its main checkout. */
   tenboxRoot: string;
   /** `~/.claude`; `CLAUDE_CONFIG_DIR` overrides. */
@@ -41,8 +36,6 @@ export function env(): Env {
     cwd: process.cwd(),
     wtRoot,
     tenboxHome: process.env.TENBOX_HOME ?? path.join(os.homedir(), ".tenbox"),
-    baselinesRoot: process.env.WTBASE_DIR ?? path.join(wtRoot, ".baselines"),
-    failurePattern: process.env.WTBASE_PATTERN ?? DEFAULT_FAILURE_PATTERN,
     tenboxRoot: path.resolve(import.meta.dir, "..", ".."),
     claudeDir: process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), ".claude"),
     home: os.homedir(),

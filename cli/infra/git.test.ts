@@ -42,15 +42,12 @@ test("a detached HEAD has no branch, an attached one has", async () => {
   expect(detached).toBeNull();
 });
 
-test("a missing ref and unrelated histories are null", async () => {
+test("a missing ref and an unborn HEAD are null", async () => {
   const exists = await git.refExists(project.mainDir, "nope");
   expect(exists).toBe(false);
   await git.run(["checkout", "-q", "--orphan", "other"], project.mainDir);
   const head = await git.findHead(project.mainDir);
   expect(head).toBeNull();
-  await git.run(["commit", "-q", "--allow-empty", "-m", "unrelated"], project.mainDir);
-  const mergeBase = await git.findMergeBase(project.mainDir, "main");
-  expect(mergeBase).toBeNull();
 });
 
 test("push puts the branch on origin at HEAD and sets the upstream", async () => {

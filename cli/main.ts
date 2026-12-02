@@ -84,14 +84,12 @@ const COMMANDS: Record<string, Command> = {
     usage: CHECK_USAGE,
     options: {
       tier: { type: "string" },
-      base: { type: "string" },
       timeout: { type: "string", default: String(DEFAULT_TIMEOUT_SECONDS) },
     },
     run: (positionals, values) =>
       runChecks({
         id: idArg(positionals, CHECK_USAGE),
         tier: tierValue(values),
-        base: stringValue(values, "base"),
         timeoutMs:
           (intValue(values, "timeout") ?? DEFAULT_TIMEOUT_SECONDS) * durations.MS_PER_SECOND,
       }),

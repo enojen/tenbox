@@ -37,15 +37,6 @@ export const NamesSchema = z
   })
   .strict();
 
-function compiles(pattern: string): boolean {
-  try {
-    new RegExp(pattern);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 const CheckCommandsSchema = z.record(z.string(), z.string().min(1));
 
 function isTiered(value: Record<string, unknown>): boolean {
@@ -90,11 +81,6 @@ const ManifestSchema = z.object({
   setup: z.string().min(1).optional(),
   /** The branch tasks start from and merge into. */
   base: z.string().min(1).default("main"),
-  failure_pattern: z
-    .string()
-    .min(1)
-    .refine(compiles, { message: "not a valid regular expression" })
-    .optional(),
   /** The `--model` of the task's `claude` session. */
   model: z.string().min(1).default("sonnet"),
   checks: ChecksSchema.default({ fast: {}, full: {} }),

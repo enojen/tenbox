@@ -41,8 +41,6 @@ export const objects = {
 
 export const strings = {
   isWholeNumber: (text: string): boolean => /^[0-9]+$/.test(text),
-  lastNonEmptyLine: <T extends string>(lines: T[]): T | undefined =>
-    lines.findLast((line) => line !== ""),
 };
 
 const MS_PER_SECOND = 1000;

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import {
   type CheckOutcome,
   type CheckResult,
-  hasNewFailures,
+  hasFailed,
   readCheckResult,
   summarizeChecks,
 } from "./checks.ts";
@@ -15,12 +15,8 @@ const RUN: CheckOutcome = {
   exit_code: 0,
   duration_ms: 10,
   timed_out: false,
-  failures: 0,
-  new_failures: [],
-  flaky: [],
-  fixed: [],
-  baseline: { sha: "b", source: "main", failures: 0 },
-  log: "checks/unit.log",
+  flaky: false,
+  log: ".tenbox/checks/unit.log",
 };
 
 const RESULT: CheckResult = {
@@ -28,7 +24,6 @@ const RESULT: CheckResult = {
   task: "T-1",
   worktree: "/wt/demo/T-1",
   commit: "c",
-  base: { ref: "main", sha: "b" },
   checks: [RUN],
   summary: "all pass",
   file: ".tenbox/checks.json",
@@ -39,8 +34,8 @@ test("a check result that tenbox check writes is read", () => {
   expect(readCheckResult(JSON.stringify(RESULT), FILE)).toEqual(RESULT);
 });
 
-test("a check result without flaky, from before flaky was written, is bad-file", () => {
-  const { flaky: _, ...old } = RUN;
+test("a check result with a baseline, from before the baseline was removed, is bad-file", () => {
+  const old = { ...RUN, flaky: [], new_failures: [], baseline: { sha: "b" } };
   const text = JSON.stringify({ ...RESULT, checks: [old] });
   expect(() => readCheckResult(text, FILE)).toThrow(`${FILE} is not valid: checks.0.flaky`);
 });
@@ -52,21 +47,22 @@ test("a check result without tier is bad-file", () => {
   );
 });
 
-test("only a new failure fails a check; a flaky line does not", () => {
-  const failing = { ...RUN, new_failures: ["FAIL a"] };
-  const flaky = { ...RUN, flaky: ["FAIL b"] };
-  expect([hasNewFailures(RUN), hasNewFailures(flaky), hasNewFailures(failing)]).toEqual([
-    false,
-    false,
-    true,
-  ]);
+test("a check fails on a non-zero exit code; a flaky check passed on its rerun", () => {
+  const failing = { ...RUN, exit_code: 1 };
+  const flaky = { ...RUN, flaky: true };
+  expect([hasFailed(RUN), hasFailed(flaky), hasFailed(failing)]).toEqual([false, false, true]);
 });
 
-test("the summary names each check with new failures, then each flaky one", () => {
-  const failing = { ...RUN, name: "lint", new_failures: ["FAIL a"] };
-  const flaky = { ...RUN, flaky: ["FAIL b"] };
-  expect(summarizeChecks([RUN])).toBe("all 1 check(s) pass with no new failures");
-  expect(summarizeChecks([failing, flaky])).toBe(
-    "lint: 1 new failure(s)\n  FAIL a\nunit: 1 flaky (failed in one of the two runs)\n  FAIL b",
+test("the summary names each failed check with its log, then each flaky one", () => {
+  const failing = { ...RUN, name: "lint", exit_code: 1, log: ".tenbox/checks/lint.log" };
+  const late = { ...RUN, name: "e2e", exit_code: 124, timed_out: true, log: "e2e.log" };
+  const flaky = { ...RUN, flaky: true };
+  expect(summarizeChecks([RUN])).toBe("all 1 check(s) pass");
+  expect(summarizeChecks([failing, late, flaky])).toBe(
+    [
+      "lint: failed with exit 1, log .tenbox/checks/lint.log",
+      "e2e: timed out, log e2e.log",
+      "unit: flaky, failed and then passed on the rerun, log .tenbox/checks/unit.log",
+    ].join("\n"),
   );
 });

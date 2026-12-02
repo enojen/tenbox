@@ -36,15 +36,15 @@ Output: { ok, task, title, project, worktree, branch, base, created, setup, clau
 Example:
   tenbox start TEN-301`,
 
-  check: `Runs the checks of the manifest in the task worktree and compares them with the baseline.
+  check: `Runs the checks of the manifest in the task worktree; a failed check runs once more.
 
 Flags:
   --tier T        fast or full; default fast
-  --base <branch> the baseline branch
   --timeout S     seconds per check; default 600
 
-Output: { ok, task, worktree, commit, base, checks, summary, file, tier }
-  ok is false when a check has a new failure; the exit code stays 0.
+Output: { ok, task, worktree, commit, checks, summary, file, tier }
+  ok is false when a check failed in both runs; flaky is true when it passed on the rerun.
+  The exit code stays 0.
 
 Example:
   tenbox check TEN-301 --tier full`,

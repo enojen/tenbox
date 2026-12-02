@@ -6,7 +6,7 @@
 
 Tenbox is a small CLI around one tracker task and
 [Claude Code](https://docs.claude.com/en/docs/claude-code): it opens a worktree and a background
-session for the task, runs the project's checks against a baseline, opens the pull request and
+session for the task, runs the project's checks, opens the pull request and
 cleans up after the merge.
 
 > Early and changing fast. Interfaces and file formats may break between commits.
@@ -16,8 +16,8 @@ cleans up after the merge.
 **Many tasks at once.** Each task gets its own worktree, branch and background Claude Code
 session, so you start the next task while the last one runs.
 
-**New failures only.** Checks compare against a baseline from the base branch: a failure that
-was already there does not block the task, and a new one cannot hide.
+**Flaky checks run twice.** A failed check runs once more: when it passes then, it is marked
+flaky and does not block the task.
 
 ## Requirements
 
@@ -49,7 +49,7 @@ Then run one task:
 ```sh
 tenbox start TEN-1 --title "Add rate limits"   # worktree, branch, and a Claude Code session in the background
 tenbox attach TEN-1                             # open that session
-tenbox check TEN-1                              # run the checks; only new failures fail
+tenbox check TEN-1                              # run the checks; a failed one runs once more
 tenbox pr TEN-1 --ready                         # push and open the PR
 tenbox close TEN-1                              # after the merge: clean up
 ```
@@ -62,7 +62,7 @@ Every command prints JSON on stdout and human text on stderr.
 |---|---|
 | `tenbox start <id>` | Opens the task worktree and starts the task's background session |
 | `tenbox attach <id>` | Opens the task's background session |
-| `tenbox check <id>` | Runs the checks; only new failures fail |
+| `tenbox check <id>` | Runs the checks; a failed one runs once more |
 | `tenbox pr <id>` | Pushes and opens or updates the PR |
 | `tenbox close <id>` | After the merge: cleans up |
 | `tenbox agent add <name>` / `agent login` | Adds your agent in Tenport and sends it the claude.ai login |

@@ -61,7 +61,6 @@ function testEnv(paths: TempPaths): EnvValues {
   return {
     TENBOX_WT_ROOT: wtRoot,
     TENBOX_HOME: tenboxHome,
-    WTBASE_DIR: path.join(root, "baselines"),
     CLAUDE_CONFIG_DIR: path.join(root, "claude"),
     TENPORT_URL: undefined,
     TENPORT_TOKEN: undefined,
