@@ -1,20 +1,27 @@
 import { describe, expect, test } from "bun:test";
-import { deepMerge, mergeManifest } from "./manifests.ts";
-import { jsons, objects } from "./utils.ts";
+import { listUnknownKeys, mergeManifest } from "./manifests.ts";
+import { jsons } from "./utils.ts";
 
-test("deepMerge: a __proto__ key does not change the prototype of the result", () => {
-  const layer = jsons.parse(`{"__proto__": {"polluted": true}}`);
-  if (!objects.isRecord(layer)) throw new Error("the layer is not an object");
-  const merged = deepMerge({}, layer);
-  expect(Object.getPrototypeOf(merged)).toBe(Object.prototype);
-  expect("polluted" in merged).toBe(false);
+test("a __proto__ key of a layer does not change the prototype of the manifest", () => {
+  const layer = jsons.parse(`{"__proto__": {"polluted": true}, "project": "demo"}`);
+  const m = mergeManifest([{ file: "tenbox.yaml", value: layer }]);
+  expect(Object.getPrototypeOf(m)).toBe(Object.prototype);
+  expect("polluted" in m).toBe(false);
+  expect(m.project).toBe("demo");
 });
 
-test("deepMerge: objects merge, arrays replace", () => {
-  expect(deepMerge({ a: { x: 1, y: 2 }, l: [1] }, { a: { y: 3 }, l: [2] })).toEqual({
-    a: { x: 1, y: 3 },
-    l: [2],
-  });
+test("a later layer merges into objects key by key and replaces values", () => {
+  const m = mergeManifest([
+    { file: "tenbox.yaml", value: { checks: { a: "x", b: "y" }, model: "sonnet" } },
+    { file: "tenbox.local.yaml", value: { checks: { b: "z" }, model: "opus" } },
+  ]);
+  expect([m.checks.fast, m.model]).toEqual([{ a: "x", b: "z" }, "opus"]);
+});
+
+test("listUnknownKeys names the top-level keys the manifest does not know", () => {
+  const layer = { file: "tenbox.yaml", value: { project: "demo", tracker: {}, chekcs: {} } };
+  expect(listUnknownKeys(layer)).toEqual(["tracker", "chekcs"]);
+  expect(listUnknownKeys({ file: "tenbox.yaml", value: null })).toEqual([]);
 });
 
 describe("mergeManifest", () => {
@@ -101,7 +108,7 @@ describe("names", () => {
 
 test("project name cannot leave the worktree root", () => {
   expect(() => mergeManifest([{ file: "tenbox.yaml", value: { project: "../x" } }])).toThrow(
-    /project: letters, digits, _ and - only/,
+    /project: letters, digits, _ and - only: it becomes a directory under the worktree root/,
   );
 });
 

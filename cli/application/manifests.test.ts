@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import path from "node:path";
 import { files } from "../infra/files.ts";
+import { captureStderr } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
 import { manifests } from "./manifests.ts";
 
@@ -22,6 +23,15 @@ test("a local layer with an id fails: the id belongs in tenbox.yaml", async () =
     code: "manifest",
     message: `${local}: id belongs in tenbox.yaml`,
   });
+});
+
+test("an unknown key is ignored with one warning line per file and read", async () => {
+  project = await makeTempProject({ "tenbox.yaml": "project: demo\ntracker: {}\n" });
+  const first = await captureStderr(() => manifests.get(project.mainDir));
+  const second = await captureStderr(() => manifests.get(project.mainDir));
+  expect(first.value.project).toBe("demo");
+  expect(first.stderr).toBe(`${yamlPath()}: unknown key tracker is ignored\n`);
+  expect(second.stderr).toBe("");
 });
 
 test("ensureId appends the id line and keeps every other byte", async () => {

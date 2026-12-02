@@ -2,9 +2,15 @@ import path from "node:path";
 import { errorMessage } from "../../domain/errors/index.ts";
 import { manifestError, manifestNotCommittedError } from "../../domain/errors/manifest.ts";
 import { newProjectId, type ProjectId, projectId } from "../../domain/ids.ts";
-import { type Manifest, type ManifestLayer, mergeManifest } from "../../domain/manifests.ts";
+import {
+  listUnknownKeys,
+  type Manifest,
+  type ManifestLayer,
+  mergeManifest,
+} from "../../domain/manifests.ts";
 import { overrideFile, taskDirLink } from "../../domain/taskDirs.ts";
 import { objects } from "../../domain/utils.ts";
+import { log } from "../infra/env.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
 
@@ -18,7 +24,10 @@ export const manifests = { get, ensureId, requireCommitted };
 async function get(mainDir: string, taskWorktree?: string): Promise<Manifest> {
   const loaded = await Promise.all(manifestPaths(mainDir, taskWorktree).map(yamlLayer));
   const layers = loaded.filter((layer) => layer !== null);
-  for (const layer of layers) rejectLocalId(layer);
+  for (const layer of layers) {
+    rejectLocalId(layer);
+    warnUnknownKeys(layer);
+  }
   return mergeManifest(layers);
 }
 
@@ -40,6 +49,14 @@ async function requireCommitted(mainDir: string, base: string): Promise<void> {
   const onBase = await git.refExists(mainDir, `${base}:tenbox.yaml`);
   const changed = await git.hasFileChanges(mainDir, "tenbox.yaml");
   if (!onBase || changed) throw manifestNotCommittedError(base);
+}
+
+const warnedFiles = new Set<string>();
+
+function warnUnknownKeys(layer: ManifestLayer): void {
+  if (warnedFiles.has(layer.file)) return;
+  warnedFiles.add(layer.file);
+  for (const key of listUnknownKeys(layer)) log(`${layer.file}: unknown key ${key} is ignored`);
 }
 
 function rejectLocalId(layer: ManifestLayer): void {

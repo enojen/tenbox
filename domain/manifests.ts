@@ -27,8 +27,7 @@ function nameTemplate() {
     .refine(hasOnePlaceholder, { message: `must contain ${ID_PLACEHOLDER} exactly once` });
 }
 
-/** `{id}` is replaced with the task id. */
-export const NamesSchema = z
+const NamesSchema = z
   .object({
     branch: nameTemplate()
       .refine(usesNone(GIT_REF_FORBIDDEN), { message: "contains characters git does not allow" })
@@ -43,7 +42,6 @@ function isTiered(value: Record<string, unknown>): boolean {
   return CHECK_TIERS.some((tier) => objects.isRecord(value[tier]));
 }
 
-/** The flat form `{ name: cmd }` is the `fast` tier. */
 function toTiers(value: unknown): unknown {
   if (!objects.isRecord(value) || isTiered(value)) return value;
   return { fast: value };
@@ -53,35 +51,32 @@ function namesInBothTiers(checks: { fast: Record<string, string>; full: Record<s
   return Object.keys(checks.fast).filter((name) => name in checks.full);
 }
 
-/** A check name is in one tier only. */
-const ChecksSchema = z.preprocess(
-  toTiers,
-  z
-    .object({
-      fast: CheckCommandsSchema.default({}),
-      full: CheckCommandsSchema.default({}),
-    })
-    .strict()
-    .superRefine((checks, ctx) => {
-      for (const name of namesInBothTiers(checks)) {
-        ctx.addIssue({ code: "custom", message: `check "${name}" is in both tiers`, path: [name] });
-      }
-    }),
-);
+const ChecksSchema = z
+  .object({
+    fast: CheckCommandsSchema.default({}),
+    full: CheckCommandsSchema.default({}),
+  })
+  .strict()
+  .superRefine((checks, ctx) => {
+    for (const name of namesInBothTiers(checks)) {
+      ctx.addIssue({ code: "custom", message: `check "${name}" is in both tiers`, path: [name] });
+    }
+  });
 
-/** `tenbox.yaml`, phase 1 subset. Keys of later phases are dropped until `tenbox validate`. */
 const ManifestSchema = z.object({
   id: z
     .string()
     .refine(isProjectId, { message: "6 characters, a-z and 0-9" })
     .transform(projectId)
     .optional(),
-  // Becomes a directory under the worktree root: `../x` would escape it.
-  project: z.string().refine(isSafeName, { message: "letters, digits, _ and - only" }).optional(),
+  project: z
+    .string()
+    .refine(isSafeName, {
+      message: "letters, digits, _ and - only: it becomes a directory under the worktree root",
+    })
+    .optional(),
   setup: z.string().min(1).optional(),
-  /** The branch tasks start from and merge into. */
   base: z.string().min(1).default("main"),
-  /** The `--model` of the task's `claude` session. */
   model: z.string().min(1).default("sonnet"),
   checks: ChecksSchema.default({ fast: {}, full: {} }),
   names: NamesSchema.prefault({}),
@@ -95,11 +90,9 @@ export interface ManifestLayer {
   value: unknown;
 }
 
-/** The one key whose assignment sets an object's prototype instead of a property. */
 const PROTO_KEY = "__proto__";
 
-/** Merge b over a: objects key by key, arrays and scalars replaced; `__proto__` is skipped. */
-export function deepMerge(
+function deepMerge(
   a: Record<string, unknown>,
   b: Record<string, unknown>,
 ): Record<string, unknown> {
@@ -112,14 +105,17 @@ export function deepMerge(
   return out;
 }
 
-/** A layer in the long form of `checks:`, so a short and a long layer merge. */
 function withLongForms(value: Record<string, unknown>): Record<string, unknown> {
   const out = { ...value };
   if ("checks" in value) out.checks = toTiers(value.checks);
   return out;
 }
 
-/** Layers in order, later ones win, then one validation pass. */
+export function listUnknownKeys(layer: ManifestLayer): string[] {
+  if (!objects.isRecord(layer.value)) return [];
+  return Object.keys(layer.value).filter((key) => !(key in ManifestSchema.shape));
+}
+
 export function mergeManifest(layers: ManifestLayer[]): Manifest {
   let merged: Record<string, unknown> = {};
   for (const layer of layers) {

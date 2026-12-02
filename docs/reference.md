@@ -144,7 +144,7 @@ it knows of a task. A `tracker:` key left in a `tenbox.yaml` is dropped like any
 Layers, later ones win: `tenbox.yaml` (task worktree, else main checkout), then
 `tenbox.local.yaml` in the main checkout, then in the task worktree, then
 `.tenbox/override.yaml`. `id` counts only in `tenbox.yaml`: in another layer it is an error
-(`manifest`). An unknown top-level key is dropped without an error.
+(`manifest`). An unknown top-level key is ignored, with one line on stderr: `<file>: unknown key <key> is ignored`, once per file and command.
 
 ## Repository layout
 
