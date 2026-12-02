@@ -7,6 +7,7 @@ import { manifests } from "../application/manifests.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
 import { type CliRun, makeFakeClaude, tenbox } from "../test/cli.ts";
+import { exists } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
 import { startFakeTenport } from "../test/tenport.ts";
 
@@ -35,7 +36,7 @@ const commitOn = async (dir: string, name: string) => {
 async function expectUntouched(run: CliRun): Promise<void> {
   expect([run.code, run.json.ok]).toEqual([1, false]);
   const worktreeIsDir = await files.isDir(taskWorktree);
-  const linkExists = await files.exists(path.join(taskWorktree, ".tenbox"));
+  const linkExists = await exists(path.join(taskWorktree, ".tenbox"));
   const branches = await branchList();
   expect(worktreeIsDir).toBe(true);
   expect(linkExists).toBe(true);
@@ -74,7 +75,7 @@ describe("tenbox close", () => {
     const run = await closeT1();
     expect([run.code, run.json.ok]).toEqual([0, true]);
     const keptIsDir = await files.isDir(kept);
-    const worktreeExists = await files.exists(taskWorktree);
+    const worktreeExists = await exists(taskWorktree);
     const worktreeList = await git.run(["worktree", "list"], project.mainDir);
     const branches = await branchList();
     expect(keptIsDir).toBe(true);
@@ -181,7 +182,7 @@ describe("tenbox close", () => {
       const head = await squashThenConflict();
       const bin = await ghPath(answer("MERGED", head));
       const run = await tenbox(["close", "T-1"], project.mainDir, { PATH: bin });
-      const worktreeExists = await files.exists(taskWorktree);
+      const worktreeExists = await exists(taskWorktree);
       const branches = await branchList();
       expect([run.code, run.json.ok]).toEqual([0, true]);
       expect(run.err).not.toContain(FALLBACK_LINE);
@@ -250,7 +251,7 @@ describe("tenbox close", () => {
       await commitOn(taskWorktree, "b.txt");
       const bin = await ghPath("exit 1");
       const run = await tenbox(["close", "T-1", "--force"], project.mainDir, { PATH: bin });
-      const calls = await files.exists(path.join(bin, "gh.calls"));
+      const calls = await exists(path.join(bin, "gh.calls"));
       expect([run.code, run.json.ok]).toEqual([0, true]);
       expect(calls).toBe(false);
     });
@@ -487,7 +488,7 @@ describe("tenbox close", () => {
       await advanceOrigin(origin);
       await commitOn(project.mainDir, "local.txt");
       const run = await tenbox(["close", "T-1"], project.mainDir, { PATH: bin });
-      const worktreeExists = await files.exists(taskWorktree);
+      const worktreeExists = await exists(taskWorktree);
       const branches = await branchList();
       expect([run.code, run.json.ok]).toEqual([0, true]);
       expect(run.json).toMatchObject({ pull: { state: expect.stringMatching(/^failed: /) } });
@@ -513,7 +514,7 @@ describe("tenbox close", () => {
     await commitOn(taskWorktree, "b.txt");
     await files.write(path.join(taskWorktree, "new.txt"), "new\n");
     const run = await closeT1("--force");
-    const worktreeExists = await files.exists(taskWorktree);
+    const worktreeExists = await exists(taskWorktree);
     const branches = await branchList();
     expect([run.code, run.json]).toMatchObject([0, { ok: true, forced: true }]);
     expect(worktreeExists).toBe(false);
@@ -593,7 +594,7 @@ describe("tenbox close", () => {
     const fake = await makeFakeClaude(project.root);
     await fake.failWith("Workspace not trusted");
     const run = await tenbox(["close", "T-1"], project.mainDir, fake.env);
-    const worktreeExists = await files.exists(taskWorktree);
+    const worktreeExists = await exists(taskWorktree);
     expect(run.json).toMatchObject({
       ok: true,
       session: { state: "failed: claude agents failed: Workspace not trusted" },
@@ -606,8 +607,8 @@ describe("tenbox close", () => {
     await setup();
     await rm(kept, { recursive: true });
     const run = await closeT1();
-    const worktreeExists = await files.exists(taskWorktree);
-    const taskDirExists = await files.exists(kept);
+    const worktreeExists = await exists(taskWorktree);
+    const taskDirExists = await exists(kept);
     expect([run.code, run.json.ok]).toEqual([0, true]);
     expect(worktreeExists).toBe(false);
     expect(taskDirExists).toBe(false);

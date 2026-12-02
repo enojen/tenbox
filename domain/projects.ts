@@ -18,7 +18,3 @@ export function projectName(mainDir: string, manifestProject: string | undefined
 export function projectDir(tenboxHome: string, id: ProjectId): string {
   return path.join(tenboxHome, id);
 }
-
-export function projectFile(dir: string): string {
-  return path.join(dir, "project.json");
-}

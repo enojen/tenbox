@@ -7,6 +7,7 @@ import { GH_STATE, type GhPrState } from "../infra/gh.ts";
 import { git } from "../infra/git.ts";
 import { type Json, tenbox } from "./cli.ts";
 import { type FakeTool, fakeTool } from "./fakeTools.ts";
+import { exists } from "./helpers.ts";
 import { makeTempProject, type TempProject } from "./tempProject.ts";
 
 const BRANCH = "feat/T-1";
@@ -88,7 +89,7 @@ describe("one task from start to close", () => {
   test("start makes the worktree and the branch, and runs setup", async () => {
     const r = await tenbox(["start", "T-1", "--title", "First task", "--no-claude"], main);
     const branch = await git.run(["rev-parse", "--abbrev-ref", "HEAD"], taskWorktree);
-    const setupRan = await files.exists(path.join(taskWorktree, ".setup-ran"));
+    const setupRan = await exists(path.join(taskWorktree, ".setup-ran"));
     expect(r.code).toBe(0);
     expect(r.json).toMatchObject({
       ok: true,
@@ -108,7 +109,7 @@ describe("one task from start to close", () => {
     await git.run(["commit", "-q", "-m", "feature"], taskWorktree);
     const head = await headOf(taskWorktree);
     const r = await tenbox(["check", "T-1"], main);
-    const written = await files.exists(path.join(taskWorktree, ".tenbox", "checks.json"));
+    const written = await exists(path.join(taskWorktree, ".tenbox", "checks.json"));
     expect(r.code).toBe(0);
     expect(r.json).toMatchObject({ ok: true, worktree: taskWorktree, commit: head });
     expect(unitCheck(r.json)).toMatchObject({ exit_code: 0, flaky: false });
@@ -140,7 +141,7 @@ describe("one task from start to close", () => {
     pr = { state: GH_STATE.merged, head, draft: false, title: "", body: "" };
     fakeTool("gh", walkGh);
     const r = await tenbox(["close", "T-1"], main);
-    const worktreeExists = await files.exists(taskWorktree);
+    const worktreeExists = await exists(taskWorktree);
     const localBranches = await git.run(["branch", "--list", BRANCH], main);
     const remoteBranches = await originBranches();
     expect(r.code).toBe(0);

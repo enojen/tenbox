@@ -40,7 +40,6 @@ export async function startTask(input: StartInput): Promise<StartResult> {
   const taskWorktree = taskWorktreeDir(env().wtRoot, project.name, id);
   const branch = taskBranch(manifest.names, id);
   const { tenboxHome } = env();
-  await projects.save(tenboxHome, { id: projectId, name: project.name });
   const dir = taskDir(tenboxHome, projectId, id);
   if (!input.force)
     await assertNotInProgress({ id, mainDir: project.mainDir, taskWorktree, branch });

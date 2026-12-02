@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { projectId } from "./ids.ts";
-import { projectDir, projectFile, projectName } from "./projects.ts";
+import { projectDir, projectName } from "./projects.ts";
 
 describe("projectName", () => {
   test("tenbox.yaml project: wins", () => {
@@ -14,8 +14,7 @@ describe("projectName", () => {
   });
 });
 
-test("projectDir sits under the Tenbox home, by project id, and holds project.json", () => {
+test("projectDir sits under the Tenbox home, by project id", () => {
   const dir = projectDir("/h/.tenbox", projectId("k7f3qa"));
   expect(dir).toBe("/h/.tenbox/k7f3qa");
-  expect(projectFile(dir)).toBe("/h/.tenbox/k7f3qa/project.json");
 });

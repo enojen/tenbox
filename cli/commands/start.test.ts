@@ -258,13 +258,12 @@ const ID_MANIFEST = `project: demo\nid: ${PROJECT_ID}\n`;
 const taskDirPath = (): string => path.join(project.tenboxHome, PROJECT_ID, "T-1");
 const linkPath = (): string => path.join(taskWorktree, ".tenbox");
 
-test("the task dir starts empty, and project.json names the project", async () => {
+test("the task dir starts empty, and the project folder holds only the task dir", async () => {
   await setup(ID_MANIFEST);
   await startTask(input({ setup: false }));
-  const projectJson = await files.read(path.join(project.tenboxHome, PROJECT_ID, "project.json"));
-  const names = await files.list(taskDirPath());
-  expect(names).toEqual([]);
-  expect(JSON.parse(projectJson ?? "null")).toEqual({ id: PROJECT_ID, name: "demo" });
+  const inTaskDir = await files.list(taskDirPath());
+  const inProjectDir = await files.list(path.join(project.tenboxHome, PROJECT_ID));
+  expect([inTaskDir, inProjectDir]).toEqual([[], ["T-1"]]);
 });
 
 test("the worktree .tenbox is an absolute link to the task dir and git status stays clean", async () => {

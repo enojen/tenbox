@@ -4,6 +4,7 @@ import { outboxDir, taskClosed, taskStarted } from "../../domain/events.ts";
 import { projectId, taskId } from "../../domain/ids.ts";
 import { projectDir } from "../../domain/projects.ts";
 import { files } from "../infra/files.ts";
+import { exists } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
 import { type FakeTenport, startFakeTenport, TENPORT_TOKEN } from "../test/tenport.ts";
 import { events } from "./events.ts";
@@ -64,7 +65,7 @@ afterEach(async () => {
 test("without TENPORT_URL and TENPORT_TOKEN nothing is sent or kept", async () => {
   await setup();
   await events.send(started);
-  const kept = await files.exists(outbox());
+  const kept = await exists(outbox());
   expect(tenport.posts()).toEqual([]);
   expect(kept).toBe(false);
 });

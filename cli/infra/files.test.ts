@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { chmod } from "node:fs/promises";
 import path from "node:path";
+import { exists } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
 import { files } from "./files.ts";
 
@@ -17,15 +18,15 @@ afterEach(async () => {
 test("missing paths are false, [] and null", async () => {
   const missing = path.join(project.root, "nope", "deeper");
   const belowFile = path.join(project.mainDir, "a.txt", "below");
-  const exists = await files.exists(missing);
-  expect(exists).toBe(false);
+  const found = await exists(missing);
+  expect(found).toBe(false);
   const isDir = await files.isDir(missing);
   expect(isDir).toBe(false);
   const list = await files.list(missing);
   expect(list).toEqual([]);
   const link = await files.readLink(missing);
   expect(link).toBeNull();
-  const belowExists = await files.exists(belowFile);
+  const belowExists = await exists(belowFile);
   expect(belowExists).toBe(false);
 });
 
@@ -35,7 +36,7 @@ test("permission errors are rethrown", async () => {
   await files.write(inner, "x");
   await chmod(locked, 0o000);
   try {
-    await expect(files.exists(inner)).rejects.toThrow("EACCES");
+    await expect(exists(inner)).rejects.toThrow("EACCES");
     await expect(files.isDir(inner)).rejects.toThrow("EACCES");
     await expect(files.readLink(inner)).rejects.toThrow("EACCES");
     await expect(files.list(locked)).rejects.toThrow("EACCES");

@@ -101,7 +101,7 @@ symlink to it, excluded from git (pattern `.tenbox`, no slash, so it matches a l
 └ checks/<name>.log the output of each check; both outputs when the check ran twice
 ```
 
-The project folder `~/.tenbox/<project id>/` also holds `project.json` `{ id, name }` and the
+The project folder `~/.tenbox/<project id>/` also holds the
 outbox (see Tenport events). `tenbox close` keeps the task dir and removes the worktree, so
 `.tenbox` goes with the worktree.
 

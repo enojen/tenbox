@@ -109,6 +109,6 @@ async function findOrigin(): Promise<TaskOrigin> {
 /** The folder name of a task worktree is its task id; null outside a repository or a task worktree. */
 async function findTaskId(worktree: string | null): Promise<string | null> {
   if (worktree === null) return null;
-  const isTaskWorktree = await files.exists(taskDirLink(worktree));
+  const isTaskWorktree = await files.isDir(taskDirLink(worktree));
   return isTaskWorktree ? path.basename(worktree) : null;
 }
