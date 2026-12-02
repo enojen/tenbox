@@ -132,7 +132,7 @@ The roles carry the general code shape rules (`agents/worker.md`). For this repo
 ## Layout
 
 ```
-domain/     pure code: ids, manifest schema, checks, prs, tasks, Tenport events
+domain/     pure code: ids, manifest schema, agents, checks, prs, tasks, Tenport events
             (events.ts), worktrees.ts (names of task worktrees and their
             branches), sessions.ts (session names), taskDirs.ts (the paths of a task dir), utils.ts, errors/ (`index.ts`:
             `TenboxError`, bad-file, bad-input; one file per kind: agents, git, manifest, prs, tasks,

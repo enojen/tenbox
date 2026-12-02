@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
 import path from "node:path";
 import { z } from "zod";
 import { type TenportEventBody, taskClosed, taskStarted } from "../../domain/events.ts";
@@ -92,7 +92,23 @@ test("Tenport needs the id and the time that tenbox adds to each event", async (
 });
 
 const HTTP_SERVICE_UNAVAILABLE = 503;
-const HTTP_NOT_FOUND = 404;
+
+const startEnv = { url: process.env.TENPORT_URL, token: process.env.TENPORT_TOKEN };
+
+afterEach(() => {
+  restoreEnv("TENPORT_URL", startEnv.url);
+  restoreEnv("TENPORT_TOKEN", startEnv.token);
+});
+
+function restoreEnv(name: string, value: string | undefined): void {
+  if (value === undefined) delete process.env[name];
+  else process.env[name] = value;
+}
+
+function useTenport(url: string): void {
+  process.env.TENPORT_URL = url;
+  process.env.TENPORT_TOKEN = "t";
+}
 
 function startAgentsServer(statuses: number[]) {
   let requests = 0;
@@ -105,36 +121,18 @@ function startAgentsServer(statuses: number[]) {
       return Response.json([]);
     },
   });
-  const tenportServer = { url: `http://localhost:${server.port}`, token: "t" };
-  return { tenportServer, requests: () => requests, stop: () => server.stop(true) };
+  useTenport(`http://localhost:${server.port}`);
+  return { requests: () => requests, stop: () => server.stop(true) };
 }
 
-test("a 503 from Tenport is asked again, and the next answer is returned", async () => {
+test("a failed answer from Tenport is not asked again", async () => {
   const agentsServer = startAgentsServer([HTTP_SERVICE_UNAVAILABLE]);
-  const agents = await tenport.listAgents(agentsServer.tenportServer);
+  const status = await tenport.listAgents().catch(failedStatus);
   agentsServer.stop();
-  expect([agents, agentsServer.requests()]).toEqual([[], 2]);
+  expect([status, agentsServer.requests()]).toEqual([HTTP_SERVICE_UNAVAILABLE, 1]);
 });
 
-test("a 404 from Tenport is not asked again", async () => {
-  const agentsServer = startAgentsServer([HTTP_NOT_FOUND]);
-  const request = tenport.listAgents(agentsServer.tenportServer);
-  const status = await request.catch(failedStatus);
-  expect(status).toBe(HTTP_NOT_FOUND);
-  agentsServer.stop();
-  expect(agentsServer.requests()).toBe(1);
-});
-
-const TENPORT_START_MS = 500;
-
-test("a Tenport that does not take connections yet is asked again", async () => {
-  const probe = Bun.serve({ port: 0, fetch: () => Response.json([]) });
-  const port = Number(probe.port);
-  probe.stop(true);
-  const agents = tenport.listAgents({ url: `http://localhost:${port}`, token: "t" });
-  await Bun.sleep(TENPORT_START_MS);
-  const started = Bun.serve({ port, fetch: () => Response.json([]) });
-  const listed = await agents;
-  started.stop(true);
-  expect(listed).toEqual([]);
+test("without TENPORT_URL and TENPORT_TOKEN there is no request: no-tenport", async () => {
+  delete process.env.TENPORT_URL;
+  await expect(tenport.listAgents()).rejects.toMatchObject({ code: "no-tenport" });
 });

@@ -10,7 +10,7 @@ import {
 } from "../../domain/events.ts";
 import { newEventId } from "../../domain/ids.ts";
 import { projectDir } from "../../domain/projects.ts";
-import { env, log, type TenportServer } from "../infra/env.ts";
+import { env, log } from "../infra/env.ts";
 import { files } from "../infra/files.ts";
 import { failedStatus, HTTP_STATUS, httpFailureMessage } from "../infra/http.ts";
 import { tenport } from "../infra/tenport.ts";
@@ -24,16 +24,16 @@ async function send(body: TenportEventBody): Promise<void> {
   const outbox = outboxDir(projectDir(tenboxHome, body.project));
   try {
     await files.write(outboxEventFile(outbox, event.id), `${JSON.stringify(event)}\n`);
-    await sendAll(server, outbox);
+    await sendAll(outbox);
   } catch (e) {
     log(`task event not sent: ${errorMessage(e)}`);
   }
 }
 
-async function sendAll(server: TenportServer, outbox: string): Promise<void> {
+async function sendAll(outbox: string): Promise<void> {
   const waiting = await listOutbox(outbox);
   for (const file of waiting) {
-    const sent = await sendOne(server, file);
+    const sent = await sendOne(file);
     if (!sent) return;
   }
 }
@@ -46,13 +46,13 @@ async function listOutbox(outbox: string): Promise<string[]> {
     .map((name) => path.join(outbox, name));
 }
 
-async function sendOne(server: TenportServer, file: string): Promise<boolean> {
+async function sendOne(file: string): Promise<boolean> {
   const text = await files.read(file);
   if (text === null) return true;
   const event = readOutboxEvent(text);
   if (event === undefined) return drop(file, "not JSON");
   try {
-    await tenport.sendEvents({ server, events: [event] });
+    await tenport.sendEvents([event]);
   } catch (e) {
     const reason = httpFailureMessage(e) ?? errorMessage(e);
     if (failedStatus(e) === HTTP_STATUS.badRequest) return drop(file, reason);

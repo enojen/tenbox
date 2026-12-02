@@ -1,10 +1,13 @@
 import path from "node:path";
+import { z } from "zod";
 import type { ProjectId, TaskId } from "./ids.ts";
 import { jsons } from "./utils.ts";
 
 const TENPORT_EVENT = { taskStarted: "task.started", taskClosed: "task.closed" } as const;
 
 const TITLE_MAX_CHARS = 200;
+
+export const RecordedEventsSchema = z.object({ stored: z.number(), skipped: z.number() });
 
 interface TaskStartedBody {
   type: typeof TENPORT_EVENT.taskStarted;

@@ -3,8 +3,8 @@ import ky, {
   isKyError,
   isNetworkError,
   isTimeoutError,
-  type RetryOptions,
-  type ShouldRetryState,
+  type KyInstance,
+  type Options,
 } from "ky";
 import type { z } from "zod";
 import { errorMessage } from "../../domain/errors/index.ts";
@@ -13,75 +13,62 @@ import { jsons } from "../../domain/utils.ts";
 
 const REQUEST_TIMEOUT_MS = 30_000;
 const ERROR_BODY_CHARS = 200;
-const NO_RETRY: RetryOptions = { limit: 0 };
 
 export const HTTP_STATUS = {
   badRequest: 400,
   conflict: 409,
-  badGateway: 502,
-  serviceUnavailable: 503,
 } as const;
 
-export interface Endpoint {
+export interface HttpServer {
   url: string;
-  headers: Record<string, string>;
+  token: string;
 }
 
-interface JsonGet<T> {
-  endpoint: Endpoint;
+export interface HttpClient {
+  get<T>(path: string, schema: z.ZodType<T>): Promise<T>;
+  post<T>(path: string, body: unknown, schema: z.ZodType<T>): Promise<T>;
+  put<T>(path: string, body: unknown, schema: z.ZodType<T>): Promise<T>;
+}
+
+interface HttpCall<T> {
+  server: HttpServer;
+  api: KyInstance;
+  path: string;
+  options: Options;
   schema: z.ZodType<T>;
-  retry?: RetryOptions;
 }
 
-interface JsonRequest<T> extends JsonGet<T> {
-  body: unknown;
-}
+export const http = { client };
 
-type HttpMethod = "get" | "post" | "put";
-
-interface HttpCall {
-  method: HttpMethod;
-  json?: unknown;
-}
-
-export const http = { get, post, put };
-
-function get<T>(request: JsonGet<T>): Promise<T> {
-  return send(request, { method: "get" });
-}
-
-function post<T>(request: JsonRequest<T>): Promise<T> {
-  return send(request, { method: "post", json: request.body });
-}
-
-function put<T>(request: JsonRequest<T>): Promise<T> {
-  return send(request, { method: "put", json: request.body });
-}
-
-async function send<T>(request: JsonGet<T>, call: HttpCall): Promise<T> {
-  const { endpoint } = request;
-  const json = await ky(endpoint.url, {
-    ...call,
-    headers: endpoint.headers,
+function client(server: HttpServer): HttpClient {
+  const api = ky.create({
+    prefix: server.url,
+    headers: { Authorization: `Bearer ${server.token}` },
     timeout: REQUEST_TIMEOUT_MS,
-    retry: request.retry ?? NO_RETRY,
-    parseJson: jsons.parse,
-  })
-    .json()
-    .catch((e: unknown) => {
-      throw isKyError(e) ? e : unansweredError(endpoint.url, errorMessage(e));
-    });
-  const parsed = request.schema.safeParse(json);
-  if (!parsed.success) throw unexpectedAnswerError(endpoint.url);
-  return parsed.data;
+    retry: 0,
+  });
+  return {
+    get: (path, schema) => send({ server, api, path, options: { method: "get" }, schema }),
+    post: (path, body, schema) =>
+      send({ server, api, path, options: { method: "post", json: body }, schema }),
+    put: (path, body, schema) =>
+      send({ server, api, path, options: { method: "put", json: body }, schema }),
+  };
+}
+
+async function send<T>(call: HttpCall<T>): Promise<T> {
+  const { server, api, path, options, schema } = call;
+  const response = await api(path, options).catch((e: unknown) => {
+    throw isKyError(e) ? e : unansweredError(server.url, errorMessage(e));
+  });
+  const text = await response.text();
+  const checked = jsons.check(schema, text);
+  if (!checked.ok) throw unexpectedAnswerError(response.url);
+  return checked.value;
 }
 
 export function failedStatus(error: unknown): number | null {
   return isHTTPError(error) ? error.response.status : null;
-}
-
-export function retryWhenUnanswered(state: ShouldRetryState): true | undefined {
-  return isHTTPError(state.error) ? undefined : true;
 }
 
 export function httpFailureMessage(error: unknown): string | null {

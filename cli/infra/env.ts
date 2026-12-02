@@ -1,12 +1,8 @@
 import os from "node:os";
 import path from "node:path";
+import type { HttpServer } from "./http.ts";
 
 export const CLAUDE_SESSION_VAR = "CLAUDE_CODE_SESSION_ID";
-
-export interface TenportServer {
-  url: string;
-  token: string;
-}
 
 export interface Env {
   cwd: string;
@@ -26,7 +22,7 @@ export interface Env {
   claudeSession: string | null;
   /** `CLAUDECODE` is set: the command runs inside a Claude Code session, so an agent runs it. */
   agent: boolean;
-  tenport: TenportServer | null;
+  tenport: HttpServer | null;
 }
 
 /** Read at each call, so tests can set `process.env` and `process.chdir` first. */
@@ -46,7 +42,7 @@ export function env(): Env {
   };
 }
 
-function tenportServer(): TenportServer | null {
+function tenportServer(): HttpServer | null {
   const url = process.env.TENPORT_URL;
   const token = process.env.TENPORT_TOKEN;
   if (!url || !token) return null;

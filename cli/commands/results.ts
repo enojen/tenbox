@@ -1,9 +1,9 @@
+import type { Agent } from "../../domain/agents.ts";
 import type { FailedState } from "../../domain/errors/index.ts";
 import type { CiCheck, CiState, PrState } from "../../domain/prs.ts";
 import type { SessionStartInfo, SessionStopState } from "../application/sessions.ts";
 import type { SetupResult } from "../application/setups.ts";
 import type { BranchRemoveState, WorktreeRemoveState } from "../application/worktrees/index.ts";
-import type { Agent } from "../infra/tenport.ts";
 import type { PULL_STATE, REMOTE_BRANCH_STATE } from "./close.ts";
 
 /* Command outputs: the shape of the one JSON document each command prints. */
