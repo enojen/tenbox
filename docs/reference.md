@@ -178,7 +178,7 @@ agents/       worker.md, reviewer.md
 skills/       tenbox/SKILL.md, the skill for a session in any project
               (SKILL.md, references/)
 rules/        the Biome GritQL plugins of the lint check
-machines/     the box image (k8s/) and the login sync (login/); see machines/README.md
+machines/     the login sync (login/); see machines/README.md
 docs/         design.md (the target design), reference.md, the icon
 ```
 
@@ -187,13 +187,8 @@ pull request, on `ubuntu-latest`.
 
 ## Machines: `machines/`
 
-`machines/k8s/` is the box image, a container that runs one tenbox command of a task in a pod:
-the `box` workflow pushes it to the private `ghcr.io/enojen/tenbox-box` (`:latest` and `:<sha>`)
-on every merge to main. No tenbox command starts a run on the cluster today, and `boot.sh` of
-the image still calls `tenbox install`, which is gone; the image waits for a rewrite. The
-login sync, `machines/login/`, runs `tenbox agent login` whenever `~/.claude/.credentials.json`
-changes: [Tenport](https://github.com/enojen/tenport) writes the login to the Secret of your
-agent, and the computer needs no kubeconfig. The line between the repositories: what is inside
-the box (this image) belongs to Tenbox; where and how the box runs (the cluster, the Job, the
-bucket) belongs to [Tenyard](https://github.com/enojen/tenyard). See
-[`machines/README.md`](../machines/README.md).
+The login sync, `machines/login/`, runs `tenbox agent login` whenever
+`~/.claude/.credentials.json` changes: [Tenport](https://github.com/enojen/tenport) writes the
+login to the Secret of your agent, and the computer needs no kubeconfig. Tenbox builds no box
+image: the image, the cluster, the Job and the bucket belong to
+[Tenyard](https://github.com/enojen/tenyard). See [`machines/README.md`](../machines/README.md).

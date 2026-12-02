@@ -17,9 +17,10 @@ is being built; read its "Log" first.
 
 What exists now: the commands `start` (worktree, task dir, setup, `claude --bg` with the prompt
 `/tenbox <id>`), `check`, `pr` (one PR per task), `close` (the cleanup), `attach`,
-`agent add` and `agent login`, and `report`; the Tenport events `task.started` and `task.closed`; the box image (`machines/k8s/`)
-and the login sync (`machines/login/`). `agents/worker.md`, `agents/reviewer.md`, the skill
-and `machines/k8s/boot.sh` still describe or call the old commands and wait for a rewrite.
+`agent add` and `agent login`, and `report`; the Tenport events `task.started` and `task.closed`;
+and the login sync (`machines/login/`). `agents/worker.md`, `agents/reviewer.md` and the skill
+still describe or call the old commands and wait for a rewrite. The box image is not built
+here any more: it moves to Tenyard (`tenbox-box-to-tenyard-2026-12-02.md`).
 
 Tenbox knows no tracker: the tracker moves to Tenport
 (`tenbox-tracker-to-tenport-2026-12-02.md`). Of a task, Tenbox knows only the task id.
@@ -27,7 +28,7 @@ Tenbox knows no tracker: the tracker moves to Tenport
 ## Rules
 
 - TypeScript on Bun, few dependencies, no Python. Code, docs and agent prompts in English.
-  `machines/` is the exception: a Dockerfile, systemd units and bash that run on Ubuntu only.
+  `machines/` is the exception: systemd units and bash that run on Linux with systemd only.
 - Must run on macOS and Linux from the first commit: `os.homedir()` and `path.join`, no
   GNU-only or BSD-only shell flags, hooks as `bun run hooks/<name>.ts`. Spawn only `git`,
   `gh`, `docker`, `claude` and tenbox itself (`process.execPath`).
@@ -153,9 +154,7 @@ agents/     worker.md, reviewer.md
 skills/     tenbox/SKILL.md: when and how a session in any project uses tenbox
 rules/      Biome GritQL plugins of the lint check: rule.grit, bad.ts, good.ts, rule.md;
             rules.test.ts proves each one
-machines/   k8s/ (the box image: Dockerfile, boot.sh; .github/workflows/box.yml pushes it to GHCR
-            on every merge), login/ (the claude.ai login sync from your computer to your agent in
-            Tenport)
+machines/   login/ (the claude.ai login sync from your computer to your agent in Tenport)
 docs/       design.md (the target design), reference.md, the icon
 ```
 
