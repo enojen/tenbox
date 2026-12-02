@@ -1,31 +1,16 @@
 import type { CheckResult } from "../../domain/checks.ts";
-import {
-  checksStaleError,
-  ciFailedError,
-  ciTimeoutError,
-  dirtyBeforePrError,
-  noCommitsError,
-} from "../../domain/errors/prs.ts";
+import { checksStaleError, dirtyBeforePrError, noCommitsError } from "../../domain/errors/prs.ts";
 import { ghNoPrError } from "../../domain/errors/tools.ts";
 import type { TaskId } from "../../domain/ids.ts";
-import {
-  CI_STATE,
-  type CiCheck,
-  ciState,
-  PR_STATE,
-  type PrState,
-  prBody,
-} from "../../domain/prs.ts";
+import { PR_STATE, type PrState, prBody } from "../../domain/prs.ts";
 import { checksFile, checksFullFile, taskDirLink } from "../../domain/taskDirs.ts";
-import { durations } from "../../domain/utils.ts";
 import { taskBranch } from "../../domain/worktrees.ts";
 import { checks } from "../application/checks.ts";
 import { projects } from "../application/projects.ts";
 import { worktrees } from "../application/worktrees/index.ts";
 import { GH_STATE, gh, type PrText, type TaskPr } from "../infra/gh.ts";
 import { git } from "../infra/git.ts";
-import { pollUntil } from "../infra/poll.ts";
-import type { CiResult, PrInfo, PrResult } from "./results.ts";
+import type { PrInfo, PrResult } from "./results.ts";
 
 export interface PrInput {
   id: TaskId;
@@ -33,8 +18,6 @@ export interface PrInput {
   ready: boolean;
   /** Pushes although the latest checks ran on another commit than HEAD, or never. */
   force: boolean;
-  /** Polls the CI checks of the pushed PR until they finish. */
-  wait: boolean;
 }
 
 interface PrRun {
@@ -51,9 +34,7 @@ export async function openPr(input: PrInput): Promise<PrResult> {
   const { manifest } = await projects.get(taskWorktree);
   const branch = taskBranch(manifest.names, id);
   const run: PrRun = { input, taskWorktree, branch, base: manifest.base };
-  const done = await pushAndOpen(run);
-  if (input.wait) await waitForCi(run, done);
-  return done;
+  return await pushAndOpen(run);
 }
 
 async function pushAndOpen(run: PrRun): Promise<PrResult> {
@@ -69,39 +50,6 @@ async function pushAndOpen(run: PrRun): Promise<PrResult> {
   await git.push(taskWorktree, branch);
   const text = await readPrText(run);
   return createOrUpdate(run, text, own);
-}
-
-const CI_INTERVAL_SECONDS = 10;
-const CI_DEADLINE_MINUTES = 30;
-/** GitHub needs a moment to register the checks of a new push. */
-const CI_REGISTER_MINUTES = 2;
-const SECONDS_PER_MINUTE = 60;
-const CI_INTERVAL_MS = CI_INTERVAL_SECONDS * durations.MS_PER_SECOND;
-const CI_DEADLINE_MS = CI_DEADLINE_MINUTES * SECONDS_PER_MINUTE * durations.MS_PER_SECOND;
-const CI_REGISTER_MS = CI_REGISTER_MINUTES * SECONDS_PER_MINUTE * durations.MS_PER_SECOND;
-
-/** Sets `ci` on a pushed PR; a failed or late CI throws with the whole result. */
-async function waitForCi(run: PrRun, done: PrResult): Promise<void> {
-  const number = done.pr?.number;
-  const pushed = done.state === PR_STATE.created || done.state === PR_STATE.updated;
-  if (number === undefined || !pushed) return;
-  const started = Date.now();
-  const latest: { checks: CiCheck[] } = { checks: [] };
-  const check = async (): Promise<CiCheck[] | null> => {
-    latest.checks = await gh.listChecks(run.taskWorktree, number);
-    if (latest.checks.length === 0) return Date.now() - started >= CI_REGISTER_MS ? [] : null;
-    return ciState(latest.checks) === CI_STATE.pending ? null : latest.checks;
-  };
-  const found = await pollUntil({
-    check,
-    deadlineMs: started + CI_DEADLINE_MS,
-    intervalMs: CI_INTERVAL_MS,
-  });
-  const ciChecks = found ?? latest.checks;
-  const ci: CiResult = { state: ciState(ciChecks), checks: ciChecks };
-  done.ci = ci;
-  if (ci.state === CI_STATE.fail) throw ciFailedError(done);
-  if (found === null) throw ciTimeoutError(done);
 }
 
 /** The files that conflict when the branch is merged into `origin/<base>`; none without it. */

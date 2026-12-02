@@ -2,15 +2,12 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { appendFile, mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { z } from "zod";
-import { taskId } from "../../domain/ids.ts";
 import { files } from "../infra/files.ts";
 import { GH_STATE, type GhPrState } from "../infra/gh.ts";
 import { git } from "../infra/git.ts";
 import { tenbox } from "../test/cli.ts";
-import { type FakeAnswer, type FakeTool, fakeTool } from "../test/fakeTools.ts";
+import { type FakeTool, fakeTool } from "../test/fakeTools.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
-import { openPr } from "./pr.ts";
 
 let project: TempProject;
 let origin: string;
@@ -67,7 +64,6 @@ function prGh(dir: string): FakeTool {
   return async (args) => {
     await appendFile(path.join(dir, "calls.log"), `${JSON.stringify(args)}\n`);
     const [group, action] = args;
-    if (group === "pr" && action === "checks") return prChecks(dir);
     const text = await files.read(db);
     const prs: FakePr[] = JSON.parse(text ?? "[]");
     if (group === "pr" && action === "list") return { stdout: `${listPrs(prs, args)}\n` };
@@ -109,20 +105,6 @@ function patchPr(prs: FakePr[], args: string[]): void {
   }
 }
 
-/** The next output of `checks.seq` (the last one stays), else `checks.out` with `checks.code`. */
-async function prChecks(dir: string): Promise<FakeAnswer> {
-  const seq = await files.read(path.join(dir, "checks.seq"));
-  if (seq !== null) {
-    const list: string[] = JSON.parse(seq);
-    const next = list.length > 1 ? list.shift() : list[0];
-    await files.write(path.join(dir, "checks.seq"), JSON.stringify(list));
-    return { stdout: next ?? "" };
-  }
-  const out = await files.read(path.join(dir, "checks.out"));
-  const code = await files.read(path.join(dir, "checks.code"));
-  return { stdout: out ?? "", code: Number(code ?? 0) };
-}
-
 async function installGh() {
   const state = path.join(project.root, "gh-state");
   await files.write(path.join(state, ".keep"), "");
@@ -135,13 +117,6 @@ async function installGh() {
   return {
     env: {},
     prs: read,
-    setChecks: async (out: string, code: number) => {
-      await files.write(path.join(state, "checks.out"), out);
-      await files.write(path.join(state, "checks.code"), String(code));
-    },
-    setCheckSequence: async (outputs: string[]) => {
-      await files.write(path.join(state, "checks.seq"), JSON.stringify(outputs));
-    },
     calls: async () => {
       const log = await files.read(path.join(state, "calls.log"));
       return log ?? "";
@@ -423,122 +398,9 @@ test("a task with no checks.json is refused with checks-stale", async () => {
   expect([run.code, run.json.code]).toEqual([1, "checks-stale"]);
 });
 
-const CiDetailsSchema = z.object({ ci: z.object({ state: z.string() }) });
-
-test("--wait puts the CI checks on the result of the pushed PR", async () => {
-  await commit(taskWorktree, "b.txt");
+test("--wait is not a flag of tenbox pr: Tenport waits for the CI", async () => {
   const gh = await installGh();
-  await gh.setChecks("lint\tpass\t1m\thttps://x/1\textra\n\nunit\tpass\t2m\thttps://x/2\n", 0);
-  const run = await tenbox(["pr", "T-1", "--force", "--wait"], project.mainDir, gh.env);
-  expect([run.code, run.json.ok, run.json.state]).toEqual([0, true, "created"]);
-  expect(run.json.ci).toEqual({
-    state: "pass",
-    checks: [
-      { name: "lint", state: "pass", time: "1m", url: "https://x/1" },
-      { name: "unit", state: "pass", time: "2m", url: "https://x/2" },
-    ],
-  });
-});
-
-test("--wait with a failed check exits 1 with ci-failed and the pr result in details", async () => {
-  await commit(taskWorktree, "b.txt");
-  const gh = await installGh();
-  await gh.setChecks("unit\tfail\t2m\thttps://x/2\n", 1);
-  const run = await tenbox(["pr", "T-1", "--force", "--wait"], project.mainDir, gh.env);
-  const details = CiDetailsSchema.parse(run.json.details);
-  expect([run.code, run.json.ok, run.json.code]).toEqual([1, false, "ci-failed"]);
-  expect(details.ci.state).toBe("fail");
-  expect(run.json.details).toMatchObject({ task: "T-1", state: "created", pr: PR_ONE });
-});
-
-test("without --wait the result has no ci key and gh pr checks is never called", async () => {
-  await commit(taskWorktree, "b.txt");
-  const gh = await installGh();
-  const run = await tenbox(["pr", "T-1", "--force"], project.mainDir, gh.env);
+  const run = await tenbox(["pr", "T-1", "--wait"], project.mainDir, gh.env);
   const calls = await gh.calls();
-  expect(run.json.state).toBe("created");
-  expect(Object.keys(run.json)).not.toContain("ci");
-  expect(calls.includes('"checks"')).toBe(false);
-});
-
-const ONE_MINUTE_MS = 60_000;
-const HALF_HOUR_MS = 30 * ONE_MINUTE_MS;
-
-interface WaitOutcome {
-  result: Awaited<ReturnType<typeof openPr>> | null;
-  caught: unknown;
-}
-
-/** Runs `tenbox pr --wait` in this process on a clock that only `Bun.sleep` moves. */
-async function waitOnFakeClock(env: Record<string, string>) {
-  const realNow = Date.now;
-  const realSleep = Bun.sleep;
-  const realCwd = process.cwd();
-  const savedEnv = { PATH: process.env.PATH, GH_FAKE: process.env.GH_FAKE };
-  let now = realNow();
-  let slept = 0;
-  Date.now = () => now;
-  const fakeSleep: typeof Bun.sleep = async (ms) => {
-    const step = Number(ms);
-    now += step;
-    slept += step;
-  };
-  Bun.sleep = fakeSleep;
-  Object.assign(process.env, env);
-  process.chdir(project.mainDir);
-  try {
-    const outcome = await openPr({ id: taskId("T-1"), force: true, wait: true, ready: false }).then(
-      (result): WaitOutcome => ({ result, caught: null }),
-      (caught: unknown): WaitOutcome => ({ result: null, caught }),
-    );
-    return { ...outcome, slept };
-  } finally {
-    Date.now = realNow;
-    Bun.sleep = realSleep;
-    process.chdir(realCwd);
-    Object.assign(process.env, savedEnv);
-  }
-}
-
-test("--wait with checks that stay pending times out with ci-timeout and the pending checks", async () => {
-  await commit(taskWorktree, "b.txt");
-  const gh = await installGh();
-  await gh.setChecks("unit\tpending\t0\thttps://x/2\n", 8);
-  const { caught, slept } = await waitOnFakeClock(gh.env);
-  expect(caught).toMatchObject({
-    code: "ci-timeout",
-    details: {
-      ci: {
-        state: "pending",
-        checks: [{ name: "unit", state: "pending", time: "0", url: "https://x/2" }],
-      },
-    },
-  });
-  expect(slept).toBeGreaterThanOrEqual(HALF_HOUR_MS);
-});
-
-test("--wait with no checks gives ci none after the register window and exits 0", async () => {
-  await commit(taskWorktree, "b.txt");
-  const gh = await installGh();
-  await gh.setChecks("", 0);
-  const { result, caught, slept } = await waitOnFakeClock(gh.env);
-  expect(caught).toBeNull();
-  expect(result?.ci).toEqual({ state: "none", checks: [] });
-  expect(slept).toBeGreaterThanOrEqual(2 * ONE_MINUTE_MS);
-  expect(slept).toBeLessThan(HALF_HOUR_MS);
-});
-
-test("--wait keeps polling through a pending line until the checks pass", async () => {
-  await commit(taskWorktree, "b.txt");
-  const gh = await installGh();
-  await gh.setCheckSequence([
-    "unit\tpending\t0\thttps://x/2\n",
-    "unit\tpending\t0\thttps://x/2\n",
-    "unit\tpass\t2m\thttps://x/2\n",
-  ]);
-  const { result, caught, slept } = await waitOnFakeClock(gh.env);
-  expect(caught).toBeNull();
-  expect(result?.ci?.state).toBe("pass");
-  expect(slept).toBeGreaterThan(0);
-  expect(slept).toBeLessThan(HALF_HOUR_MS);
+  expect([run.code, run.json.code, calls]).toEqual([2, "usage", ""]);
 });

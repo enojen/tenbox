@@ -64,9 +64,8 @@ Example:
 Flags:
   --ready   mark the PR ready for review; default draft
   --force   push although the last tenbox check ran on another commit than HEAD, or never
-  --wait    wait for the CI checks of the pushed PR
 
-Output: { ok, task, branch, state, pr, files?, ci? }
+Output: { ok, task, branch, state, pr, files? }
   state is created, updated, merged or conflict; pr is { number, url, draft } or null.
   state conflict: the branch conflicts with the base; files names the files and nothing is
   pushed. Next: merge origin/<base> into the branch with a merge commit (no force push),

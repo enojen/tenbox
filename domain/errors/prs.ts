@@ -57,11 +57,3 @@ export function checksStaleError(input: ChecksStaleInput): TenboxError {
     "checks-stale",
   );
 }
-
-export function ciFailedError(result: unknown): TenboxError {
-  return new TenboxError("the CI checks of a PR failed", "ci-failed", result);
-}
-
-export function ciTimeoutError(result: unknown): TenboxError {
-  return new TenboxError("the CI checks of a PR did not finish in time", "ci-timeout", result);
-}

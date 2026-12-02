@@ -37,7 +37,7 @@ const START_USAGE =
   'tenbox start <id> [--title "..."] [--base <branch>] [--no-setup] [--no-claude] [--force]';
 const CHECK_USAGE = "tenbox check <id> [--tier fast|full] [--base <branch>] [--timeout 600]";
 const CLOSE_USAGE = "tenbox close <id> [--force]";
-const PR_USAGE = "tenbox pr <id> [--ready] [--force] [--wait]";
+const PR_USAGE = "tenbox pr <id> [--ready] [--force]";
 const ATTACH_USAGE = "tenbox attach <id>";
 const AGENT_USAGE = "tenbox agent add <name> | tenbox agent login [<name>]";
 const DRAFT_USAGE =
@@ -108,14 +108,12 @@ const COMMANDS: Record<string, Command> = {
     options: {
       ready: { type: "boolean", default: false },
       force: { type: "boolean", default: false },
-      wait: { type: "boolean", default: false },
     },
     run: (positionals, values) =>
       openPr({
         id: idArg(positionals, PR_USAGE),
         ready: flagValue(values, "ready"),
         force: flagValue(values, "force"),
-        wait: flagValue(values, "wait"),
       }),
   },
   attach: {

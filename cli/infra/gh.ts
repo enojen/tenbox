@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { ghError, isNoCommandError } from "../../domain/errors/tools.ts";
-import type { CiCheck } from "../../domain/prs.ts";
 import { jsons } from "../../domain/utils.ts";
 import { processes } from "./processes.ts";
 
@@ -61,7 +60,6 @@ export const gh = {
   create,
   edit,
   markReady,
-  listChecks,
   createIssue,
   listLabels,
   createLabel,
@@ -182,29 +180,6 @@ async function edit(dir: string, number: number, text: PrText): Promise<void> {
 
 async function markReady(dir: string, number: number): Promise<void> {
   await run(["pr", "ready", String(number)], dir);
-}
-
-const NO_CHECKS = "no checks reported";
-
-function parseCiChecks(stdout: string): CiCheck[] {
-  return stdout
-    .split(/\r?\n/)
-    .filter((l) => l.trim() !== "")
-    .map((l) => {
-      const [name = "", state = "", time = "", url = ""] = l.split("\t");
-      return { name, state, time, url };
-    });
-}
-
-/**
- * The CI checks of a PR. gh exits 1 when a check failed and 8 while one is pending: both come
- * with the lines on stdout, so only an empty stdout is an error.
- */
-async function listChecks(dir: string, number: number): Promise<CiCheck[]> {
-  const result = await processes.run(["gh", "pr", "checks", String(number)], { cwd: dir });
-  if (result.stdout.trim() !== "") return parseCiChecks(result.stdout);
-  if (result.code === 0 || result.stderr.includes(NO_CHECKS)) return [];
-  throw ghError("pr checks", result.stderr.trim());
 }
 
 const repoArgs = (target: IssueTarget): string[] => ["--repo", target.repo];

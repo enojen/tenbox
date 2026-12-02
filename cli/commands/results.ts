@@ -1,6 +1,6 @@
 import type { Agent } from "../../domain/agents.ts";
 import type { FailedState } from "../../domain/errors/index.ts";
-import type { CiCheck, CiState, PrState } from "../../domain/prs.ts";
+import type { PrState } from "../../domain/prs.ts";
 import type { SessionStartInfo, SessionStopState } from "../application/sessions.ts";
 import type { SetupResult } from "../application/setups.ts";
 import type { BranchRemoveState, WorktreeRemoveState } from "../application/worktrees/index.ts";
@@ -84,11 +84,6 @@ export interface PrInfo {
   draft: boolean;
 }
 
-export interface CiResult {
-  state: CiState;
-  checks: CiCheck[];
-}
-
 /** `pr` is null when the branch has no PR yet, as with state `conflict` before the first push. */
 export interface PrResult {
   ok: true;
@@ -98,8 +93,6 @@ export interface PrResult {
   pr: PrInfo | null;
   /** Only with state `conflict`: the files the merge with the base conflicted in. */
   files?: string[];
-  /** Only with `--wait`, on a PR that was pushed: its CI checks. */
-  ci?: CiResult;
 }
 
 export interface Failure {
