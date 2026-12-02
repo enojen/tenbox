@@ -24,11 +24,6 @@ const input = (extra: Partial<StartInput> = {}): StartInput => ({
   force: false,
   ...extra,
 });
-const settingsPath = (): string => path.join(project.mainDir, ".claude", "settings.local.json");
-async function readSettings(): Promise<Record<string, unknown>> {
-  const text = await files.read(settingsPath());
-  return JSON.parse(text ?? "null");
-}
 
 /** A committed manifest; `id: false` commits one without a project id, so start has to write it. */
 async function setup(manifest: string, id = true): Promise<void> {
@@ -48,35 +43,27 @@ afterEach(async () => {
   await project.remove();
 });
 
-test("creates the worktree, .tenbox, excludes, settings and runs setup", async () => {
+test("creates the worktree, .tenbox, excludes and runs setup", async () => {
   await setup("project: demo\nsetup: echo ready > setup.txt\n");
   const r = await startTask(input());
   expect(r).toMatchObject({ created: true, worktree: taskWorktree, branch: "feat/T-1" });
   const exclude = await files.read(path.join(project.mainDir, ".git", "info", "exclude"));
-  const settings = await readSettings();
   const setupOutput = await files.read(path.join(taskWorktree, "setup.txt"));
   expect(r).not.toHaveProperty("task_md");
-  for (const pattern of [".tenbox", ".claude/worktrees/", ".claude/settings.local.json"]) {
+  for (const pattern of [".tenbox", ".claude/worktrees/"]) {
     expect((exclude ?? "").split("\n")).toContain(pattern);
   }
-  expect(settings).toEqual({ worktree: { baseRef: "head" } });
   expect(r.setup).toMatchObject({ state: "ran", cmd: "echo ready > setup.txt", exit_code: 0 });
   expect(setupOutput).toBe("ready\n");
   expect(r).not.toHaveProperty("tracker");
   expect(r.claude.state).toBe("skipped");
 });
 
-test("reuses an existing worktree and keeps other settings keys", async () => {
+test("reuses an existing worktree", async () => {
   await setup("project: demo\nsetup: echo ready > setup.txt\n");
   await startTask(input({ setup: false }));
-  await files.write(
-    settingsPath(),
-    '{"worktree":{"baseRef":"head"},"permissions":{"allow":["Bash(git:*)"]}}',
-  );
   const r = await startTask(input({ setup: false }));
   expect(r.created).toBe(false);
-  const settings = await readSettings();
-  expect(settings.permissions).toEqual({ allow: ["Bash(git:*)"] });
   expect(r.setup).toEqual({ state: "skipped", reason: "--no-setup" });
 });
 
@@ -170,15 +157,6 @@ test("a claude --bg that fails, as on an untrusted workspace, fails start with i
   await expect(startTask(input({ claude: true, setup: false }))).rejects.toMatchObject({
     code: "claude",
     message: expect.stringContaining("Workspace not trusted"),
-  });
-});
-
-test("invalid settings.local.json fails with code settings naming the file", async () => {
-  await setup("project: demo\n");
-  await files.write(settingsPath(), "{bad");
-  await expect(startTask(input())).rejects.toMatchObject({
-    code: "settings",
-    message: expect.stringContaining(settingsPath()),
   });
 });
 

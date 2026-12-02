@@ -22,10 +22,6 @@ export function noDirError(dir: string): TenboxError {
   return new TenboxError(`directory ${dir} does not exist`, "no-dir");
 }
 
-export function settingsError(file: string, reason: string): TenboxError {
-  return new TenboxError(`${file}: ${reason}`, "settings");
-}
-
 export const HTTP_ERROR_CODE = "http";
 
 export function unansweredError(url: string, reason: string): TenboxError {

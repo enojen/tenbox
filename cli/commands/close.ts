@@ -11,7 +11,7 @@ import type { TaskId } from "../../domain/ids.ts";
 import { taskBranch, taskWorktreeDir } from "../../domain/worktrees.ts";
 import { events } from "../application/events.ts";
 import { projects } from "../application/projects.ts";
-import { sessions } from "../application/sessions.ts";
+import { type SessionTarget, sessions } from "../application/sessions.ts";
 import { worktrees } from "../application/worktrees/index.ts";
 import { env } from "../infra/env.ts";
 import { files } from "../infra/files.ts";
@@ -222,11 +222,6 @@ async function removeRemoteBranch(
   } catch (e) {
     return failedState(e);
   }
-}
-
-interface SessionTarget {
-  id: TaskId;
-  taskWorktree: string;
 }
 
 /** A `claude` that fails must not stop the close: the worktree and branch still go. */

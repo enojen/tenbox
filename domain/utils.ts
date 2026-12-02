@@ -44,5 +44,6 @@ export const strings = {
 };
 
 const MS_PER_SECOND = 1000;
+const MS_PER_MINUTE = 60_000;
 
-export const durations = { MS_PER_SECOND };
+export const durations = { MS_PER_SECOND, MS_PER_MINUTE };

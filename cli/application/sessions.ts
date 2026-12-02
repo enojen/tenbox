@@ -24,13 +24,11 @@ const SESSION_STOP_STATE = { stopped: "stopped", skipped: "skipped" } as const;
 export type SessionStopState = (typeof SESSION_STOP_STATE)[keyof typeof SESSION_STOP_STATE];
 
 export interface SessionStartInfo {
-  /** The `-n` name of the session. */
   session: string;
   state: SessionStartState;
 }
 
-/** A background `claude` session in one task worktree. */
-interface SessionTarget {
+export interface SessionTarget {
   id: TaskId;
   taskWorktree: string;
 }
@@ -38,19 +36,16 @@ interface SessionTarget {
 interface SessionEnsureInput {
   target: SessionTarget;
   start: ClaudeStart;
-  /** False with `--no-claude`. */
   enabled: boolean;
 }
 
-/** The task's background `claude` sessions, all started in its task worktree. */
 export const sessions = { ensure, attach, stop };
 
-/** `tenbox start`: starts the worker agent unless a session of the task worktree is listed. */
 async function ensure(input: SessionEnsureInput): Promise<SessionStartInfo> {
   const { target, start, enabled } = input;
   const session = start.name;
   if (!enabled) return { session, state: SESSION_START_STATE.skipped };
-  const claudeRun = await openRun(target);
+  const claudeRun = await findRun(target);
   if (claudeRun === null) {
     return logStart(session, SESSION_START_STATE.unavailable, "claude not found in PATH");
   }
@@ -62,9 +57,8 @@ async function ensure(input: SessionEnsureInput): Promise<SessionStartInfo> {
   return logStart(session, SESSION_START_STATE.started, `session ${session} started`);
 }
 
-/** Opens the newest session in this terminal and returns its id; `no-session` without one. */
 async function attach(target: SessionTarget): Promise<string> {
-  const claudeRun = await requireRun(target);
+  const claudeRun = await getRun(target);
   const found = await claude.listBackground(claudeRun);
   const newest = [...found].sort(byStart).at(-1);
   if (newest === undefined) throw noSessionError(target.id);
@@ -72,33 +66,30 @@ async function attach(target: SessionTarget): Promise<string> {
   return newest.id;
 }
 
-/** `tenbox close`: stops every session of the task worktree; the transcripts stay. */
 async function stop(target: SessionTarget): Promise<SessionStopState> {
   const exists = await files.isDir(target.taskWorktree);
   if (!exists) return SESSION_STOP_STATE.skipped;
-  const claudeRun = await openRun(target);
+  const claudeRun = await findRun(target);
   if (claudeRun === null) return SESSION_STOP_STATE.skipped;
   const stopped = await stopAll(claudeRun);
   return stopped.length > 0 ? SESSION_STOP_STATE.stopped : SESSION_STOP_STATE.skipped;
 }
 
-/** Returns the sessions it stopped. */
 async function stopAll(claudeRun: ClaudeRun): Promise<BackgroundSession[]> {
   const found = await claude.listBackground(claudeRun);
   for (const session of found) await claude.stop(claudeRun, session.id);
   return found;
 }
 
-/** The `claude` binary in the task worktree, whose real path Claude Code records; null without `claude`. */
-async function openRun(target: SessionTarget): Promise<ClaudeRun | null> {
+async function findRun(target: SessionTarget): Promise<ClaudeRun | null> {
   const binary = claude.find();
   if (binary === null) return null;
   const cwd = await files.realPath(target.taskWorktree);
   return { claude: binary, cwd };
 }
 
-async function requireRun(target: SessionTarget): Promise<ClaudeRun> {
-  const claudeRun = await openRun(target);
+async function getRun(target: SessionTarget): Promise<ClaudeRun> {
+  const claudeRun = await findRun(target);
   if (claudeRun === null) throw noCommandError("claude");
   return claudeRun;
 }

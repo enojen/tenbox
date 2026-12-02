@@ -14,13 +14,8 @@ import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
 import { log } from "../infra/log.ts";
 
-/** The manifest of a project: `tenbox.yaml` and its local layers. */
-export const manifests = { get, ensureId, requireCommitted };
+export const manifests = { get, ensureId, assertCommitted };
 
-/**
- * Layers, later ones win:
- * tenbox.yaml (task worktree, else main) → tenbox.local.yaml (main, then task) → .tenbox/override.yaml (task)
- */
 async function get(mainDir: string, taskWorktree?: string): Promise<Manifest> {
   const loaded = await Promise.all(manifestPaths(mainDir, taskWorktree).map(yamlLayer));
   const layers = loaded.filter((layer) => layer !== null);
@@ -31,7 +26,6 @@ async function get(mainDir: string, taskWorktree?: string): Promise<Manifest> {
   return mergeManifest(layers);
 }
 
-/** The id counts only from the `tenbox.yaml` in the main checkout; every machine sees that one. */
 async function ensureId(mainDir: string): Promise<ProjectId> {
   const file = path.join(mainDir, "tenbox.yaml");
   const text = await files.read(file);
@@ -44,8 +38,7 @@ async function ensureId(mainDir: string): Promise<ProjectId> {
   return id;
 }
 
-/** A task worktree gets `tenbox.yaml` from the base; a file that is not there would be missing. */
-async function requireCommitted(mainDir: string, base: string): Promise<void> {
+async function assertCommitted(mainDir: string, base: string): Promise<void> {
   const onBase = await git.refExists(mainDir, `${base}:tenbox.yaml`);
   const changed = await git.hasFileChanges(mainDir, "tenbox.yaml");
   if (!onBase || changed) throw manifestNotCommittedError(base);

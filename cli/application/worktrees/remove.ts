@@ -7,27 +7,26 @@ const WORKTREE_REMOVE_STATE = { removed: "removed", skipped: "skipped" } as cons
 export type WorktreeRemoveState =
   (typeof WORKTREE_REMOVE_STATE)[keyof typeof WORKTREE_REMOVE_STATE];
 
-const BRANCH_REMOVE_STATE = { deleted: "deleted", skipped: "skipped" } as const;
+const BRANCH_DELETE_STATE = { deleted: "deleted", skipped: "skipped" } as const;
 
-export type BranchRemoveState = (typeof BRANCH_REMOVE_STATE)[keyof typeof BRANCH_REMOVE_STATE];
+export type BranchDeleteState = (typeof BRANCH_DELETE_STATE)[keyof typeof BRANCH_DELETE_STATE];
 
-export interface WorktreeRemoval {
+interface WorktreeRemoval {
   project: Project;
   taskWorktree: string;
   branch: string;
 }
 
-export interface RemoveStates {
+interface RemoveStates {
   worktree: WorktreeRemoveState;
-  branch: BranchRemoveState;
+  branch: BranchDeleteState;
 }
 
-/** Removes the task worktree, then its branch; each is skipped when it is already gone. */
 export async function remove(removal: WorktreeRemoval): Promise<RemoveStates> {
   const { project, taskWorktree, branch } = removal;
   const worktree = await removeWorktree(project.mainDir, taskWorktree);
   await git.pruneWorktrees(project.mainDir);
-  const branchState = await removeBranch(project.mainDir, branch);
+  const branchState = await deleteBranch(project.mainDir, branch);
   return { worktree, branch: branchState };
 }
 
@@ -38,9 +37,9 @@ async function removeWorktree(mainDir: string, taskWorktree: string): Promise<Wo
   return WORKTREE_REMOVE_STATE.removed;
 }
 
-async function removeBranch(mainDir: string, branch: string): Promise<BranchRemoveState> {
+async function deleteBranch(mainDir: string, branch: string): Promise<BranchDeleteState> {
   const exists = await git.branchExists(mainDir, branch);
-  if (!exists) return BRANCH_REMOVE_STATE.skipped;
+  if (!exists) return BRANCH_DELETE_STATE.skipped;
   await git.deleteBranch(mainDir, branch);
-  return BRANCH_REMOVE_STATE.deleted;
+  return BRANCH_DELETE_STATE.deleted;
 }

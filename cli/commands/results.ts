@@ -2,7 +2,7 @@ import type { Agent } from "../../domain/agents.ts";
 import type { FailedState } from "../../domain/errors/index.ts";
 import type { SessionStartInfo, SessionStopState } from "../application/sessions.ts";
 import type { SetupResult } from "../application/setups.ts";
-import type { BranchRemoveState, WorktreeRemoveState } from "../application/worktrees/index.ts";
+import type { BranchDeleteState, WorktreeRemoveState } from "../application/worktrees/index.ts";
 import type { PULL_STATE, REMOTE_BRANCH_STATE } from "./close.ts";
 
 /* Command outputs: the shape of the one JSON document each command prints. */
@@ -33,7 +33,7 @@ interface WorktreeRemoveInfo {
 
 interface BranchRemoveInfo {
   name: string;
-  state: BranchRemoveState;
+  state: BranchDeleteState;
 }
 
 export type PullState = (typeof PULL_STATE)[keyof typeof PULL_STATE] | FailedState;

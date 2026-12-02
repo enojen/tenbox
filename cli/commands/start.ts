@@ -35,7 +35,7 @@ export async function startTask(input: StartInput): Promise<StartResult> {
   const { project, manifest } = await projects.get(env().cwd);
   const projectId = await manifests.ensureId(project.mainDir);
   const base = input.base ?? manifest.base;
-  await manifests.requireCommitted(project.mainDir, base);
+  await manifests.assertCommitted(project.mainDir, base);
   const taskWorktree = taskWorktreeDir(env().wtRoot, project.name, id);
   const branch = taskBranch(manifest.names, id);
   const { tenboxHome } = env();
@@ -43,7 +43,11 @@ export async function startTask(input: StartInput): Promise<StartResult> {
   if (!input.force)
     await assertNotInProgress({ id, mainDir: project.mainDir, taskWorktree, branch });
   const created = await worktrees.ensure({ project, taskWorktree, taskDir: dir, branch, base });
-  const setup = await setups.run(taskWorktree, manifest.setup, input.setup);
+  const setup = await setups.run({
+    taskWorktree,
+    cmd: manifest.setup,
+    wanted: input.setup,
+  });
   await events.send(taskStarted({ project: projectId, task: id, title: input.title }));
   const claude = await sessions.ensure({
     target: { id, taskWorktree },

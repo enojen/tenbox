@@ -4,30 +4,23 @@ import { errorMessage } from "../../../domain/errors/index.ts";
 import type { Project } from "../../../domain/projects.ts";
 import { taskDirLink } from "../../../domain/taskDirs.ts";
 import { EXCLUDED_PATHS } from "../../../domain/worktrees.ts";
-import { claudeSettings } from "../../infra/claude/settings.ts";
 import { files } from "../../infra/files.ts";
 import { git } from "../../infra/git.ts";
 import { log } from "../../infra/log.ts";
 
-export interface WorktreeInput {
+interface WorktreeInput {
   project: Project;
   taskWorktree: string;
-  /** `~/.tenbox/<project id>/<id>`: `.tenbox` in the worktree links here. */
   taskDir: string;
   branch: string;
   base: string;
 }
 
-/**
- * Adds the task worktree on its branch, or reuses it, and prepares the main checkout for it.
- * Returns true when the worktree was created.
- */
 export async function ensure(input: WorktreeInput): Promise<boolean> {
   const { project } = input;
   const created = await addOrReuse(input);
   await ensureLink(taskDirLink(input.taskWorktree), input.taskDir);
   await git.ensureExcludes(project.commonDir, EXCLUDED_PATHS);
-  await claudeSettings.ensureHeadBaseRef(project.mainDir);
   return created;
 }
 
@@ -55,7 +48,6 @@ async function assertWorktree(taskWorktree: string): Promise<void> {
   throw worktreeError(taskWorktree);
 }
 
-/** A link keeps its target, made again when it is gone; a real directory stays as it is. */
 async function ensureLink(link: string, taskDir: string): Promise<void> {
   const target = await files.readLink(link);
   if (target !== null) {
@@ -68,7 +60,6 @@ async function ensureLink(link: string, taskDir: string): Promise<void> {
   await files.symlink(taskDir, link);
 }
 
-/** The base moves to `origin` when that is a fast-forward; a failure keeps the local base. */
 async function fastForwardBase(mainDir: string, base: string): Promise<void> {
   const origin = await git.findRemoteUrl(mainDir);
   if (origin === null) return;

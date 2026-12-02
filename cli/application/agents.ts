@@ -5,7 +5,6 @@ import { files } from "../infra/files.ts";
 import { failedStatus, HTTP_STATUS } from "../infra/http.ts";
 import { tenport } from "../infra/tenport.ts";
 
-/** The coding agents of the user in Tenport, and the login each one's runs use. */
 export const agents = { add, login };
 
 async function add(name: string): Promise<Agent> {
@@ -17,10 +16,6 @@ async function add(name: string): Promise<Agent> {
   }
 }
 
-/**
- * Sends the claude.ai login file of this computer to the agent with this name, else to the
- * default agent. The file is read before Tenport is asked, and its text is never printed.
- */
 async function login(name: string | null): Promise<WrittenLogin> {
   const file = claudeCredentials.file();
   const credentials = await files.read(file);

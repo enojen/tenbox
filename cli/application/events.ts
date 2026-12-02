@@ -19,10 +19,10 @@ import { tenport } from "../infra/tenport.ts";
 export const events = { send };
 
 async function send(body: TenportEventBody): Promise<void> {
-  const { tenport: server, tenboxHome } = env();
-  if (server === null) return;
+  const config = env();
+  if (config.tenport === null) return;
   const event: TenportEvent = { id: newEventId(), at: new Date().toISOString(), ...body };
-  const outbox = outboxDir(projectDir(tenboxHome, body.project));
+  const outbox = outboxDir(projectDir(config.tenboxHome, body.project));
   try {
     await files.write(outboxEventFile(outbox, event.id), `${JSON.stringify(event)}\n`);
     await sendAll(outbox);
