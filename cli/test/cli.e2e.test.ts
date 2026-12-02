@@ -80,8 +80,12 @@ describe("one task from start to close", () => {
     const r = await tenbox(["check", "T-1"], main);
     const written = await exists(path.join(taskWorktree, ".tenbox", "checks.json"));
     expect(r.exitCode).toBe(0);
-    expect(r.json).toMatchObject({ ok: true, worktree: taskWorktree, commit: head });
-    expect(unitCheck(r.json)).toMatchObject({ exit_code: 0, flaky: false });
+    expect(r.json).toMatchObject({ ok: true, task_worktree: taskWorktree, commit: head });
+    expect(unitCheck(r.json)).toMatchObject({
+      command: "sh ./check.sh",
+      exit_code: 0,
+      flaky: false,
+    });
     expect(written).toBe(true);
   });
 

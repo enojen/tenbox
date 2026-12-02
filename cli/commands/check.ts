@@ -39,7 +39,7 @@ interface TierRun {
 
 interface NamedCheck {
   name: string;
-  cmd: string;
+  command: string;
 }
 
 const RESULT_FILES: Record<CheckTier, (dir: string) => string> = {
@@ -50,8 +50,8 @@ const RESULT_FILES: Record<CheckTier, (dir: string) => string> = {
 export async function runChecks(input: CheckInput): Promise<CheckResult> {
   const run = await prepareRun(input);
   const results: CheckOutcome[] = [];
-  for (const [name, cmd] of Object.entries(run.commands)) {
-    const checked = await runCheck(run, { name, cmd });
+  for (const [name, command] of Object.entries(run.commands)) {
+    const checked = await runCheck(run, { name, command });
     results.push(checked);
   }
   const result = buildResult(input, run, results);
@@ -104,7 +104,7 @@ function buildResult(input: CheckInput, run: TierRun, results: CheckOutcome[]): 
   return {
     ok: !results.some(hasFailed),
     task: input.id,
-    worktree: run.taskWorktree,
+    task_worktree: run.taskWorktree,
     commit: run.head,
     checks: results,
     summary: summarizeChecks(results),

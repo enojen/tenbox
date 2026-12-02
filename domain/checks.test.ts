@@ -3,7 +3,7 @@ import { type CheckOutcome, hasFailed, summarizeChecks } from "./checks.ts";
 
 const RUN: CheckOutcome = {
   name: "unit",
-  cmd: "bun test",
+  command: "bun test",
   exit_code: 0,
   duration_ms: 10,
   timed_out: false,

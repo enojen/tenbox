@@ -10,16 +10,16 @@ export const checks = { run };
 interface CheckRequest {
   cwd: string;
   name: string;
-  cmd: string;
+  command: string;
   timeoutMs: number;
   logFile: string;
 }
 
 async function run(request: CheckRequest): Promise<CheckOutcome> {
-  const { name, cmd, cwd, timeoutMs, logFile } = request;
-  log(`tenbox check: ${name}: ${cmd}`);
+  const { name, command, cwd, timeoutMs, logFile } = request;
+  log(`tenbox check: ${name}: ${command}`);
   const started = performance.now();
-  const first = await shell.run(cmd, { cwd, timeoutMs });
+  const first = await shell.run(command, { cwd, timeoutMs });
   const rerun = await rerunWhenFailed(request, first);
   const last = rerun ?? first;
   const { exitCode } = last;
@@ -30,7 +30,7 @@ async function run(request: CheckRequest): Promise<CheckOutcome> {
   await files.write(logFile, output);
   return {
     name,
-    cmd,
+    command,
     exit_code: exitCode,
     duration_ms: durationMs,
     timed_out: last.timedOut,
@@ -42,5 +42,5 @@ async function run(request: CheckRequest): Promise<CheckOutcome> {
 function rerunWhenFailed(request: CheckRequest, first: ShellResult): Promise<ShellResult | null> {
   if (first.exitCode === 0) return Promise.resolve(null);
   log(`tenbox check: ${request.name}: failed, running it once more`);
-  return shell.run(request.cmd, { cwd: request.cwd, timeoutMs: request.timeoutMs });
+  return shell.run(request.command, { cwd: request.cwd, timeoutMs: request.timeoutMs });
 }

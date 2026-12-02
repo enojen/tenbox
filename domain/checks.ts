@@ -6,7 +6,7 @@ export type CheckTier = (typeof CHECK_TIER)[keyof typeof CHECK_TIER];
 
 export interface CheckOutcome {
   name: string;
-  cmd: string;
+  command: string;
   exit_code: number;
   duration_ms: number;
   timed_out: boolean;
@@ -17,7 +17,7 @@ export interface CheckOutcome {
 export interface CheckResult {
   ok: boolean;
   task: string;
-  worktree: string;
+  task_worktree: string;
   commit: string;
   checks: CheckOutcome[];
   summary: string;

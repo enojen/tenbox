@@ -50,7 +50,13 @@ describe("runChecks", () => {
     await setup({ unit: `${GREEN} echo all good` });
     const r = await runChecks(input());
     expect([r.ok, r.summary]).toEqual([true, "all 1 check(s) pass"]);
-    expect(r.checks[0]).toMatchObject({ name: "unit", exit_code: 0, flaky: false });
+    expect(r.checks[0]).toMatchObject({
+      name: "unit",
+      command: `${GREEN} echo all good`,
+      exit_code: 0,
+      flaky: false,
+    });
+    expect(r.task_worktree).toBe(taskWorktree);
     const count = await runCount();
     expect(count).toBe(1);
     const written = await files.read(path.join(taskWorktree, ".tenbox", "checks.json"));
