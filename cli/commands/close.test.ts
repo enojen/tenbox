@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { chmod, rm } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import path from "node:path";
 import { taskId } from "../../domain/ids.ts";
 import { taskDir } from "../../domain/taskDirs.ts";
@@ -7,11 +7,10 @@ import { manifests } from "../application/manifests.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
 import { type CliRun, makeFakeClaude, tenbox } from "../test/cli.ts";
+import { type FakeTool, fakeTool } from "../test/fakeTools.ts";
 import { exists } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
 import { startFakeTenport } from "../test/tenport.ts";
-
-const EXECUTABLE = 0o755;
 
 let project: TempProject;
 let taskWorktree: string;
@@ -34,7 +33,7 @@ const commitOn = async (dir: string, name: string) => {
 };
 
 async function expectUntouched(run: CliRun): Promise<void> {
-  expect([run.code, run.json.ok]).toEqual([1, false]);
+  expect([run.exitCode, run.json.ok]).toEqual([1, false]);
   const worktreeIsDir = await files.isDir(taskWorktree);
   const linkExists = await exists(path.join(taskWorktree, ".tenbox"));
   const branches = await branchList();
@@ -73,7 +72,7 @@ describe("tenbox close", () => {
   test("closes a clean task and removes worktree and branch, the task dir stays", async () => {
     await setup();
     const run = await closeT1();
-    expect([run.code, run.json.ok]).toEqual([0, true]);
+    expect([run.exitCode, run.json.ok]).toEqual([0, true]);
     const keptIsDir = await files.isDir(kept);
     const worktreeExists = await exists(taskWorktree);
     const worktreeList = await git.run(["worktree", "list"], project.mainDir);
@@ -101,7 +100,7 @@ describe("tenbox close", () => {
     const run = await closeT1();
     const worktreeList = await git.run(["worktree", "list"], project.mainDir);
     const branches = await branchList();
-    expect([run.code, run.json.ok]).toEqual([0, true]);
+    expect([run.exitCode, run.json.ok]).toEqual([0, true]);
     expect(run.json).toMatchObject({
       worktree: { state: "skipped" },
       branch: { state: "deleted" },
@@ -136,34 +135,18 @@ describe("tenbox close", () => {
     await commitOn(project.mainDir, "c.txt");
     const run = await closeT1();
     const branches = await branchList();
-    expect([run.code, run.json.ok]).toEqual([0, true]);
+    expect([run.exitCode, run.json.ok]).toEqual([0, true]);
     expect(branches).toBe("");
   });
 
   describe("asks GitHub through gh", () => {
     const FALLBACK_LINE = "tenbox close: gh pr view failed, using the test merge";
 
-    /** A PATH dir with only git in it. */
-    async function binWithGit(name: string): Promise<string> {
-      const bin = path.join(project.root, name);
-      await files.mkdir(bin);
-      await files.symlink(Bun.which("git") ?? "git", path.join(bin, "git"));
-      return bin;
-    }
+    const ghSays = (state: string, head: string | null, parents = "1"): FakeTool => {
+      const view = { state, headRefOid: head, mergeCommit: { oid: "m1" } };
+      return (args) => ({ stdout: args[0] === "api" ? parents : JSON.stringify(view) });
+    };
 
-    /** A PATH with git and a `gh` that runs `body`; the stub records each call in `gh.calls`. */
-    async function ghPath(body: string, name = "bin"): Promise<string> {
-      const bin = await binWithGit(name);
-      const script = `#!/bin/sh\necho "$@" >> "${bin}/gh.calls"\n${body}\n`;
-      await files.write(path.join(bin, "gh"), script);
-      await chmod(path.join(bin, "gh"), EXECUTABLE);
-      return bin;
-    }
-
-    const answer = (state: string, sha: string) =>
-      `echo '{"state":"${state}","headRefOid":"${sha}"}'`;
-
-    /** Squash-merges the branch, then changes the same line on main, so the test merge fails. */
     async function squashThenConflict(): Promise<string> {
       await files.write(path.join(taskWorktree, "a.txt"), "branch\n");
       await git.run(["commit", "-q", "-am", "branch"], taskWorktree);
@@ -172,17 +155,17 @@ describe("tenbox close", () => {
       await git.run(["commit", "-q", "-m", "squash"], project.mainDir);
       await files.write(path.join(project.mainDir, "a.txt"), "later\n");
       await git.run(["commit", "-q", "-am", "later"], project.mainDir);
-      return head.trim();
+      return head;
     }
 
     test("a MERGED PR with the branch head closes although main changed the same lines", async () => {
       await setup();
       const head = await squashThenConflict();
-      const bin = await ghPath(answer("MERGED", head));
-      const run = await tenbox(["close", "T-1"], project.mainDir, { PATH: bin });
+      fakeTool("gh", ghSays("MERGED", head));
+      const run = await closeT1();
       const worktreeExists = await exists(taskWorktree);
       const branches = await branchList();
-      expect([run.code, run.json.ok]).toEqual([0, true]);
+      expect([run.exitCode, run.json.ok]).toEqual([0, true]);
       expect(run.err).not.toContain(FALLBACK_LINE);
       expect(worktreeExists).toBe(false);
       expect(branches).toBe("");
@@ -192,8 +175,8 @@ describe("tenbox close", () => {
       await setup();
       const head = await squashThenConflict();
       await commitOn(taskWorktree, "later.txt");
-      const bin = await ghPath(answer("MERGED", head));
-      const run = await tenbox(["close", "T-1"], project.mainDir, { PATH: bin });
+      fakeTool("gh", ghSays("MERGED", head));
+      const run = await closeT1();
       await expectUntouched(run);
       expect(run.json).toMatchObject({ code: "unmerged" });
     });
@@ -203,11 +186,10 @@ describe("tenbox close", () => {
       await commitOn(taskWorktree, "b.txt");
       await git.run(["merge", "--squash", "feat/T-1"], project.mainDir);
       await git.run(["commit", "-q", "-m", "squash"], project.mainDir);
-      const rawHead = await git.run(["rev-parse", "feat/T-1"], project.mainDir);
-      const head = rawHead.trim();
+      const head = await git.run(["rev-parse", "feat/T-1"], project.mainDir);
       for (const state of ["OPEN", "CLOSED"]) {
-        const bin = await ghPath(answer(state, head), state);
-        const run = await tenbox(["close", "T-1"], project.mainDir, { PATH: bin });
+        fakeTool("gh", ghSays(state, head));
+        const run = await closeT1();
         await expectUntouched(run);
         expect(run.json).toMatchObject({ code: "unmerged" });
       }
@@ -216,21 +198,20 @@ describe("tenbox close", () => {
     test("a gh that fails uses the test merge and says so on stderr", async () => {
       await setup();
       await commitOn(taskWorktree, "b.txt");
-      const bin = await ghPath("echo 'no pull requests found' >&2\nexit 1");
-      const refused = await tenbox(["close", "T-1"], project.mainDir, { PATH: bin });
+      fakeTool("gh", () => ({ exitCode: 1, stderr: "no pull requests found" }));
+      const refused = await closeT1();
       await expectUntouched(refused);
       expect(refused.err).toContain(FALLBACK_LINE);
       await git.run(["merge", "--squash", "feat/T-1"], project.mainDir);
       await git.run(["commit", "-q", "-m", "squash"], project.mainDir);
-      const closed = await tenbox(["close", "T-1"], project.mainDir, { PATH: bin });
-      expect([closed.code, closed.json.ok]).toEqual([0, true]);
+      const closed = await closeT1();
+      expect([closed.exitCode, closed.json.ok]).toEqual([0, true]);
     });
 
     test("without gh in PATH the test merge decides and stderr says so", async () => {
       await setup();
       await commitOn(taskWorktree, "b.txt");
-      const bin = await binWithGit("nogh");
-      const run = await tenbox(["close", "T-1"], project.mainDir, { PATH: bin });
+      const run = await closeT1();
       await expectUntouched(run);
       expect(run.err).toContain(FALLBACK_LINE);
     });
@@ -238,69 +219,55 @@ describe("tenbox close", () => {
     test("--force does not call gh", async () => {
       await setup();
       await commitOn(taskWorktree, "b.txt");
-      const bin = await ghPath("exit 1");
-      const run = await tenbox(["close", "T-1", "--force"], project.mainDir, { PATH: bin });
-      const calls = await exists(path.join(bin, "gh.calls"));
-      expect([run.code, run.json.ok]).toEqual([0, true]);
-      expect(calls).toBe(false);
+      const calls: string[][] = [];
+      fakeTool("gh", (args) => {
+        calls.push(args);
+        return { exitCode: 1 };
+      });
+      const run = await closeT1("--force");
+      expect([run.exitCode, run.json.ok]).toEqual([0, true]);
+      expect(calls).toEqual([]);
     });
 
-    /** A `gh` that says MERGED at `head`; `parents` is what the commit lookup prints. */
-    const mergedGh = (head: string, parents: number) =>
-      `case "$1" in\n  pr) echo '{"state":"MERGED","headRefOid":"${head}","mergeCommit":{"oid":"m1"}}';;\n  api) echo ${parents};;\nesac`;
-
-    /** A bare `origin` with `main` and the task branch pushed. */
     async function addOrigin(): Promise<string> {
-      const origin = path.join(project.root, "origin.git");
-      await git.run(["init", "-q", "--bare", "-b", "main", origin], project.root);
-      await git.run(["remote", "add", "origin", origin], project.mainDir);
-      await git.run(["push", "-q", "origin", "main"], project.mainDir);
+      const origin = await project.addOrigin();
       await git.run(["push", "-q", "origin", "feat/T-1"], project.mainDir);
       return origin;
     }
 
-    /** Pushes a new commit to `origin/main` from a second clone. */
     async function advanceOrigin(origin: string): Promise<void> {
       const other = path.join(project.root, "other");
       await git.run(["clone", "-q", origin, other], project.root);
-      await git.run(["config", "user.name", "t"], other);
-      await git.run(["config", "user.email", "t@example.com"], other);
       await commitOn(other, "upstream.txt");
       await git.run(["push", "-q", "origin", "main"], other);
     }
 
-    /** The task branch has one commit; returns its sha and a PATH whose gh says MERGED there. */
-    async function mergedOnGithub(parents = 1): Promise<{ origin: string; bin: string }> {
+    async function mergedOnGithub(parents = "1"): Promise<string> {
       await commitOn(taskWorktree, "b.txt");
       const head = await git.run(["rev-parse", "HEAD"], taskWorktree);
-      const origin = await addOrigin();
-      const bin = await ghPath(mergedGh(head.trim(), parents));
-      return { origin, bin };
+      fakeTool("gh", ghSays("MERGED", head, parents));
+      return addOrigin();
     }
 
     const remoteHeads = (origin: string) => git.run(["branch", "--list"], origin);
 
-    /** Pushes a new commit to `origin/feat/T-1` from a second clone; returns its sha. */
     async function pushFromOtherClone(origin: string): Promise<string> {
       const other = path.join(project.root, "other-branch");
       await git.run(["clone", "-q", "-b", "feat/T-1", origin, other], project.root);
-      await git.run(["config", "user.name", "t"], other);
-      await git.run(["config", "user.email", "t@example.com"], other);
       await commitOn(other, "remote.txt");
       await git.run(["push", "-q", "origin", "feat/T-1"], other);
-      const head = await git.run(["rev-parse", "HEAD"], other);
-      return head.trim();
+      return git.run(["rev-parse", "HEAD"], other);
     }
 
     test("close fast-forwards a task branch pushed from another clone", async () => {
       await setup();
       const origin = await addOrigin();
       const head = await pushFromOtherClone(origin);
-      const bin = await ghPath(mergedGh(head, 1));
-      const run = await tenbox(["close", "T-1"], project.mainDir, { PATH: bin });
+      fakeTool("gh", ghSays("MERGED", head));
+      const run = await closeT1();
       const worktreeIsDir = await files.isDir(taskWorktree);
       const branches = await branchList();
-      expect([run.code, run.json.ok]).toEqual([0, true]);
+      expect([run.exitCode, run.json.ok]).toEqual([0, true]);
       expect(worktreeIsDir).toBe(false);
       expect(branches).toBe("");
     });
@@ -311,8 +278,8 @@ describe("tenbox close", () => {
       const originHead = await git.run(["rev-parse", "feat/T-1"], origin);
       await commitOn(taskWorktree, "local.txt");
       const localHead = await git.run(["rev-parse", "feat/T-1"], project.mainDir);
-      const bin = await ghPath(mergedGh(originHead.trim(), 1));
-      const run = await tenbox(["close", "T-1"], project.mainDir, { PATH: bin });
+      fakeTool("gh", ghSays("MERGED", originHead));
+      const run = await closeT1();
       await expectUntouched(run);
       const after = await git.run(["rev-parse", "feat/T-1"], project.mainDir);
       expect(run.json).toMatchObject({ code: "unmerged" });
@@ -321,19 +288,15 @@ describe("tenbox close", () => {
 
     test("close goes on when the remote branch is gone", async () => {
       await setup();
-      const origin = path.join(project.root, "origin.git");
-      await git.run(["init", "-q", "--bare", "-b", "main", origin], project.root);
-      await git.run(["remote", "add", "origin", origin], project.mainDir);
-      await git.run(["push", "-q", "origin", "main"], project.mainDir);
-      const bin = await binWithGit("nogh-remote");
-      const run = await tenbox(["close", "T-1"], project.mainDir, { PATH: bin });
-      expect([run.code, run.json.ok]).toEqual([0, true]);
+      await project.addOrigin();
+      const run = await closeT1();
+      expect([run.exitCode, run.json.ok]).toEqual([0, true]);
     });
 
     test("a merge commit is refused and nothing changes", async () => {
       await setup();
-      const { origin, bin } = await mergedOnGithub(2);
-      const run = await tenbox(["close", "T-1"], project.mainDir, { PATH: bin });
+      const origin = await mergedOnGithub("2");
+      const run = await closeT1();
       await expectUntouched(run);
       const heads = await remoteHeads(origin);
       expect(run.json).toMatchObject({ code: "merge-commit" });
@@ -342,10 +305,10 @@ describe("tenbox close", () => {
 
     test("a merge commit whose head is in origin/main closes like a squash merge", async () => {
       await setup();
-      const { origin, bin } = await mergedOnGithub(2);
+      const origin = await mergedOnGithub("2");
       await git.run(["merge", "--no-ff", "-q", "-m", "merge", "feat/T-1"], project.mainDir);
       await git.run(["push", "-q", "origin", "main"], project.mainDir);
-      const run = await tenbox(["close", "T-1"], project.mainDir, { PATH: bin });
+      const run = await closeT1();
       const heads = await remoteHeads(origin);
       expect(run.json).toMatchObject({ ok: true, remote_branch: { state: "deleted" } });
       const worktreeIsDir = await files.isDir(taskWorktree);
@@ -355,8 +318,8 @@ describe("tenbox close", () => {
 
     test("a merge commit whose head is not in origin/main is refused with the reason", async () => {
       await setup();
-      const { bin } = await mergedOnGithub(2);
-      const run = await tenbox(["close", "T-1"], project.mainDir, { PATH: bin });
+      await mergedOnGithub("2");
+      const run = await closeT1();
       await expectUntouched(run);
       expect(run.json).toMatchObject({ code: "merge-commit" });
       expect(String(run.json.error)).toContain("not in origin/main");
@@ -366,10 +329,10 @@ describe("tenbox close", () => {
       await setup();
       await commitOn(taskWorktree, "b.txt");
       const origin = await addOrigin();
-      const bin = await ghPath(mergedGh("0".repeat(40), 2));
+      fakeTool("gh", ghSays("MERGED", "0".repeat(40), "2"));
       await git.run(["merge", "--no-ff", "-q", "-m", "merge", "feat/T-1"], project.mainDir);
       await git.run(["push", "-q", "origin", "main"], project.mainDir);
-      const run = await tenbox(["close", "T-1"], project.mainDir, { PATH: bin });
+      const run = await closeT1();
       const heads = await remoteHeads(origin);
       const worktreeIsDir = await files.isDir(taskWorktree);
       expect(run.json).toMatchObject({
@@ -391,8 +354,8 @@ describe("tenbox close", () => {
       await git.run(["reset", "-q", "--hard", "HEAD~1"], project.mainDir);
       await files.write(path.join(project.mainDir, "a.txt"), "local\n");
       await git.run(["commit", "-q", "-am", "local"], project.mainDir);
-      const bin = await ghPath("exit 1");
-      const run = await tenbox(["close", "T-1"], project.mainDir, { PATH: bin });
+      fakeTool("gh", () => ({ exitCode: 1 }));
+      const run = await closeT1();
       const heads = await remoteHeads(origin);
       expect(run.json).toMatchObject({
         ok: true,
@@ -406,8 +369,8 @@ describe("tenbox close", () => {
       await setup();
       await commitOn(taskWorktree, "b.txt");
       const origin = await addOrigin();
-      const bin = await ghPath(mergedGh("0".repeat(40), 1));
-      const run = await tenbox(["close", "T-1"], project.mainDir, { PATH: bin });
+      fakeTool("gh", ghSays("MERGED", "0".repeat(40)));
+      const run = await closeT1();
       await expectUntouched(run);
       const heads = await remoteHeads(origin);
       expect(run.json).toMatchObject({ code: "unmerged" });
@@ -418,8 +381,8 @@ describe("tenbox close", () => {
       await setup();
       await commitOn(taskWorktree, "b.txt");
       const head = await git.run(["rev-parse", "HEAD"], taskWorktree);
-      const bin = await ghPath(mergedGh(head.trim(), 1).replace("echo 1", "echo nope"));
-      const run = await tenbox(["close", "T-1"], project.mainDir, { PATH: bin });
+      fakeTool("gh", ghSays("MERGED", head, "nope"));
+      const run = await closeT1();
       await expectUntouched(run);
       expect(run.json).toMatchObject({ code: "gh" });
     });
@@ -435,9 +398,9 @@ describe("tenbox close", () => {
 
     test("a MERGED PR pulls the base and deletes the remote branch", async () => {
       await setup();
-      const { origin, bin } = await mergedOnGithub();
+      const origin = await mergedOnGithub();
       await advanceOrigin(origin);
-      const run = await tenbox(["close", "T-1"], project.mainDir, { PATH: bin });
+      const run = await closeT1();
       const mainHead = await git.run(["rev-parse", "HEAD"], project.mainDir);
       const originMain = await git.run(["rev-parse", "main"], origin);
       const heads = await remoteHeads(origin);
@@ -452,20 +415,20 @@ describe("tenbox close", () => {
 
     test("a remote branch that is already gone is skipped", async () => {
       await setup();
-      const { origin, bin } = await mergedOnGithub();
+      const origin = await mergedOnGithub();
       await git.run(["branch", "-D", "feat/T-1"], origin);
-      const run = await tenbox(["close", "T-1"], project.mainDir, { PATH: bin });
-      expect([run.code, run.json.ok]).toEqual([0, true]);
+      const run = await closeT1();
+      expect([run.exitCode, run.json.ok]).toEqual([0, true]);
       expect(run.json).toMatchObject({ remote_branch: { state: "skipped" } });
     });
 
     test("a main checkout on another branch is not pulled", async () => {
       await setup();
-      const { origin, bin } = await mergedOnGithub();
+      const origin = await mergedOnGithub();
       await advanceOrigin(origin);
       await git.run(["checkout", "-q", "-b", "other"], project.mainDir);
       const before = await git.run(["rev-parse", "HEAD"], project.mainDir);
-      const run = await tenbox(["close", "T-1"], project.mainDir, { PATH: bin });
+      const run = await closeT1();
       const after = await git.run(["rev-parse", "HEAD"], project.mainDir);
       expect(run.json).toMatchObject({ pull: { state: "skipped" } });
       expect(after).toBe(before);
@@ -473,13 +436,13 @@ describe("tenbox close", () => {
 
     test("a pull that cannot fast-forward fails but the close goes on", async () => {
       await setup();
-      const { origin, bin } = await mergedOnGithub();
+      const origin = await mergedOnGithub();
       await advanceOrigin(origin);
       await commitOn(project.mainDir, "local.txt");
-      const run = await tenbox(["close", "T-1"], project.mainDir, { PATH: bin });
+      const run = await closeT1();
       const worktreeExists = await exists(taskWorktree);
       const branches = await branchList();
-      expect([run.code, run.json.ok]).toEqual([0, true]);
+      expect([run.exitCode, run.json.ok]).toEqual([0, true]);
       expect(run.json).toMatchObject({ pull: { state: expect.stringMatching(/^failed: /) } });
       expect(worktreeExists).toBe(false);
       expect(branches).toBe("");
@@ -487,7 +450,7 @@ describe("tenbox close", () => {
 
     test("--force neither pulls nor deletes the remote branch", async () => {
       await setup();
-      const { origin } = await mergedOnGithub();
+      const origin = await mergedOnGithub();
       const forced = await closeT1("--force");
       const heads = await remoteHeads(origin);
       expect(forced.json).toMatchObject({
@@ -505,7 +468,7 @@ describe("tenbox close", () => {
     const run = await closeT1("--force");
     const worktreeExists = await exists(taskWorktree);
     const branches = await branchList();
-    expect([run.code, run.json]).toMatchObject([0, { ok: true, forced: true }]);
+    expect([run.exitCode, run.json]).toMatchObject([0, { ok: true, forced: true }]);
     expect(worktreeExists).toBe(false);
     expect(branches).toBe("");
   });
@@ -514,7 +477,7 @@ describe("tenbox close", () => {
     await setup();
     await closeT1();
     const run = await closeT1();
-    expect([run.code, run.json.ok]).toEqual([0, true]);
+    expect([run.exitCode, run.json.ok]).toEqual([0, true]);
     expect(run.json).toMatchObject({
       session: { state: "skipped" },
       worktree: { state: "skipped" },
@@ -598,7 +561,7 @@ describe("tenbox close", () => {
     const run = await closeT1();
     const worktreeExists = await exists(taskWorktree);
     const taskDirExists = await exists(kept);
-    expect([run.code, run.json.ok]).toEqual([0, true]);
+    expect([run.exitCode, run.json.ok]).toEqual([0, true]);
     expect(worktreeExists).toBe(false);
     expect(taskDirExists).toBe(false);
   });
@@ -609,7 +572,7 @@ describe("tenbox close", () => {
     await files.write(manifestFile, "project: demo\n");
     const run = await closeT1();
     const manifestText = await files.read(manifestFile);
-    expect([run.code, run.json.ok]).toEqual([0, true]);
+    expect([run.exitCode, run.json.ok]).toEqual([0, true]);
     expect(manifestText).toBe("project: demo\n");
   });
 });

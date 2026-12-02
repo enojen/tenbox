@@ -4,19 +4,14 @@ import path from "node:path";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
 
-/** File path relative to the main checkout, mapped to its text. */
 export type ProjectFiles = Record<string, string>;
 
-/** A temp worktree root with `demo/main`, a git repo on `main`, and the env pointing at it. */
 export interface TempProject {
   root: string;
   wtRoot: string;
   mainDir: string;
-  /** `TENBOX_HOME`, under the temp root. */
   tenboxHome: string;
-  /** Adds `<wtRoot>/demo/<id>` on a new `feat/<id>` branch from `main`, with `.tenbox` linked to a task dir. */
-  addTaskWorktree(id: string): Promise<string>;
-  /** Removes the temp root and restores the env variables. */
+  addOrigin(): Promise<string>;
   remove(): Promise<void>;
 }
 
@@ -39,7 +34,7 @@ export async function makeTempProject(projectFiles: ProjectFiles): Promise<TempP
     wtRoot,
     mainDir,
     tenboxHome,
-    addTaskWorktree: (id) => addTaskWorktree(mainDir, path.join(wtRoot, PROJECT, id), tenboxHome),
+    addOrigin: () => addOrigin(root, mainDir),
     remove: async () => {
       restoreEnv();
       await rm(root, { recursive: true, force: true });
@@ -53,7 +48,6 @@ interface TempPaths {
   tenboxHome: string;
 }
 
-/** A value of `undefined` removes the variable. */
 type EnvValues = Record<string, string | undefined>;
 
 function testEnv(paths: TempPaths): EnvValues {
@@ -71,7 +65,6 @@ function testEnv(paths: TempPaths): EnvValues {
   };
 }
 
-/** Sets the variables and returns the function that puts the old values back. */
 function setEnv(values: EnvValues): () => void {
   const previous = Object.fromEntries(Object.keys(values).map((key) => [key, process.env[key]]));
   applyEnv(values);
@@ -85,7 +78,6 @@ function applyEnv(values: EnvValues): void {
   }
 }
 
-/** `tenbox start` needs a committed `id:`; a manifest without one gets it here. */
 function withProjectId(text: string): string {
   if (/^id:/m.test(text) || text.trimStart().startsWith("{")) return text;
   const separator = text === "" || text.endsWith("\n") ? "" : "\n";
@@ -102,15 +94,10 @@ async function initRepo(mainDir: string, projectFiles: ProjectFiles): Promise<vo
   await git.run(["commit", "-q", "--allow-empty", "-m", "init"], mainDir);
 }
 
-async function addTaskWorktree(
-  mainDir: string,
-  taskWorktree: string,
-  tenboxHome: string,
-): Promise<string> {
-  const id = path.basename(taskWorktree);
-  await git.addWorktree({ mainDir, path: taskWorktree, branch: `feat/${id}`, base: MAIN_BRANCH });
-  const taskDir = path.join(tenboxHome, PROJECT, id);
-  await files.mkdir(taskDir);
-  await files.symlink(taskDir, path.join(taskWorktree, ".tenbox"));
-  return taskWorktree;
+async function addOrigin(root: string, mainDir: string): Promise<string> {
+  const origin = path.join(root, "origin.git");
+  await git.run(["init", "-q", "--bare", "-b", MAIN_BRANCH, origin], root);
+  await git.run(["remote", "add", "origin", origin], mainDir);
+  await git.run(["push", "-q", "origin", MAIN_BRANCH], mainDir);
+  return origin;
 }

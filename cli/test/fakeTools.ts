@@ -1,9 +1,7 @@
 import { type ProcessResult, processes } from "../infra/processes.ts";
 
-/** What a fake tool answers; a missing field is an empty output or exit 0. */
 type FakeAnswer = Partial<Omit<ProcessResult, "timedOut">>;
 
-/** A tool the CLI starts by name, answered in the test process: a fake script costs a bun start. */
 export type FakeTool = (args: string[]) => FakeAnswer | Promise<FakeAnswer>;
 
 const fakes = new Map<string, FakeTool>();
@@ -22,7 +20,6 @@ processes.run = async (cmd, options) => {
   };
 };
 
-/** Answers `name` until the test ends; a CLI run in a process of its own does not see it. */
 export function fakeTool(name: string, fake: FakeTool): void {
   fakes.set(name, fake);
 }

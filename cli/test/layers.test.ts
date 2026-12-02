@@ -5,11 +5,8 @@ const REPO_ROOT = path.resolve(import.meta.dir, "../..");
 const IMPORT_SPECIFIER = /(?:\bfrom\s*|\bimport\s*\(?\s*)["']([^"']+)["']/g;
 
 interface LayerRule {
-  /** Folder whose files are checked, relative to the repository root. */
   folder: string;
-  /** Folders a relative import may reach. */
   allowed: string[];
-  /** Extra folders that `*.test.ts` files may reach. */
   allowedInTests: string[];
 }
 

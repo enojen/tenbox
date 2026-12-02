@@ -3,6 +3,7 @@ import path from "node:path";
 import { outboxDir, taskClosed, taskStarted } from "../../domain/events.ts";
 import { projectId, taskId } from "../../domain/ids.ts";
 import { projectDir } from "../../domain/projects.ts";
+import { jsons, objects } from "../../domain/utils.ts";
 import { files } from "../infra/files.ts";
 import { exists } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
@@ -36,7 +37,7 @@ async function outboxEvents(): Promise<Record<string, unknown>[]> {
   const texts = await Promise.all(
     names.sort().map((name) => files.read(path.join(outbox(), name))),
   );
-  return texts.map((text) => JSON.parse(text ?? "null"));
+  return texts.map((text) => jsons.parse(text ?? "")).filter(objects.isRecord);
 }
 
 async function outboxTypes(): Promise<unknown[]> {
@@ -66,7 +67,7 @@ test("without TENPORT_URL and TENPORT_TOKEN nothing is sent or kept", async () =
   await setup();
   await events.send(started);
   const kept = await exists(outbox());
-  expect(tenport.posts()).toEqual([]);
+  expect(tenport.requests()).toEqual([]);
   expect(kept).toBe(false);
 });
 
@@ -74,11 +75,11 @@ test("an event goes to POST /events with the token, a v7 id and the time", async
   await setup();
   tenport.use();
   await events.send(started);
-  const [post] = tenport.posts();
+  const [post] = tenport.requests();
   const waiting = await outboxTypes();
   expect(post?.path).toBe("/events");
   expect(post?.authorization).toBe(`Bearer ${TENPORT_TOKEN}`);
-  expect(post?.events).toEqual([
+  expect(post?.body).toEqual([
     { ...started, id: expect.stringMatching(UUID_V7), at: expect.any(String) },
   ]);
   expect(waiting).toEqual([]);

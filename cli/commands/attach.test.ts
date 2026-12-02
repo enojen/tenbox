@@ -32,7 +32,7 @@ describe("tenbox attach", () => {
     ]);
     const run = await attach("attach", "T-1");
     const calls = await fake.calls();
-    expect([run.code, run.json]).toEqual([0, { ok: true, task: "T-1", session: "new" }]);
+    expect([run.exitCode, run.json]).toEqual([0, { ok: true, task: "T-1", session: "new" }]);
     expect(calls.map((call) => call.args)).toEqual([
       ["agents", "--json", "--cwd", real],
       ["attach", "new"],
@@ -44,7 +44,7 @@ describe("tenbox attach", () => {
     await fake.setSessions([{ id: "shell", cwd: real, kind: "interactive", startedAt: 5 }]);
     const run = await attach("attach", "T-1");
     const calls = await fake.calls();
-    expect([run.code, run.json.code]).toEqual([1, "no-session"]);
+    expect([run.exitCode, run.json.code]).toEqual([1, "no-session"]);
     expect(run.json.error).toContain("tenbox start T-1");
     expect(calls.map((call) => call.args[0])).toEqual(["agents"]);
   });

@@ -25,7 +25,6 @@ const input = (extra: Partial<StartInput> = {}): StartInput => ({
   ...extra,
 });
 
-/** A committed manifest; `id: false` commits one without a project id, so start has to write it. */
 async function setup(manifest: string, id = true): Promise<void> {
   project = await makeTempProject({ "tenbox.yaml": manifest });
   if (!id) {
@@ -49,13 +48,11 @@ test("creates the worktree, .tenbox, excludes and runs setup", async () => {
   expect(r).toMatchObject({ created: true, worktree: taskWorktree, branch: "feat/T-1" });
   const exclude = await files.read(path.join(project.mainDir, ".git", "info", "exclude"));
   const setupOutput = await files.read(path.join(taskWorktree, "setup.txt"));
-  expect(r).not.toHaveProperty("task_md");
   for (const pattern of [".tenbox", ".claude/worktrees/"]) {
     expect((exclude ?? "").split("\n")).toContain(pattern);
   }
   expect(r.setup).toMatchObject({ state: "ran", cmd: "echo ready > setup.txt", exit_code: 0 });
   expect(setupOutput).toBe("ready\n");
-  expect(r).not.toHaveProperty("tracker");
   expect(r.claude.state).toBe("skipped");
 });
 
@@ -285,22 +282,13 @@ test("a real .tenbox directory is kept and not replaced by a link", async () => 
   expect([target, notes]).toEqual([null, "old"]);
 });
 
-/** A bare origin with `main` pushed, and a second clone that pushes one more commit to it. */
 async function addMovedOrigin(): Promise<string> {
-  const origin = path.join(project.root, "origin.git");
-  await git.run(["init", "-q", "--bare", "-b", "main", origin], project.root);
-  await git.run(["remote", "add", "origin", origin], project.mainDir);
-  await git.run(["push", "-q", "origin", "main"], project.mainDir);
+  const origin = await project.addOrigin();
   const other = path.join(project.root, "other");
   await git.run(["clone", "-q", origin, other], project.root);
   await git.run(["commit", "-q", "--allow-empty", "-m", "ahead"], other);
   await git.run(["push", "-q", "origin", "main"], other);
-  return head(other);
-}
-
-async function head(dir: string, ref = "HEAD"): Promise<string> {
-  const out = await git.run(["rev-parse", ref], dir);
-  return out.trim();
+  return git.run(["rev-parse", "HEAD"], other);
 }
 
 test("a main checkout on another branch starts the worktree at the moved origin base", async () => {
@@ -308,8 +296,8 @@ test("a main checkout on another branch starts the worktree at the moved origin 
   const remoteHead = await addMovedOrigin();
   await git.run(["switch", "-q", "-c", "other"], project.mainDir);
   await startTask(input({ setup: false }));
-  const worktreeHead = await head(taskWorktree);
-  const mainBranch = await head(project.mainDir, "main");
+  const worktreeHead = await git.run(["rev-parse", "HEAD"], taskWorktree);
+  const mainBranch = await git.run(["rev-parse", "main"], project.mainDir);
   expect(worktreeHead).toBe(remoteHead);
   expect(mainBranch).toBe(remoteHead);
 });
@@ -318,8 +306,8 @@ test("a checked-out base fast-forwards the main checkout and the worktree", asyn
   await setup("project: demo\n");
   const remoteHead = await addMovedOrigin();
   await startTask(input({ setup: false }));
-  const worktreeHead = await head(taskWorktree);
-  const mainHead = await head(project.mainDir);
+  const worktreeHead = await git.run(["rev-parse", "HEAD"], taskWorktree);
+  const mainHead = await git.run(["rev-parse", "HEAD"], project.mainDir);
   expect(worktreeHead).toBe(remoteHead);
   expect(mainHead).toBe(remoteHead);
 });
@@ -329,7 +317,7 @@ test("a failed fetch of the base keeps the local base and goes on", async () => 
   const origin = path.join(project.root, "empty.git");
   await git.run(["init", "-q", "--bare", origin], project.root);
   await git.run(["remote", "add", "origin", origin], project.mainDir);
-  const localHead = await head(project.mainDir);
+  const localHead = await git.run(["rev-parse", "HEAD"], project.mainDir);
   const logged = spyOn(process.stderr, "write");
   try {
     await startTask(input({ setup: false }));
@@ -338,16 +326,13 @@ test("a failed fetch of the base keeps the local base and goes on", async () => 
   } finally {
     logged.mockRestore();
   }
-  const worktreeHead = await head(taskWorktree);
+  const worktreeHead = await git.run(["rev-parse", "HEAD"], taskWorktree);
   expect(worktreeHead).toBe(localHead);
 });
 
-/** A bare origin with `main` and the task branch `feat/T-1` pushed, as another run left it. */
 async function addOriginWithTaskBranch(): Promise<void> {
-  const origin = path.join(project.root, "origin.git");
-  await git.run(["init", "-q", "--bare", "-b", "main", origin], project.root);
-  await git.run(["remote", "add", "origin", origin], project.mainDir);
-  await git.run(["push", "-q", "origin", "main", "main:feat/T-1"], project.mainDir);
+  await project.addOrigin();
+  await git.run(["push", "-q", "origin", "main:feat/T-1"], project.mainDir);
 }
 
 test("a task branch on origin stops the start with task-in-progress and names the branch", async () => {

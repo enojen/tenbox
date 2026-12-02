@@ -144,7 +144,7 @@ cli/        tenbox CLI, entry cli/main.ts; cli/args.ts reads the command line
   infra/        the outside world: files, git, gh, shell, processes, env, log, clock, nodeErrors,
                 http, tenport (POST /events, the agents);
                 claude/ (background sessions, claudeFiles, credentials)
-  test/         tempProject.ts, cli.ts (runs the CLI in the test process, inProcess.ts, or as a process when a run is already in it, bundle.ts), hermetic.ts (no real claude, gh or docker in PATH), fakeTools.ts (a tool such as gh answered in the test process), the end-to-end test and the
+  test/         tempProject.ts, cli.ts (runs the CLI in the test process, inProcess.ts), hermetic.ts (no real claude, gh or docker in PATH), fakeTools.ts (a tool such as gh answered in the test process), the end-to-end test and the
                 layers test
 agents/     worker.md, reviewer.md
 skills/     tenbox/SKILL.md: when and how a session in any project uses tenbox

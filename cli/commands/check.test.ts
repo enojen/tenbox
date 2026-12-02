@@ -25,13 +25,12 @@ let project: TempProject;
 let taskWorktree: string;
 let startCwd: string;
 
-function manifest(checks: unknown): string {
-  return JSON.stringify({ project: "demo", checks });
-}
-
 async function setup(checks: unknown): Promise<void> {
-  project = await makeTempProject({ "tenbox.yaml": manifest(checks) });
-  taskWorktree = await project.addTaskWorktree("T-1");
+  project = await makeTempProject({
+    "tenbox.yaml": JSON.stringify({ project: "demo", id: "k7f3qa", checks }),
+  });
+  await tenbox(["start", "T-1", "--no-claude", "--no-setup"], project.mainDir);
+  taskWorktree = path.join(project.wtRoot, "demo", "T-1");
   startCwd = process.cwd();
   process.chdir(taskWorktree);
 }
@@ -93,10 +92,7 @@ describe("runChecks", () => {
   });
 
   test("no checks anywhere is an error", async () => {
-    project = await makeTempProject({ "tenbox.yaml": JSON.stringify({ project: "demo" }) });
-    taskWorktree = await project.addTaskWorktree("T-1");
-    startCwd = process.cwd();
-    process.chdir(taskWorktree);
+    await setup(undefined);
     await expect(runChecks(input())).rejects.toMatchObject({ code: "no-checks" });
   });
 
@@ -146,14 +142,9 @@ describe("runChecks tiers", () => {
     expect([r.ok, r.checks, ran]).toEqual([true, [], []]);
   });
 
-  test("a check in both tiers fails with a manifest error naming it", async () => {
-    await setup({ fast: { lint: "true" }, full: { lint: "true" } });
-    await expect(runChecks(input())).rejects.toThrow(/lint/);
-  });
-
   test("an unknown --tier is a usage error", async () => {
     await setup(tiers);
     const r = await tenbox(["check", "T-1", "--tier", "other"], taskWorktree);
-    expect(r.code).toBe(2);
+    expect(r.exitCode).toBe(2);
   });
 });

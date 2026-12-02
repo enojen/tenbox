@@ -2,7 +2,6 @@ import { spyOn } from "bun:test";
 import { stat } from "node:fs/promises";
 import { hasErrorCode } from "../infra/nodeErrors.ts";
 
-/** What `read` gave and what it wrote to stderr meanwhile. */
 export interface Captured<T> {
   value: T;
   stderr: string;

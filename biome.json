@@ -54,7 +54,7 @@
       "plugins": ["./rules/no-raw-git-in-application/rule.grit"]
     },
     {
-      "includes": ["**", "!**/*.test.ts", "!**/cli/infra/processes.ts", "!**/cli/test/cli.ts"],
+      "includes": ["**", "!**/*.test.ts", "!**/cli/infra/processes.ts"],
       "plugins": ["./rules/no-raw-spawn/rule.grit"]
     },
     {

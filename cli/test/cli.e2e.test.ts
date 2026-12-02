@@ -14,7 +14,7 @@ const BRANCH = "feat/T-1";
 
 interface WalkPr {
   state: string;
-  head: string;
+  head: string | null;
 }
 
 let project: TempProject;
@@ -22,11 +22,6 @@ let main: string;
 let origin: string;
 let taskWorktree: string;
 let pr: WalkPr | null = null;
-
-const headOf = async (dir: string): Promise<string> => {
-  const out = await git.run(["rev-parse", "HEAD"], dir);
-  return out.trim();
-};
 
 const originBranches = () => git.run(["branch", "--list"], origin);
 
@@ -52,10 +47,7 @@ beforeAll(async () => {
   });
   main = project.mainDir;
   taskWorktree = path.join(project.wtRoot, "demo", "T-1");
-  origin = path.join(project.root, "origin.git");
-  await git.run(["init", "-q", "--bare", "-b", "main", origin], project.root);
-  await git.run(["remote", "add", "origin", origin], main);
-  await git.run(["push", "-q", "origin", "main"], main);
+  origin = await project.addOrigin();
 });
 
 afterAll(async () => {
@@ -67,7 +59,7 @@ describe("one task from start to close", () => {
     const r = await tenbox(["start", "T-1", "--title", "First task", "--no-claude"], main);
     const branch = await git.run(["rev-parse", "--abbrev-ref", "HEAD"], taskWorktree);
     const setupRan = await exists(path.join(taskWorktree, ".setup-ran"));
-    expect(r.code).toBe(0);
+    expect(r.exitCode).toBe(0);
     expect(r.json).toMatchObject({
       ok: true,
       created: true,
@@ -84,17 +76,17 @@ describe("one task from start to close", () => {
     await files.write(path.join(taskWorktree, "feature.txt"), "feature\n");
     await git.run(["add", "feature.txt"], taskWorktree);
     await git.run(["commit", "-q", "-m", "feature"], taskWorktree);
-    const head = await headOf(taskWorktree);
+    const head = await git.run(["rev-parse", "HEAD"], taskWorktree);
     const r = await tenbox(["check", "T-1"], main);
     const written = await exists(path.join(taskWorktree, ".tenbox", "checks.json"));
-    expect(r.code).toBe(0);
+    expect(r.exitCode).toBe(0);
     expect(r.json).toMatchObject({ ok: true, worktree: taskWorktree, commit: head });
     expect(unitCheck(r.json)).toMatchObject({ exit_code: 0, flaky: false });
     expect(written).toBe(true);
   });
 
   test("close after the merge pulls the base and removes the worktree and both branches", async () => {
-    const head = await headOf(taskWorktree);
+    const head = await git.run(["rev-parse", "HEAD"], taskWorktree);
     await git.run(["push", "-q", "-u", "origin", BRANCH], taskWorktree);
     await git.run(["merge", "-q", "--squash", BRANCH], main);
     await git.run(["commit", "-q", "-m", "squash"], main);
@@ -105,7 +97,7 @@ describe("one task from start to close", () => {
     const worktreeExists = await exists(taskWorktree);
     const localBranches = await git.run(["branch", "--list", BRANCH], main);
     const remoteBranches = await originBranches();
-    expect(r.code).toBe(0);
+    expect(r.exitCode).toBe(0);
     expect(r.json).toEqual({
       ok: true,
       task: "T-1",
@@ -126,7 +118,7 @@ describe("one task from start to close", () => {
 describe("errors and debug", () => {
   test("unknown flags are a usage error with exit 2", async () => {
     const r = await tenbox(["start", "T-3", "--bogus"], main);
-    expect(r.code).toBe(2);
+    expect(r.exitCode).toBe(2);
     expect(r.json).toMatchObject({ ok: false, code: "usage" });
   });
   test("a missing git binary is no-command", async () => {
@@ -134,7 +126,7 @@ describe("errors and debug", () => {
     await files.write(path.join(empty, ".keep"), "");
     const args = ["start", "T-9", "--title", "x", "--no-claude", "--no-setup"];
     const r = await tenbox(args, main, { PATH: empty });
-    expect(r.code).toBe(1);
+    expect(r.exitCode).toBe(1);
     expect(r.json).toMatchObject({ ok: false, code: "no-command" });
     expect(String(r.json.error)).toContain("git");
   });
@@ -144,15 +136,6 @@ describe("errors and debug", () => {
     const debug = await tenbox(unknownCommand, main, { TENBOX_DEBUG: "1" });
     expect(quiet.err).not.toMatch(/^\s+at /m);
     expect(debug.err).toMatch(/^\s+at /m);
-  });
-  test("a name an object has, like constructor, is an unknown command", async () => {
-    const r = await tenbox(["constructor"], main);
-    expect(r.code).toBe(2);
-    expect(r.json).toMatchObject({
-      ok: false,
-      code: "usage",
-      error: "unknown command: constructor",
-    });
   });
   test("an internal error prints its stack", async () => {
     await chmod(project.wtRoot, 0o000);

@@ -29,7 +29,6 @@ function groupExists(pid: number): boolean {
   }
 }
 
-/** Killed children stay in the group until init reaps them, so poll. */
 async function groupGone(pid: number): Promise<boolean> {
   const deadline = performance.now() + MAX_WAIT_MS;
   while (performance.now() < deadline) {
