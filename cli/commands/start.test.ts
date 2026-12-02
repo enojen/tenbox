@@ -7,7 +7,6 @@ import { manifests } from "../application/manifests.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
 import { type FakeClaude, makeFakeClaude } from "../test/cli.ts";
-import { fakeTool } from "../test/fakeTools.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
 import { type StartInput, startTask } from "./start.ts";
 
@@ -373,45 +372,22 @@ async function addOriginWithTaskBranch(): Promise<void> {
   await git.run(["push", "-q", "origin", "main", "main:feat/T-1"], project.mainDir);
 }
 
-const OPEN_PR = {
-  number: 7,
-  url: "https://github.com/o/r/pull/7",
-  isDraft: false,
-  state: "OPEN",
-  body: "",
-  headRefName: "feat/T-1",
-};
-
-const ghPrList = (prs: object[]) => () => ({ stdout: JSON.stringify(prs) });
-
-test("a task branch on origin with an open PR stops the start with task-in-progress", async () => {
+test("a task branch on origin stops the start with task-in-progress and names the branch", async () => {
   await setup("project: demo\n");
   await addOriginWithTaskBranch();
-  fakeTool("gh", ghPrList([OPEN_PR]));
-  await expect(startTask(input({ setup: false }))).rejects.toMatchObject({
-    code: "task-in-progress",
-    message: expect.stringContaining("https://github.com/o/r/pull/7"),
-    details: { branch: "feat/T-1", pr: "https://github.com/o/r/pull/7" },
-  });
-  const made = await files.isDir(taskWorktree);
-  expect(made).toBe(false);
-});
-
-test("a task branch on origin with no open PR stops the start and names the branch", async () => {
-  await setup("project: demo\n");
-  await addOriginWithTaskBranch();
-  fakeTool("gh", ghPrList([{ ...OPEN_PR, state: "CLOSED" }]));
-  await expect(startTask(input({ setup: false }))).rejects.toMatchObject({
+  const start = startTask(input({ setup: false }));
+  await expect(start).rejects.toMatchObject({
     code: "task-in-progress",
     message: expect.stringContaining("feat/T-1"),
-    details: { branch: "feat/T-1", pr: null },
   });
+  await expect(start).rejects.toHaveProperty("details", { branch: "feat/T-1" });
+  const made = await files.isDir(taskWorktree);
+  expect(made).toBe(false);
 });
 
 test("--force starts a task whose branch is on origin", async () => {
   await setup("project: demo\n");
   await addOriginWithTaskBranch();
-  fakeTool("gh", ghPrList([OPEN_PR]));
   const r = await startTask(input({ setup: false, force: true }));
   expect(r.created).toBe(true);
 });

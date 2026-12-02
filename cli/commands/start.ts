@@ -13,7 +13,6 @@ import { setups } from "../application/setups.ts";
 import { worktrees } from "../application/worktrees/index.ts";
 import { env } from "../infra/env.ts";
 import { files } from "../infra/files.ts";
-import { GH_STATE, gh } from "../infra/gh.ts";
 import { git } from "../infra/git.ts";
 import { log } from "../infra/log.ts";
 import type { StartResult } from "./results.ts";
@@ -77,11 +76,6 @@ interface ProgressTarget {
   branch: string;
 }
 
-/**
- * A new task worktree whose branch is already on `origin` would work beside another run:
- * `task-in-progress`, with the open PR of that branch when `gh` finds one. A worktree that
- * exists is this run's own; a project without `origin` has no other run.
- */
 async function assertNotInProgress(target: ProgressTarget): Promise<void> {
   const { id, mainDir, taskWorktree, branch } = target;
   const exists = await files.isDir(taskWorktree);
@@ -90,8 +84,7 @@ async function assertNotInProgress(target: ProgressTarget): Promise<void> {
   if (origin === null) return;
   const onOrigin = await findOnOrigin(mainDir, branch);
   if (!onOrigin) return;
-  const pr = await findOpenPr(mainDir, branch);
-  throw taskInProgressError(id, branch, pr);
+  throw taskInProgressError(id, branch);
 }
 
 /** A failed `ls-remote` is one stderr line and counts as no branch, as a failed fetch does. */
@@ -102,17 +95,5 @@ async function findOnOrigin(mainDir: string, branch: string): Promise<boolean> {
     if (!(e instanceof TenboxError)) throw e;
     log(`tenbox start: git ls-remote origin ${branch} failed (${e.message}), not checked`);
     return false;
-  }
-}
-
-/** The URL of the open PR of the branch; null without one or when `gh` cannot answer. */
-async function findOpenPr(mainDir: string, branch: string): Promise<string | null> {
-  try {
-    const pr = await gh.findByBranch(mainDir, branch);
-    return pr?.state === GH_STATE.open ? pr.url : null;
-  } catch (e) {
-    if (!(e instanceof TenboxError)) throw e;
-    log(`tenbox start: no PR info: ${e.message}`);
-    return null;
   }
 }

@@ -7,15 +7,6 @@ export const GH_STATE = { open: "OPEN", closed: "CLOSED", merged: "MERGED" } as 
 
 export type GhPrState = (typeof GH_STATE)[keyof typeof GH_STATE];
 
-interface TaskPr {
-  number: number;
-  url: string;
-  draft: boolean;
-  state: GhPrState;
-  /** The head branch of the PR, as GitHub names it. */
-  branch: string;
-}
-
 /** The repository of the issues, `owner/name`; `gh` runs in `dir`. */
 export interface IssueTarget {
   dir: string;
@@ -45,42 +36,13 @@ export const gh = {
   findPr,
   isMergedAt,
   countParents,
-  findByBranch,
   createIssue,
   listLabels,
   createLabel,
   canLabel,
 };
 
-const PR_FIELDS = "number,url,isDraft,state,body,headRefName";
-
-const ListedPrSchema = z.object({
-  number: z.number(),
-  url: z.string(),
-  isDraft: z.boolean(),
-  state: z.enum(GH_STATE),
-  body: z.string(),
-  headRefName: z.string(),
-});
-
-/** The output of `gh pr list --json number,url,isDraft,state,body,headRefName`. */
-const PrListSchema = z.array(ListedPrSchema);
-
-type ListedPr = z.infer<typeof ListedPrSchema>;
-
-const toTaskPr = (pr: ListedPr): TaskPr => ({
-  number: pr.number,
-  url: pr.url,
-  draft: pr.isDraft,
-  state: pr.state,
-  branch: pr.headRefName,
-});
-
-/** The open PR first: a closed PR with the same branch is old. */
-const pickPr = (prs: ListedPr[]): ListedPr | undefined =>
-  prs.find((pr) => pr.state === GH_STATE.open) ?? prs[0];
-
-/** `gh pr list` shows 30 by default. */
+/** `gh label list` shows 30 by default. */
 const LIST_LIMIT = "100";
 
 /** The output of `gh pr view --json state,headRefOid,mergeCommit,createdAt,mergedAt`. */
@@ -142,13 +104,6 @@ async function countParents(dir: string, sha: string): Promise<number> {
   const parents = Number(out);
   if (!Number.isInteger(parents)) throw ghError("api", `not a parent count: ${out}`);
   return parents;
-}
-
-async function findByBranch(dir: string, branch: string): Promise<TaskPr | null> {
-  const args = ["pr", "list", "--head", branch, "--state", "all", "--json", PR_FIELDS];
-  const out = await run(args, dir);
-  const pr = pickPr(checkOutput({ schema: PrListSchema, subcommand: "pr list", stdout: out }));
-  return pr === undefined ? null : toTaskPr(pr);
 }
 
 const repoArgs = (target: IssueTarget): string[] => ["--repo", target.repo];
