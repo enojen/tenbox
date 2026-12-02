@@ -428,7 +428,7 @@ const CiDetailsSchema = z.object({ ci: z.object({ state: z.string() }) });
 test("--wait puts the CI checks on the result of the pushed PR", async () => {
   await commit(taskWorktree, "b.txt");
   const gh = await installGh();
-  await gh.setChecks("lint\tpass\t1m\thttps://x/1\nunit\tpass\t2m\thttps://x/2\n", 0);
+  await gh.setChecks("lint\tpass\t1m\thttps://x/1\textra\n\nunit\tpass\t2m\thttps://x/2\n", 0);
   const run = await tenbox(["pr", "T-1", "--force", "--wait"], project.mainDir, gh.env);
   expect([run.code, run.json.ok, run.json.state]).toEqual([0, true, "created"]);
   expect(run.json.ci).toEqual({

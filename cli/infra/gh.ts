@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { TenboxError } from "../../domain/errors/index.ts";
 import { ghError } from "../../domain/errors/tools.ts";
-import { type CiCheck, parseCiChecks } from "../../domain/prs.ts";
+import type { CiCheck } from "../../domain/prs.ts";
 import { jsons } from "../../domain/utils.ts";
 import { processes } from "./processes.ts";
 
@@ -108,10 +108,10 @@ const PrViewSchema = z.object({
   createdAt: z.iso.datetime(),
   mergedAt: z.iso.datetime().nullish(),
 });
-type PrState = z.infer<typeof PrViewSchema>;
+type PrView = z.infer<typeof PrViewSchema>;
 
 /** Merged at exactly this head: a commit after the PR head is not on GitHub. */
-function isMergedAt(pr: PrState, head: string): boolean {
+function isMergedAt(pr: PrView, head: string): boolean {
   return pr.state === GH_STATE.merged && pr.headRefOid === head;
 }
 
@@ -140,7 +140,7 @@ async function run(args: string[], cwd: string): Promise<string> {
 }
 
 /** The PR of the branch, or null when there is none or `gh` cannot answer (missing, no login). */
-async function findPr(dir: string, branch: string): Promise<PrState | null> {
+async function findPr(dir: string, branch: string): Promise<PrView | null> {
   const args = ["pr", "view", branch, "--json", "state,headRefOid,mergeCommit,createdAt,mergedAt"];
   try {
     const result = await processes.run(["gh", ...args], { cwd: dir });
@@ -186,6 +186,16 @@ async function markReady(dir: string, number: number): Promise<void> {
 }
 
 const NO_CHECKS = "no checks reported";
+
+function parseCiChecks(stdout: string): CiCheck[] {
+  return stdout
+    .split(/\r?\n/)
+    .filter((l) => l.trim() !== "")
+    .map((l) => {
+      const [name = "", state = "", time = "", url = ""] = l.split("\t");
+      return { name, state, time, url };
+    });
+}
 
 /**
  * The CI checks of a PR. gh exits 1 when a check failed and 8 while one is pending: both come
