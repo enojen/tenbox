@@ -117,7 +117,7 @@ test("starts claude --bg in the task worktree with the Tenbox plugin, the worker
     "--agent",
     "tenbox:worker",
     "--permission-mode",
-    "acceptEdits",
+    "auto",
     "-n",
     "tenbox-T-1",
     "--",
