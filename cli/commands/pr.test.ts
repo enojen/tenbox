@@ -13,6 +13,7 @@ import {
   startFakeTenport,
   TENPORT_TOKEN,
 } from "../test/tenport.ts";
+import { runSubagentStopHook } from "./hook.ts";
 
 const USAGE_EXIT = 2;
 const FAILURE_EXIT = 1;
@@ -92,7 +93,7 @@ const DESCRIPTION = [
   "",
   "## New words",
   "",
-  "No new words: Tenbox does not record them yet.",
+  "No new words.",
   "",
   "## Try",
   "",
@@ -100,7 +101,7 @@ const DESCRIPTION = [
   "",
   "## Review",
   "",
-  "No review: Tenbox does not record the review yet.",
+  "No review was recorded.",
 ].join("\n");
 
 test("after a gate.passed at HEAD it sends the description of the records and prints the new draft PR", async () => {
@@ -147,6 +148,69 @@ test("without records each section says that nothing was recorded", async () => 
   expect(description).toContain("## Decisions\n\nNo decision was recorded.");
   expect(description).toContain("## Proofs\n\nNo proof was recorded.");
   expect(description).toContain("## Try\n\nNo Try record was written.");
+});
+
+async function writeReview(review: object): Promise<void> {
+  const message = `Review.\n\`\`\`json\n${JSON.stringify(review)}\n\`\`\``;
+  await writeReviewMessage(message);
+}
+
+async function writeReviewMessage(message: string): Promise<void> {
+  const input = {
+    cwd: taskWorktree,
+    agent_type: "tenbox:reviewer",
+    last_assistant_message: message,
+  };
+  await runSubagentStopHook(JSON.stringify(input));
+}
+
+test("the new words of every review and the last review go into New words and Review", async () => {
+  const slot = { word: "slot", meaning: "a free time of a room" };
+  const item = { file: "a.ts", lines: "1", reason: "a stays 1 after the cancel" };
+  const finding = { title: "Old slots stay", why: "w", what: "x", done: "d" };
+  await writeReview({
+    items: [{ file: "b.ts", reason: "fixed" }],
+    new_words: [slot],
+    findings: [],
+  });
+  await writeReview({ items: [item], new_words: [], findings: [finding] });
+  await writeGateAtHead();
+
+  await tenbox(["pr", "T-1"], taskWorktree, env);
+
+  const { description } = SentPullRequestSchema.parse(pullRequests()[0]?.body);
+  expect(description).toContain("## New words\n\n- `slot`: a free time of a room\n");
+  expect(description).toEndWith(
+    [
+      "## Review",
+      "",
+      "Reviews: 2.",
+      "",
+      "Open items of the last review:",
+      "- a.ts:1: a stays 1 after the cancel",
+      "",
+      "Findings outside the task:",
+      "- Old slots stay. Why: w What: x Done when: d",
+    ].join("\n"),
+  );
+});
+
+test("a last review without a JSON block shows its text", async () => {
+  await writeReviewMessage("No bugs.\nAll good.");
+  await writeGateAtHead();
+
+  await tenbox(["pr", "T-1"], taskWorktree, env);
+
+  const { description } = SentPullRequestSchema.parse(pullRequests()[0]?.body);
+  expect(description).toEndWith(
+    [
+      "Reviews: 1.",
+      "",
+      "The last review ended without a JSON block. Its text:",
+      "> No bugs.",
+      "> All good.",
+    ].join("\n"),
+  );
 });
 
 test("without a gate.passed it is no-gate and sends nothing", async () => {

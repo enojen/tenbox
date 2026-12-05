@@ -1,7 +1,16 @@
 import { noHeadError } from "../../domain/errors/checks.ts";
 import { noGateError } from "../../domain/errors/events.ts";
 import { dirtyBeforePullRequestError } from "../../domain/errors/worktrees.ts";
-import { type FoldedState, foldEvents, type Proof } from "../../domain/events.ts";
+import {
+  type Finding,
+  type FoldedState,
+  foldEvents,
+  type NewWord,
+  newWords,
+  type Proof,
+  type Review,
+  reviewItemLine,
+} from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
 import { taskDirLink } from "../../domain/taskDirs.ts";
 import { events } from "../application/events.ts";
@@ -44,9 +53,9 @@ function pullRequestDescription(state: FoldedState): string {
     section("Intent", intentLines(state)),
     section("Decisions", listLines(state.decisions, "No decision was recorded.")),
     section("Proofs", listLines(state.proofs.map(proofLine), "No proof was recorded.")),
-    section("New words", ["No new words: Tenbox does not record them yet."]),
+    section("New words", listLines(newWords(state).map(newWordLine), "No new words.")),
     section("Try", [tryLine(state)]),
-    section("Review", ["No review: Tenbox does not record the review yet."]),
+    section("Review", reviewLines(state.reviews)),
   ].join("\n\n");
 }
 
@@ -80,6 +89,32 @@ function bullets(items: string[]): string[] {
 function proofLine(proof: Proof): string {
   const { behaviour, file, test, failure } = proof;
   return `${behaviour}: ${code(test)} in ${code(file)}; before the change it failed: ${failure}`;
+}
+
+function newWordLine(newWord: NewWord): string {
+  return `${code(newWord.word)}: ${newWord.meaning}`;
+}
+
+function reviewLines(reviews: Review[]): string[] {
+  const last = reviews.at(-1);
+  if (last === undefined) return ["No review was recorded."];
+  return [
+    `Reviews: ${reviews.length}.`,
+    ...lastReviewText(last),
+    ...titledList("Open items of the last review:", last.items.map(reviewItemLine)),
+    ...titledList("Findings outside the task:", last.findings.map(findingLine)),
+  ];
+}
+
+function lastReviewText(review: Review): string[] {
+  if (review.text === undefined) return [];
+  const quoted = review.text.split("\n").map((line) => `> ${line}`);
+  return ["", "The last review ended without a JSON block. Its text:", ...quoted];
+}
+
+function findingLine(finding: Finding): string {
+  const { title, why, what, done } = finding;
+  return `${title}. Why: ${why} What: ${what} Done when: ${done}`;
 }
 
 function tryLine(state: FoldedState): string {

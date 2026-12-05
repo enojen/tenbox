@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [{ "type": "command", "command": "tenbox hook session-start" }]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "matcher": "tenbox:reviewer",
+        "hooks": [{ "type": "command", "command": "tenbox hook subagent-stop" }]
+      }
+    ]
+  }
+}

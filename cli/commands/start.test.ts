@@ -96,7 +96,7 @@ async function useFakeClaude(): Promise<FakeClaude> {
   return fake;
 }
 
-test("starts claude --bg with the Tenbox skill in the task worktree", async () => {
+test("starts claude --bg in the task worktree with the Tenbox plugin, the worker agent and the skill", async () => {
   await setup("project: demo\n");
   const fake = await useFakeClaude();
   const r = await startTask(input({ claude: true, setup: false }));
@@ -112,10 +112,16 @@ test("starts claude --bg with the Tenbox skill in the task worktree", async () =
     "sonnet",
     "--add-dir",
     dir,
+    "--plugin-dir",
+    path.resolve(import.meta.dir, "..", ".."),
+    "--agent",
+    "tenbox:worker",
+    "--permission-mode",
+    "acceptEdits",
     "-n",
     "tenbox-T-1",
     "--",
-    "/tenbox T-1",
+    "/tenbox:tenbox T-1",
   ]);
 });
 

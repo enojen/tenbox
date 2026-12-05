@@ -2,7 +2,12 @@ import { expect, test } from "bun:test";
 import type { FoldedState, LastCheck } from "./events.ts";
 import { taskId } from "./ids.ts";
 import { mergeManifest } from "./manifests.ts";
-import { readSessionStartInput, sessionName, sessionStartContext } from "./sessions.ts";
+import {
+  readSessionStartInput,
+  readSubagentStopInput,
+  sessionName,
+  sessionStartContext,
+} from "./sessions.ts";
 
 test("sessionName fills the default template and a custom one", () => {
   const custom = mergeManifest([
@@ -21,6 +26,7 @@ const empty: FoldedState = {
   lastFastCheck: null,
   lastNote: null,
   tryRecord: null,
+  reviews: [],
   gates: [],
   reviewSinceGate: false,
   pullRequestSinceGate: false,
@@ -42,6 +48,30 @@ test("the hook input needs session_id, source and cwd", () => {
   );
 });
 
+test("the subagent-stop input needs cwd; agent_type and last_assistant_message may be missing", () => {
+  const input = {
+    cwd: "/wt/demo/TEN-1",
+    agent_type: "tenbox:reviewer",
+    last_assistant_message: "m",
+  };
+  expect(readSubagentStopInput(JSON.stringify(input))).toEqual(input);
+  expect(readSubagentStopInput('{"cwd":"/wt"}')).toEqual({ cwd: "/wt" });
+  expect(() => readSubagentStopInput('{"agent_type":"x"}')).toThrow(
+    expect.objectContaining({ code: "usage" }),
+  );
+});
+
+test("the context shows the number of reviews and the open items of the last one", () => {
+  const item = { file: "a.ts", lines: "3", reason: "r" };
+  const reviews = [
+    { items: [{ file: "old.ts", reason: "fixed" }], new_words: [], findings: [] },
+    { items: [item], new_words: [], findings: [] },
+  ];
+  expect(context({ ...empty, reviews })).toContain(
+    ["Reviews: 2", "Open items of the last review:", "- a.ts:3: r"].join("\n"),
+  );
+});
+
 test("the context of a task with no records says so and asks for the intent", () => {
   expect(context(empty)).toBe(
     [
@@ -51,6 +81,7 @@ test("the context of a task with no records says so and asks for the intent", ()
       "Last check: none",
       "Last note: none",
       "Try: not written",
+      "Reviews: none",
       "Next step: write the intent: tenbox record intent TEN-1 --goal G [--behaviour B]... [--new-file P]...",
     ].join("\n"),
   );
@@ -76,6 +107,7 @@ test("the context shows each record, and the next step follows the first gap", (
       "Last check: fast at abc, failed: unit: failed",
       "Last note: none",
       "Try: not written",
+      "Reviews: none",
       'Next step: prove "frees the slot", a red test first: tenbox proof TEN-1 --behaviour B --file F --test T --failure X',
     ].join("\n"),
   );
@@ -96,7 +128,9 @@ test("after the proofs the next step follows the gaps of the gate, then the gate
   expect(lastLine(proved)).toBe(
     "Next step: run the fast checks at HEAD until they pass: tenbox check TEN-1",
   );
-  expect(lastLine(checked)).toBe("Next step: review the diff with the reviewer subagent");
+  expect(lastLine(checked)).toBe(
+    "Next step: review the diff with the reviewer subagent tenbox:reviewer",
+  );
   expect(lastLine(reviewed)).toBe("Next step: write Try: tenbox try write TEN-1 --none --reason R");
   expect(lastLine(tried)).toBe("Next step: write a note: tenbox record note TEN-1 --text T");
   expect(lastLine(noted)).toBe("Next step: pass the gate: tenbox done TEN-1");

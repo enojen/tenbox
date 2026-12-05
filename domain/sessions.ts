@@ -9,11 +9,17 @@ import {
   type LastCheck,
   NEXT_STEP,
   nextStep,
+  type Review,
+  reviewItemLine,
   unprovedBehaviours,
 } from "./events.ts";
 import type { TaskId } from "./ids.ts";
 import { fillNameTemplate, type Names } from "./manifests.ts";
 import { jsons } from "./utils.ts";
+
+export const PLUGIN_AGENT = { worker: "tenbox:worker", reviewer: "tenbox:reviewer" } as const;
+
+export const WORKER_PROMPT_COMMAND = "/tenbox:tenbox";
 
 export function sessionName(names: Names, id: TaskId): string {
   return fillNameTemplate(names.session, id);
@@ -28,7 +34,23 @@ const SessionStartInputSchema = z.looseObject({
 export type SessionStartInput = z.infer<typeof SessionStartInputSchema>;
 
 export function readSessionStartInput(text: string): SessionStartInput {
-  const result = jsons.check(SessionStartInputSchema, text);
+  return readHookInput(SessionStartInputSchema, text);
+}
+
+const SubagentStopInputSchema = z.looseObject({
+  cwd: z.string(),
+  agent_type: z.string().exactOptional(),
+  last_assistant_message: z.string().exactOptional(),
+});
+
+export type SubagentStopInput = z.infer<typeof SubagentStopInputSchema>;
+
+export function readSubagentStopInput(text: string): SubagentStopInput {
+  return readHookInput(SubagentStopInputSchema, text);
+}
+
+function readHookInput<T>(schema: z.ZodType<T>, text: string): T {
+  const result = jsons.check(schema, text);
   if (!result.ok) throw usageError(`hook input: ${result.issues.join("; ")}`);
   return result.value;
 }
@@ -46,6 +68,7 @@ export function sessionStartContext(taskState: TaskState): string {
     checkLine(state.lastCheck),
     `Last note: ${state.lastNote ?? "none"}`,
     `Try: ${state.tryRecord === null ? "not written" : `no Try: ${state.tryRecord.reason}`}`,
+    ...reviewLines(state.reviews),
     `Next step: ${workerNextStep(taskState)}`,
   ].join("\n");
 }
@@ -60,6 +83,15 @@ function intentLines(state: FoldedState): string[] {
     `Intent: ${state.intent.goal}`,
     ...listLines("Behaviours", behaviours),
     ...listLines("New files", state.intent.new_files),
+  ];
+}
+
+function reviewLines(reviews: Review[]): string[] {
+  const last = reviews.at(-1);
+  if (last === undefined) return ["Reviews: none"];
+  return [
+    `Reviews: ${reviews.length}`,
+    ...listLines("Open items of the last review", last.items.map(reviewItemLine)),
   ];
 }
 
@@ -92,7 +124,7 @@ function gapStep(taskState: TaskState, gap: GateGap): string {
     [GATE_GAP.proof]: `prove "${unproved}", a red test first: tenbox proof ${task} --behaviour B --file F --test T --failure X`,
     [GATE_GAP.cleanWorktree]: "commit the changes: the gate needs a clean task worktree",
     [GATE_GAP.fastCheck]: `run the fast checks at HEAD until they pass: tenbox check ${task}`,
-    [GATE_GAP.review]: "review the diff with the reviewer subagent",
+    [GATE_GAP.review]: `review the diff with the reviewer subagent ${PLUGIN_AGENT.reviewer}`,
     [GATE_GAP.try]: `write Try: tenbox try write ${task} --none --reason R`,
     [GATE_GAP.note]: `write a note: tenbox record note ${task} --text T`,
   };

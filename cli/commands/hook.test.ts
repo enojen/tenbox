@@ -5,7 +5,7 @@ import { tenbox } from "../test/cli.ts";
 import { readEventLog } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
 import { startFakeTenport } from "../test/tenport.ts";
-import { runSessionStartHook } from "./hook.ts";
+import { runSessionStartHook, runSubagentStopHook } from "./hook.ts";
 
 let project: TempProject;
 let taskWorktree: string;
@@ -51,6 +51,7 @@ test("session-start writes session.started and prints the folded state with the 
         "Last check: none",
         "Last note: none",
         "Try: not written",
+        "Reviews: none",
         'Next step: prove "b", a red test first: tenbox proof T-1 --behaviour B --file F --test T --failure X',
       ].join("\n"),
     },
@@ -89,6 +90,46 @@ test("a hook input without session_id, source or cwd is a usage error", async ()
   await expect(runSessionStartHook('{"source":"startup"}')).rejects.toMatchObject({
     code: "usage",
   });
+});
+
+const REVIEW = { items: [{ file: "a.ts", reason: "r" }], new_words: [], findings: [] };
+const REVIEW_MESSAGE = `Done.\n\`\`\`json\n${JSON.stringify(REVIEW)}\n\`\`\``;
+
+const stopInput = (cwd: string, agentType = "tenbox:reviewer") =>
+  JSON.stringify({
+    session_id: "s-1",
+    cwd,
+    agent_type: agentType,
+    hook_event_name: "SubagentStop",
+    last_assistant_message: REVIEW_MESSAGE,
+  });
+
+const eventTypes = async () => {
+  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
+  return logged.map((event) => event?.type);
+};
+
+test("subagent-stop of the reviewer writes review.finished from its last JSON block", async () => {
+  await setup();
+  const output = await runSubagentStopHook(stopInput(taskWorktree));
+  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
+  expect(output).toEqual({});
+  expect(logged.at(-1)).toMatchObject({
+    type: "review.finished",
+    project: "k7f3qa",
+    task: "T-1",
+    ...REVIEW,
+  });
+  expect(logged.at(-1)).not.toHaveProperty("text");
+});
+
+test("subagent-stop of another subagent, or outside a task worktree, prints {} and writes nothing", async () => {
+  await setup();
+  const other = await runSubagentStopHook(stopInput(taskWorktree, "general-purpose"));
+  const inMain = await runSubagentStopHook(stopInput(project.mainDir));
+  const types = await eventTypes();
+  expect([other, inMain]).toEqual([{}, {}]);
+  expect(types).toEqual(["task.started"]);
 });
 
 test("an unknown hook is a usage error", async () => {

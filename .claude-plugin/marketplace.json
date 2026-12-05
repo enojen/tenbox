@@ -1,0 +1,14 @@
+{
+  "name": "tenbox",
+  "owner": {
+    "name": "enojen"
+  },
+  "description": "Tenbox, a small CLI on top of Claude Code for one tracker task, as a Claude Code plugin.",
+  "plugins": [
+    {
+      "name": "tenbox",
+      "source": "./",
+      "description": "The Tenbox skill, the worker and reviewer agents, and the hooks that write the events of a task."
+    }
+  ]
+}
