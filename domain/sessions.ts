@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { FailedState } from "./errors/index.ts";
 import { usageError } from "./errors/usage.ts";
 import {
   type FoldedState,
@@ -55,13 +56,22 @@ function readHookInput<T>(schema: z.ZodType<T>, text: string): T {
   return result.value;
 }
 
+interface TaskText {
+  title: string;
+  description: string | null;
+}
+
+export type TaskTextState = TaskText | FailedState;
+
 export interface TaskState extends GateInput {
   task: TaskId;
+  taskText: TaskTextState;
 }
 
 export function sessionStartContext(taskState: TaskState): string {
-  const { task, state } = taskState;
+  const { task, state, taskText } = taskState;
   return [
+    ...taskTextLines(task, taskText),
     `Tenbox task ${task}: the folded state of its events.`,
     ...intentLines(state),
     ...listLines("Decisions", state.decisions),
@@ -71,6 +81,15 @@ export function sessionStartContext(taskState: TaskState): string {
     ...reviewLines(state.reviews),
     `Next step: ${workerNextStep(taskState)}`,
   ].join("\n");
+}
+
+function taskTextLines(task: TaskId, taskText: TaskTextState): string[] {
+  if (typeof taskText === "string")
+    return [`Task ${task}: could not be read from Tenport (${taskText}); go on without it.`];
+  const { title, description } = taskText;
+  const descriptionLines =
+    description === null ? ["Description: none"] : ["Description:", description];
+  return [`Task ${task}: ${title}`, ...descriptionLines];
 }
 
 function intentLines(state: FoldedState): string[] {

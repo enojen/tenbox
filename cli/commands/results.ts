@@ -4,6 +4,7 @@ import type { NextStep, TenportEvent } from "../../domain/events.ts";
 import type { SessionStartInfo, SessionStopState } from "../application/sessions.ts";
 import type { SetupResult } from "../application/setups.ts";
 import type { BranchDeleteState, WorktreeRemoveState } from "../application/worktrees/index.ts";
+import type { Comment } from "../infra/tenport.ts";
 
 export interface StartResult {
   ok: true;
@@ -134,4 +135,13 @@ export interface NextResult {
   task: string;
   step: NextStep;
   claude: SessionStartInfo;
+}
+
+export interface TaskResult {
+  ok: true;
+  task: string;
+  title: string;
+  description: string | null;
+  url: string;
+  comments: Comment[];
 }

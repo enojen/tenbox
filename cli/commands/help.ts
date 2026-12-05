@@ -133,6 +133,18 @@ Output: { ok, task, event }; writes the event try.written { none, reason }.
 Example:
   tenbox try write TEN-301 --none --reason "no HTTP change"`,
 
+  task: `Reads the task from the tracker of the project, through Tenport. Tenbox never reads the
+tracker itself: the worker agent reads its task here, never with gh.
+
+show <id>       GET /tasks/<id>?project=<project id of tenbox.yaml>
+
+Output: { ok, task, title, description, url, comments }
+  description is null when the task has none; comments are as Tenport gives them,
+  { author, date, body }, oldest first. Without TENPORT_URL and TENPORT_TOKEN it is no-tenport.
+
+Example:
+  tenbox task show TEN-301`,
+
   pr: `Opens the PR of the task through Tenport, or updates the open one. Run it after tenbox done:
 it needs a clean task worktree and a gate.passed event at HEAD.
 
@@ -182,8 +194,10 @@ Example:
   hook: `The Claude Code hooks of Tenbox. Each reads the hook input as JSON on stdin.
 
 session-start   writes the event session.started { session, source } from the session_id and
-                source of the input, and prints the folded state of the task's events and the
-                next step in hookSpecificOutput.additionalContext. Outside a task worktree
+                source of the input, and prints the title and the description of the task
+                (from Tenport, as tenbox task show), the folded state of the task's events and
+                the next step in hookSpecificOutput.additionalContext. When the task cannot
+                be read, the text says so and the hook goes on. Outside a task worktree
                 (the cwd of the input) it prints {} and writes nothing.
 subagent-stop   for the subagent tenbox:reviewer (agent_type of the input): writes the event
                 review.finished { items, new_words, findings, sha } (sha the HEAD) from the last JSON block of

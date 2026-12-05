@@ -12,6 +12,13 @@ export const LOGIN_CHANGED = "2026-11-19T09:00:00Z";
 export const REPORT_ID = "r-k3x9qa";
 export const PULL_REQUEST_NUMBER = 12;
 export const PULL_REQUEST_URL = "https://github.com/enojen/demo/pull/12";
+export const TASK_TITLE = "Cancel a booking";
+export const TASK_DESCRIPTION = "A cancelled booking frees its slot.";
+export const TASK_COMMENT = {
+  author: "enojen",
+  date: "2026-12-05T08:00:00Z",
+  body: "Keep the slot table.",
+};
 const REPORT_FILED_AT = "2026-12-05T09:00:00Z";
 
 interface TenportRequest {
@@ -100,10 +107,9 @@ interface FakeState {
 
 function answer(state: FakeState, status = HTTP_OK): Response {
   if (status !== HTTP_OK) return Response.json({ status }, { status });
-  const { request, query, agents, storedEvents, pullRequests } = state;
+  const { request, agents, pullRequests } = state;
   const { method, path } = request;
-  if (method === "GET" && /^\/tasks\/[^/]+\/events$/.test(path))
-    return Response.json(eventsPage(storedEvents, query));
+  if (method === "GET" && path.startsWith("/tasks/")) return answerTasks(state);
   if (path === "/events") return Response.json({ stored: eventsOf(request).length, skipped: 0 });
   if (method === "GET" && path === "/agents") return Response.json(agents);
   if (method === "POST" && path === "/agents") return addAgent(agents, request.body);
@@ -116,12 +122,32 @@ function answer(state: FakeState, status = HTTP_OK): Response {
   return new Response(null, { status: HTTP_NOT_FOUND });
 }
 
+function answerTasks(state: FakeState): Response {
+  const { request, query, storedEvents } = state;
+  if (/^\/tasks\/[^/]+\/events$/.test(request.path))
+    return Response.json(eventsPage(storedEvents, query));
+  const task = request.path.match(/^\/tasks\/([^/]+)$/)?.[1];
+  if (task !== undefined) return Response.json(readTask(task));
+  return new Response(null, { status: HTTP_NOT_FOUND });
+}
+
 function eventsPage(storedEvents: Record<string, unknown>[], query: string): unknown[] {
   const params = new URLSearchParams(query);
   const after = Number(params.get("after") ?? "0");
   const limit = Number(params.get("limit") ?? "50");
   const positioned = storedEvents.map((event, index) => ({ ...event, position: index + 1 }));
   return positioned.filter((event) => event.position > after).slice(0, limit);
+}
+
+function readTask(task: string): Record<string, unknown> {
+  const url = `https://github.com/enojen/demo/issues/${task}`;
+  return {
+    id: task,
+    title: TASK_TITLE,
+    description: TASK_DESCRIPTION,
+    url,
+    comments: [TASK_COMMENT],
+  };
 }
 
 function addAgent(agents: Agent[], body: unknown): Response {

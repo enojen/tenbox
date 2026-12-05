@@ -1,4 +1,5 @@
 import path from "node:path";
+import { failedState } from "../../domain/errors/index.ts";
 import {
   type EventTask,
   foldEvents,
@@ -13,12 +14,15 @@ import {
   readSubagentStopInput,
   type SessionStartInput,
   sessionStartContext,
+  type TaskTextState,
 } from "../../domain/sessions.ts";
 import { taskDirLink } from "../../domain/taskDirs.ts";
 import { events } from "../application/events.ts";
 import { projects } from "../application/projects.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
+import { httpFailureMessage } from "../infra/http.ts";
+import { tenport } from "../infra/tenport.ts";
 import { getWorktreeHead } from "./done.ts";
 import type { NoHookOutput, SessionStartHookResult } from "./results.ts";
 
@@ -37,7 +41,8 @@ export async function runSessionStartHook(
   const logged = await events.list({ taskDir, task });
   const worktreeHead = await getWorktreeHead(taskWorktree);
   const state = foldEvents(logged);
-  const additionalContext = sessionStartContext({ ...worktreeHead, task: id, state });
+  const taskText = await findTaskText(task);
+  const additionalContext = sessionStartContext({ ...worktreeHead, task: id, state, taskText });
   return { hookSpecificOutput: { hookEventName: SESSION_START_EVENT, additionalContext } };
 }
 
@@ -71,4 +76,14 @@ async function findEventTask(taskWorktree: string, id: TaskId): Promise<EventTas
 async function saveStarted(taskDir: string, task: EventTask, input: SessionStartInput) {
   const body = sessionStarted({ ...task, session: input.session_id, source: input.source });
   await events.save({ taskDir, body });
+}
+
+async function findTaskText(task: EventTask | null): Promise<TaskTextState> {
+  if (task === null) return failedState("tenbox.yaml has no id");
+  try {
+    const { title, description } = await tenport.getTask(task);
+    return { title, description: description ?? null };
+  } catch (e) {
+    return failedState(httpFailureMessage(e) ?? e);
+  }
 }

@@ -7,6 +7,7 @@ import {
   readSubagentStopInput,
   sessionName,
   sessionStartContext,
+  type TaskTextState,
 } from "./sessions.ts";
 
 test("sessionName fills the default template and a custom one", () => {
@@ -32,8 +33,9 @@ const empty: FoldedState = {
   pullRequestSinceGate: false,
 };
 const head = "abc";
+const taskText = { title: "Cancel a booking", description: "A cancelled booking frees its slot." };
 const context = (state: FoldedState, clean = true) =>
-  sessionStartContext({ task: id, state, head, clean });
+  sessionStartContext({ task: id, state, head, clean, taskText });
 const intent = { goal: "Cancel a booking", behaviours: ["frees the slot"], new_files: ["a.ts"] };
 const proof = { behaviour: "frees the slot", file: "a.test.ts", test: "t", failure: "f" };
 
@@ -75,6 +77,9 @@ test("the context shows the number of reviews and the open items of the last one
 test("the context of a task with no records says so and asks for the intent", () => {
   expect(context(empty)).toBe(
     [
+      "Task TEN-1: Cancel a booking",
+      "Description:",
+      "A cancelled booking frees its slot.",
       "Tenbox task TEN-1: the folded state of its events.",
       "Intent: none",
       "Decisions: none",
@@ -96,6 +101,9 @@ test("the context shows each record, and the next step follows the first gap", (
   };
   expect(context(state)).toBe(
     [
+      "Task TEN-1: Cancel a booking",
+      "Description:",
+      "A cancelled booking frees its slot.",
       "Tenbox task TEN-1: the folded state of its events.",
       "Intent: Cancel a booking",
       "Behaviours:",
@@ -111,6 +119,21 @@ test("the context shows each record, and the next step follows the first gap", (
       'Next step: prove "frees the slot", a red test first: tenbox proof TEN-1 --behaviour B --file F --test T --failure X',
     ].join("\n"),
   );
+});
+
+test("the context says when the task has no description, or could not be read", () => {
+  const firstLines = (text: TaskTextState) =>
+    sessionStartContext({ task: id, state: empty, head, clean: true, taskText: text })
+      .split("\n")
+      .slice(0, 2);
+  expect(firstLines({ title: "Cancel a booking", description: null })).toEqual([
+    "Task TEN-1: Cancel a booking",
+    "Description: none",
+  ]);
+  expect(firstLines("failed: no Tenport")).toEqual([
+    "Task TEN-1: could not be read from Tenport (failed: no Tenport); go on without it.",
+    "Tenbox task TEN-1: the folded state of its events.",
+  ]);
 });
 
 const lastLine = (state: FoldedState, clean = true) => context(state, clean).split("\n").at(-1);

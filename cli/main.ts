@@ -36,6 +36,7 @@ import { recordDecision, recordIntent, recordNote } from "./commands/record.ts";
 import { fileReport, type ReportDraftInput } from "./commands/report.ts";
 import type { Failure, RecordResult } from "./commands/results.ts";
 import { startTask } from "./commands/start.ts";
+import { showTask } from "./commands/task.ts";
 import { writeNoTry } from "./commands/try.ts";
 import { env } from "./infra/env.ts";
 import { httpFailureMessage } from "./infra/http.ts";
@@ -57,6 +58,7 @@ const RECORD_USAGE =
   "tenbox record intent <id> --goal G [--behaviour B]... [--new-file P]... | tenbox record decision <id> --text T | tenbox record note <id> --text T";
 const PROOF_USAGE = "tenbox proof <id> --behaviour B --file F --test T --failure X";
 const TRY_USAGE = "tenbox try write <id> --none --reason R";
+const TASK_USAGE = "tenbox task show <id>";
 const HOOK_USAGE = "tenbox hook session-start|subagent-stop";
 const PR_USAGE = "tenbox pr <id> [--ready]";
 const DONE_USAGE = "tenbox done <id>";
@@ -185,6 +187,16 @@ const COMMANDS: Record<CommandName, Command> = {
         id: taskId(id),
         reason: textValue({ values, name: "reason", usage: TRY_USAGE }),
       });
+    },
+  },
+  task: {
+    usage: TASK_USAGE,
+    options: {},
+    run: (positionals) => {
+      const [action, id, ...rest] = positionals;
+      if (action !== "show" || id === undefined || rest.length > 0)
+        throw usageError(`usage: ${TASK_USAGE}`);
+      return showTask(taskId(id));
     },
   },
   pr: {
