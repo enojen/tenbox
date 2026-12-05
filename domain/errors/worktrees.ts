@@ -19,6 +19,13 @@ export function dirtyBeforeCloseError(taskWorktree: string): TenboxError {
   );
 }
 
+export function dirtyBeforePrError(taskWorktree: string): TenboxError {
+  return new TenboxError(
+    `${taskWorktree} has uncommitted changes; commit them, run tenbox done, then tenbox pr`,
+    "dirty-worktree",
+  );
+}
+
 export function inTaskWorktreeError(taskWorktree: string): TenboxError {
   return new TenboxError(
     `run tenbox close outside ${taskWorktree}; it removes that directory`,

@@ -17,7 +17,7 @@ import {
 import { projectId, taskId } from "../../domain/ids.ts";
 import { type NewReport, REPORT_REPOSITORIES } from "../../domain/reports.ts";
 import { failedStatus } from "./http.ts";
-import { tenport } from "./tenport.ts";
+import { type NewPullRequest, tenport } from "./tenport.ts";
 
 const TENPORT_OPENAPI = path.join(import.meta.dir, "../test/tenport-openapi.json");
 
@@ -148,6 +148,21 @@ test("a report goes to the repositories Tenport knows", async () => {
   const api = await readApi();
   const known = api.components.schemas.NewReport.properties.repository.enum;
   expect(known).toEqual([...REPORT_REPOSITORIES]);
+});
+
+const sentPullRequest: NewPullRequest = { ...task, description: "## Intent", ready: false };
+
+test("every field of a pull request tenbox sends is one Tenport knows, and none it needs is missing", async () => {
+  const api = await readApi();
+  const { properties, required } = schemaOfRef(api, "#/components/schemas/NewPullRequest");
+  expect(Object.keys(properties).toSorted()).toEqual(Object.keys(sentPullRequest).toSorted());
+  expect(Object.keys(sentPullRequest)).toEqual(expect.arrayContaining(required));
+});
+
+test("the gate.passed that tenbox reads is a Tenport event with a sha", async () => {
+  const api = await readApi();
+  const gate = eventTypes(api).get("gate.passed");
+  expect(Object.keys(gate?.properties ?? {})).toContain("sha");
 });
 
 const HTTP_SERVICE_UNAVAILABLE = 503;

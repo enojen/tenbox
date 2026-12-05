@@ -131,6 +131,21 @@ Output: { ok, task, event }; writes the event try.written { none, reason }.
 Example:
   tenbox try write TEN-301 --none --reason "no HTTP change"`,
 
+  pr: `Opens the PR of the task through Tenport, or updates the open one. Run it after tenbox done:
+it needs a clean task worktree and a gate.passed event at HEAD.
+
+Flags:
+  --ready         a new PR is ready for review, and an open draft becomes ready; default draft
+
+The description has the sections Intent, Decisions, Proofs, New words, Try and Review, from the
+events of the task; Tenport adds Checks.
+
+Output: { ok, task, state, pr: { number, url, draft } }; state is created or updated.
+  A dirty task worktree is dirty-worktree; no gate.passed at HEAD is no-gate.
+
+Example:
+  tenbox pr TEN-301 --ready`,
+
   hook: `The Claude Code hooks of Tenbox. Each reads the hook input as JSON on stdin.
 
 session-start   writes the event session.started { session, source } from the session_id and
