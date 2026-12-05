@@ -112,19 +112,19 @@ export interface SessionStartHookResult {
 
 export type NoHookOutput = Record<string, never>;
 
-export const PR_STATE = { created: "created", updated: "updated" } as const;
+export const PULL_REQUEST_STATE = { created: "created", updated: "updated" } as const;
 
-type PrState = (typeof PR_STATE)[keyof typeof PR_STATE];
+type PullRequestState = (typeof PULL_REQUEST_STATE)[keyof typeof PULL_REQUEST_STATE];
 
-interface PrInfo {
+interface PullRequestInfo {
   number: number;
   url: string;
   draft: boolean;
 }
 
-export interface PrResult {
+export interface PullRequestResult {
   ok: true;
   task: string;
-  state: PrState;
-  pr: PrInfo;
+  state: PullRequestState;
+  pr: PullRequestInfo;
 }

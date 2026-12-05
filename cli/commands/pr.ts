@@ -1,6 +1,6 @@
 import { noHeadError } from "../../domain/errors/checks.ts";
 import { noGateError } from "../../domain/errors/events.ts";
-import { dirtyBeforePrError } from "../../domain/errors/worktrees.ts";
+import { dirtyBeforePullRequestError } from "../../domain/errors/worktrees.ts";
 import { type FoldedState, foldEvents, type Proof } from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
 import { taskDirLink } from "../../domain/taskDirs.ts";
@@ -9,37 +9,37 @@ import { git } from "../infra/git.ts";
 import { HTTP_STATUS } from "../infra/http.ts";
 import { tenport } from "../infra/tenport.ts";
 import { getWorktreeTask } from "./record.ts";
-import { PR_STATE, type PrResult } from "./results.ts";
+import { PULL_REQUEST_STATE, type PullRequestResult } from "./results.ts";
 
-export interface PrInput {
+export interface PullRequestInput {
   id: TaskId;
   ready: boolean;
 }
 
-export async function openPr(input: PrInput): Promise<PrResult> {
+export async function openPullRequest(input: PullRequestInput): Promise<PullRequestResult> {
   const { id, ready } = input;
   const { taskWorktree, task } = await getWorktreeTask(id);
   const head = await getCleanHead(taskWorktree);
   const logged = await events.list({ taskDir: taskDirLink(taskWorktree), task });
   const state = foldEvents(logged);
   if (!state.gates.includes(head)) throw noGateError(head);
-  const description = prDescription(state);
+  const description = pullRequestDescription(state);
   const answer = await tenport.openPullRequest({ ...task, description, ready });
   const { number, url, draft } = answer.value;
   const created = answer.status === HTTP_STATUS.created;
-  const prState = created ? PR_STATE.created : PR_STATE.updated;
-  return { ok: true, task: id, state: prState, pr: { number, url, draft } };
+  const pullRequestState = created ? PULL_REQUEST_STATE.created : PULL_REQUEST_STATE.updated;
+  return { ok: true, task: id, state: pullRequestState, pr: { number, url, draft } };
 }
 
 async function getCleanHead(taskWorktree: string): Promise<string> {
   const dirty = await git.hasChanges(taskWorktree);
-  if (dirty) throw dirtyBeforePrError(taskWorktree);
+  if (dirty) throw dirtyBeforePullRequestError(taskWorktree);
   const head = await git.findCommit(taskWorktree, "HEAD");
   if (head === null) throw noHeadError(taskWorktree);
   return head;
 }
 
-function prDescription(state: FoldedState): string {
+function pullRequestDescription(state: FoldedState): string {
   return [
     section("Intent", intentLines(state)),
     section("Decisions", listLines(state.decisions, "No decision was recorded.")),

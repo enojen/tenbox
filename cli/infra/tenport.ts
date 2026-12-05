@@ -77,8 +77,8 @@ function eventsPagePath(page: EventsPage): string {
   return `tasks/${encodeURIComponent(task.task)}/events?${query}`;
 }
 
-async function openPullRequest(pr: NewPullRequest): Promise<HttpAnswer<PullRequest>> {
-  return await api().postWithStatus("pull-requests", pr, PullRequestSchema);
+async function openPullRequest(pullRequest: NewPullRequest): Promise<HttpAnswer<PullRequest>> {
+  return await api().postWithStatus("pull-requests", pullRequest, PullRequestSchema);
 }
 
 async function addAgent(name: string): Promise<Agent> {

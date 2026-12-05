@@ -10,8 +10,8 @@ const HTTP_CONFLICT = 409;
 export const TENPORT_TOKEN = "tbx_test";
 export const LOGIN_CHANGED = "2026-11-19T09:00:00Z";
 export const REPORT_ID = "r-k3x9qa";
-export const PR_NUMBER = 12;
-export const PR_URL = "https://github.com/enojen/demo/pull/12";
+export const PULL_REQUEST_NUMBER = 12;
+export const PULL_REQUEST_URL = "https://github.com/enojen/demo/pull/12";
 const REPORT_FILED_AT = "2026-12-05T09:00:00Z";
 
 interface TenportRequest {
@@ -144,11 +144,19 @@ function fileReport(body: unknown): Response {
 
 function openPullRequest(pullRequests: OpenPullRequest[], body: unknown): Response {
   const { project, task, ready } = NewPullRequestSchema.parse(body);
-  const open = pullRequests.find((pr) => pr.project === project && pr.task === task);
+  const open = pullRequests.find(
+    (pullRequest) => pullRequest.project === project && pullRequest.task === task,
+  );
   const draft = ready !== true && (open?.draft ?? true);
-  const pr = { project, task, draft };
-  if (open === undefined) pullRequests.push(pr);
+  const pullRequest = { project, task, draft };
+  if (open === undefined) pullRequests.push(pullRequest);
   else open.draft = draft;
-  const answered = { ...pr, number: PR_NUMBER, url: PR_URL, state: "open", merged: false };
+  const answered = {
+    ...pullRequest,
+    number: PULL_REQUEST_NUMBER,
+    url: PULL_REQUEST_URL,
+    state: "open",
+    merged: false,
+  };
   return Response.json(answered, { status: open === undefined ? HTTP_CREATED : HTTP_OK });
 }

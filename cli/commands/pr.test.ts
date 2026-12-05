@@ -8,8 +8,8 @@ import { tenbox } from "../test/cli.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
 import {
   type FakeTenport,
-  PR_NUMBER,
-  PR_URL,
+  PULL_REQUEST_NUMBER,
+  PULL_REQUEST_URL,
   startFakeTenport,
   TENPORT_TOKEN,
 } from "../test/tenport.ts";
@@ -114,7 +114,7 @@ test("after a gate.passed at HEAD it sends the description of the records and pr
     ok: true,
     task: "T-1",
     state: "created",
-    pr: { number: PR_NUMBER, url: PR_URL, draft: true },
+    pr: { number: PULL_REQUEST_NUMBER, url: PULL_REQUEST_URL, draft: true },
   });
   const [request] = pullRequests();
   expect(request?.method).toBe("POST");
