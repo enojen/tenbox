@@ -71,7 +71,7 @@ test("before a gate.passed the step is worker, and a new session starts even whe
     [
       ...["--bg", "--model", "sonnet", "--add-dir", taskDir],
       ...["--plugin-dir", TENBOX_ROOT, "--agent", "tenbox:worker"],
-      ...["--permission-mode", "acceptEdits", "-n", "tenbox-T-1", "--", "/tenbox:tenbox T-1"],
+      ...["--permission-mode", "auto", "-n", "tenbox-T-1", "--", "/tenbox:tenbox T-1"],
     ],
   ]);
 });

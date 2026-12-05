@@ -43,7 +43,7 @@ const AgentListSchema = z.array(
 
 const BACKGROUND = "background";
 
-const PERMISSION_MODE = "acceptEdits";
+const PERMISSION_MODE = "auto";
 
 function find(): string | null {
   return processes.which("claude");

@@ -13,7 +13,7 @@ interface HelpRequest {
 const COMMAND_TEXTS = {
   start: `Opens the task worktree and branch, the task dir and the background session of the worker agent.
 The session runs claude --bg with the Tenbox plugin of this tenbox checkout (--plugin-dir), as the
-agent tenbox:worker with --permission-mode acceptEdits, and the prompt /tenbox:tenbox <id>.
+agent tenbox:worker with --permission-mode auto, and the prompt /tenbox:tenbox <id>.
 
 Flags:
   --base <branch> the branch the task starts from; default the manifest base
