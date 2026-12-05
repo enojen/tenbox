@@ -67,3 +67,23 @@ export function tierValue(values: Values): CheckTier {
   if (tier === undefined) throw usageError(`--tier must be ${CHECK_TIERS.join(" or ")}`);
   return tier;
 }
+
+export interface TextFlag {
+  values: Values;
+  name: string;
+  usage: string;
+}
+
+export function textValue(flag: TextFlag): string {
+  const value = stringValue(flag.values, flag.name);
+  if (value === undefined || !strings.hasText(value))
+    throw usageError(`--${flag.name} is required and must not be empty\nusage: ${flag.usage}`);
+  return value;
+}
+
+export function textListValue(flag: TextFlag): string[] {
+  const list = stringListValue(flag.values, flag.name);
+  if (!list.every(strings.hasText))
+    throw usageError(`--${flag.name} must not be empty\nusage: ${flag.usage}`);
+  return list;
+}

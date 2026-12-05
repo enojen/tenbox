@@ -18,7 +18,7 @@ export interface CheckResult {
   ok: boolean;
   task: string;
   task_worktree: string;
-  commit: string;
+  sha: string;
   checks: CheckOutcome[];
   summary: string;
   tier: CheckTier;

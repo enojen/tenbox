@@ -32,7 +32,7 @@ Flags:
   --tier T        fast or full; default fast
   --timeout S     seconds per check; default 600
 
-Output: { ok, task, task_worktree, commit, checks, summary, tier }
+Output: { ok, task, task_worktree, sha, checks, summary, tier }
   ok is false when a check failed in both runs; flaky is true when it passed on the rerun.
   The exit code stays 0. Writes the event check.finished to .tenbox/events/.
 
@@ -83,7 +83,7 @@ Flags:
   --json '{ title, why, what, done, evidence, labels }'   the same as one JSON input, instead
                   of the flags
 
-Tenbox adds the task id (inside a task worktree), the project id of tenbox.yaml, the commit of
+Tenbox adds the task id (inside a task worktree), the project id of tenbox.yaml, the sha of
 this tenbox, and from_agent inside a Claude Code session. The text names nothing of the project
 it was seen in (repo, owner, project id, tracker ids, people, customers); write "a client
 project" instead.
@@ -92,6 +92,56 @@ Output: { ok, report, state }; state is new.
 
 Example:
   tenbox report --title "Bug" --why "..." --what "..." --done "..." --evidence "$ tenbox check ..."`,
+
+  record: `Writes a record of the worker agent to the event log of the task: the intent, a decision
+it took alone, or a note.
+
+intent <id>     --goal G, the goal of the task (required); --behaviour B, a behaviour that
+                the task adds or changes, repeat it for more; --new-file P, a new file, repeat
+                it for more. Writes the event intent.written { goal, behaviours, new_files }.
+decision <id>   --text T (required). Writes the event decision.made { text }.
+note <id>       --text T (required). Writes the event note.added { text }.
+
+Output: { ok, task, event }; event is the event as written to .tenbox/events/.
+
+Example:
+  tenbox record intent TEN-301 --goal "Cancel a booking" --behaviour "a cancelled booking frees its slot"`,
+
+  proof: `Writes the proof of one behaviour of the intent: the test that failed before the change
+and passes after it.
+
+Flags:
+  --behaviour B   the behaviour, as written in the intent
+  --file F        the test file
+  --test T        the name of the test
+  --failure X     how the test failed before the change
+All four are required.
+
+Output: { ok, task, event }; writes the event proof.recorded { behaviour, file, test, failure }.
+
+Example:
+  tenbox proof TEN-301 --behaviour "a cancelled booking frees its slot" --file src/bookings.test.ts --test "cancel frees the slot" --failure "expected 1 free slot, got 0"`,
+
+  try: `Writes the Try record of the task. In this version only "no Try", with the reason.
+
+write <id>      --none and --reason R, both required.
+
+Output: { ok, task, event }; writes the event try.written { none, reason }.
+
+Example:
+  tenbox try write TEN-301 --none --reason "no HTTP change"`,
+
+  hook: `The Claude Code hooks of Tenbox. Each reads the hook input as JSON on stdin.
+
+session-start   writes the event session.started { session, source } from the session_id and
+                source of the input, and prints the folded state of the task's events and the
+                next step in hookSpecificOutput.additionalContext. Outside a task worktree
+                (the cwd of the input) it prints {} and writes nothing.
+
+Output: { hookSpecificOutput: { hookEventName: "SessionStart", additionalContext } } or {}
+
+Example:
+  echo '{"session_id":"s1","source":"startup","cwd":"'$PWD'"}' | tenbox hook session-start`,
 };
 
 export type CommandName = keyof typeof COMMAND_TEXTS;

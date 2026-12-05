@@ -1,13 +1,25 @@
 import { expect, test } from "bun:test";
 import {
+  checkFinished,
+  decisionMade,
   eventLogDir,
   eventLogFile,
-  isOutboxEventFile,
+  foldEvents,
+  intentWritten,
+  isEventFile,
+  joinEvents,
+  type LoggedEvent,
+  loggedEventOf,
+  noteAdded,
   outboxDir,
   outboxEventFile,
+  proofRecorded,
   readLoggedEvent,
   readOutboxEvent,
+  type TenportEventBody,
   taskStarted,
+  tryWritten,
+  unprovedBehaviours,
 } from "./events.ts";
 import { projectId, taskId } from "./ids.ts";
 
@@ -31,7 +43,7 @@ test("the outbox of a project holds one file per event", () => {
   const outbox = outboxDir("/h/.tenbox/k7f3qa");
   expect(outbox).toBe("/h/.tenbox/k7f3qa/outbox");
   expect(outboxEventFile(outbox, "e1")).toBe("/h/.tenbox/k7f3qa/outbox/e1.json");
-  expect([isOutboxEventFile("e1.json"), isOutboxEventFile("e1.json.tmp")]).toEqual([true, false]);
+  expect([isEventFile("e1.json"), isEventFile("e1.json.tmp")]).toEqual([true, false]);
 });
 
 test("the event log of a task holds one file per event in the task dir", () => {
@@ -53,7 +65,85 @@ test("an event log file of a known type with a wrong field is undefined", () => 
 });
 
 test("an event log file of an unknown type is kept as it is", () => {
-  const recorded = { ...stamp, type: "intent.written", goal: "g", extra: [1] };
+  const recorded = { ...stamp, type: "review.finished", items: [], extra: [1] };
   expect(readLoggedEvent(JSON.stringify(recorded))).toEqual(recorded);
   expect(readLoggedEvent("{not json")).toBeUndefined();
+});
+
+test("an intent.written file is read with its goal, behaviours and new files", () => {
+  const written = { ...stamp, type: "intent.written", ...task, goal: "g" };
+  const text = JSON.stringify({ ...written, behaviours: ["b"], new_files: ["a.ts"] });
+  expect(readLoggedEvent(text)).toEqual({ ...written, behaviours: ["b"], new_files: ["a.ts"] });
+  expect(readLoggedEvent(JSON.stringify({ ...written, behaviours: "b" }))).toBeUndefined();
+});
+
+test("an event from Tenport loses its position and keeps its fields", () => {
+  const stored = { ...stamp, type: "note.added", ...task, text: "t", position: 3 };
+  expect(loggedEventOf(stored)).toEqual({ ...stamp, type: "note.added", ...task, text: "t" });
+  expect(loggedEventOf({ ...stamp, type: "note.added", position: 1 })).toBeUndefined();
+});
+
+let clock = 0;
+
+function logged(body: TenportEventBody): LoggedEvent {
+  clock += 1;
+  const id = `019a0000-0000-7000-8000-${String(clock).padStart(12, "0")}`;
+  return { id, at: `2026-12-05T10:00:${String(clock).padStart(2, "0")}.000Z`, ...body };
+}
+
+const intent = intentWritten({ ...task, goal: "g", behaviours: ["b1", "b2"], new_files: ["a.ts"] });
+const proof = { behaviour: "b1", file: "a.test.ts", test: "t1", failure: "f1" };
+
+test("joining keeps one event per id, in the order of their time", () => {
+  const first = logged(noteAdded({ ...task, text: "first" }));
+  const second = logged(noteAdded({ ...task, text: "second" }));
+  const fromTenport = {
+    ...stamp,
+    id: "019a-pr",
+    at: "2026-12-05T09:00:00.000Z",
+    type: "pr.opened",
+  };
+  const joined = joinEvents([second, first], [first, fromTenport]);
+  expect(joined.map((event) => event.id)).toEqual(["019a-pr", first.id, second.id]);
+});
+
+test("the fold of no events is empty", () => {
+  expect(foldEvents([])).toEqual({
+    intent: null,
+    decisions: [],
+    proofs: [],
+    lastCheck: null,
+    lastNote: null,
+    tryRecord: null,
+  });
+});
+
+test("the fold keeps the last intent, every decision and proof, the last check and note, and Try", () => {
+  const events = [
+    logged(intentWritten({ ...task, goal: "old", behaviours: [], new_files: [] })),
+    logged(intent),
+    logged(decisionMade({ ...task, text: "d1" })),
+    logged(proofRecorded({ ...task, ...proof })),
+    logged(decisionMade({ ...task, text: "d2" })),
+    logged(checkFinished({ ...task, sha, tier: "fast", ok: false, summary: "red" })),
+    logged(checkFinished({ ...task, sha, tier: "fast", ok: true, summary: "green" })),
+    logged(noteAdded({ ...task, text: "n1" })),
+    logged(noteAdded({ ...task, text: "n2" })),
+    logged(tryWritten({ ...task, none: true, reason: "a CLI" })),
+    { ...stamp, type: "review.finished", items: [] },
+  ];
+  expect(foldEvents(events)).toEqual({
+    intent: { goal: "g", behaviours: ["b1", "b2"], new_files: ["a.ts"] },
+    decisions: ["d1", "d2"],
+    proofs: [proof],
+    lastCheck: { sha, tier: "fast", ok: true, summary: "green" },
+    lastNote: "n2",
+    tryRecord: { none: true, reason: "a CLI" },
+  });
+});
+
+test("a behaviour of the intent without a proof is unproved", () => {
+  const state = foldEvents([logged(intent), logged(proofRecorded({ ...task, ...proof }))]);
+  expect(unprovedBehaviours(state)).toEqual(["b2"]);
+  expect(unprovedBehaviours(foldEvents([]))).toEqual([]);
 });

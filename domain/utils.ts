@@ -41,6 +41,7 @@ export const objects = {
 
 export const strings = {
   isWholeNumber: (text: string): boolean => /^[0-9]+$/.test(text),
+  hasText: (text: string): boolean => /\S/.test(text),
 };
 
 const MS_PER_SECOND = 1000;

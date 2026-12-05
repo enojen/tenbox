@@ -1,6 +1,12 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 import path from "node:path";
-import { outboxDir, type TenportEventBody, taskClosed, taskStarted } from "../../domain/events.ts";
+import {
+  noteAdded,
+  outboxDir,
+  type TenportEventBody,
+  taskClosed,
+  taskStarted,
+} from "../../domain/events.ts";
 import { projectId, taskId } from "../../domain/ids.ts";
 import { projectHome } from "../../domain/projects.ts";
 import { taskDir } from "../../domain/taskDirs.ts";
@@ -34,8 +40,9 @@ async function setup(): Promise<void> {
 
 const outbox = (): string => outboxDir(projectHome(temp.tenboxHome, project));
 
-const save = (body: TenportEventBody): Promise<void> =>
-  events.save({ taskDir: taskDir(temp.tenboxHome, project, body.task), body });
+const save = async (body: TenportEventBody): Promise<void> => {
+  await events.save({ taskDir: taskDir(temp.tenboxHome, project, body.task), body });
+};
 
 async function loggedTypes(task: string): Promise<unknown[]> {
   const logged = await readEventLog(taskDir(temp.tenboxHome, project, taskId(task)));
@@ -216,4 +223,84 @@ test("an outbox file that is not JSON is dropped with a stderr line", async () =
   expect(tenport.events().map((event) => event.type)).toEqual(["task.started"]);
   expect(waiting).toEqual([]);
   expect(lines.join("")).toContain("task event dropped: ");
+});
+
+const listTen1 = (task = { project, task: taskId("TEN-1") }) =>
+  events.list({ taskDir: taskDir(temp.tenboxHome, project, taskId("TEN-1")), task });
+
+const storedNote = (n: number) => ({
+  id: `019a0000-0000-7000-8000-${String(n).padStart(12, "0")}`,
+  at: `2026-12-05T09:${String(Math.floor(n / 60)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}.000Z`,
+  type: "note.added",
+  project,
+  task: "TEN-1",
+  text: `note ${n}`,
+});
+
+test("the events of a task without Tenport are the event log alone, oldest first", async () => {
+  await setup();
+  await save(started);
+  await save(noteAdded({ project, task: taskId("TEN-1"), text: "n" }));
+  await files.write(
+    path.join(taskDir(temp.tenboxHome, project, taskId("TEN-1")), "events", "x.json.1.tmp"),
+    "{",
+  );
+  const listed = await listTen1();
+  expect(listed.map((event) => event.type)).toEqual(["task.started", "note.added"]);
+  expect(tenport.requests()).toEqual([]);
+});
+
+test("the events of a task join the event log with Tenport's, one event per id", async () => {
+  await setup();
+  tenport.use();
+  await save(started);
+  const [sent] = tenport.events();
+  const prOpened = {
+    id: "019a0000-0000-7000-8000-0000000000ff",
+    at: "2099-01-01T00:00:00.000Z",
+    type: "pr.opened",
+    project,
+    task: "TEN-1",
+    number: 7,
+  };
+  tenport.storedEvents.push(sent ?? {}, prOpened);
+  const listed = await listTen1();
+  const read = tenport.requests().filter((request) => request.method === "GET");
+  expect(read.map((request) => request.path)).toEqual(["/tasks/TEN-1/events"]);
+  expect(listed.map((event) => event.id)).toEqual([String(sent?.id), prOpened.id]);
+  expect(listed[1]).toEqual(prOpened);
+});
+
+test("the events of Tenport are read page by page", async () => {
+  await setup();
+  tenport.use();
+  for (let n = 1; n <= 101; n += 1) tenport.storedEvents.push(storedNote(n));
+  const listed = await listTen1();
+  const read = tenport.requests().filter((request) => request.method === "GET");
+  expect(read.length).toBe(2);
+  expect(listed.length).toBe(101);
+  expect(listed.at(-1)).toMatchObject({ text: "note 101" });
+});
+
+test("when Tenport does not answer, the events are the event log alone", async () => {
+  await setup();
+  await save(started);
+  tenport.use();
+  tenport.answerNext(HTTP_SERVER_ERROR);
+  const lines = stderrLines();
+  const listed = await listTen1();
+  expect(listed.map((event) => event.type)).toEqual(["task.started"]);
+  expect(lines.join("")).toContain("events of Tenport not read, the event log alone is used");
+});
+
+test("without a project id Tenport is not asked", async () => {
+  await setup();
+  tenport.use();
+  await save(started);
+  const listed = await events.list({
+    taskDir: taskDir(temp.tenboxHome, project, taskId("TEN-1")),
+    task: null,
+  });
+  expect(listed.map((event) => event.type)).toEqual(["task.started"]);
+  expect(tenport.requests().filter((request) => request.method === "GET")).toEqual([]);
 });

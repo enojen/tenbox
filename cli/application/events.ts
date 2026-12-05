@@ -1,11 +1,15 @@
 import path from "node:path";
 import { errorMessage } from "../../domain/errors/index.ts";
 import {
+  type EventTask,
   eventLogDir,
   eventLogFile,
-  isOutboxEventFile,
+  isEventFile,
+  joinEvents,
+  type LoggedEvent,
   outboxDir,
   outboxEventFile,
+  readLoggedEvent,
   readOutboxEvent,
   type TenportEvent,
   type TenportEventBody,
@@ -18,18 +22,51 @@ import { failedStatus, HTTP_STATUS, httpFailureMessage } from "../infra/http.ts"
 import { log } from "../infra/log.ts";
 import { tenport } from "../infra/tenport.ts";
 
-export const events = { save };
+export const events = { save, list };
 
 interface NewEvent {
   taskDir: string | null;
   body: TenportEventBody;
 }
 
-async function save(newEvent: NewEvent): Promise<void> {
+async function save(newEvent: NewEvent): Promise<TenportEvent> {
   const { taskDir, body } = newEvent;
   const event: TenportEvent = { id: newEventId(), at: new Date().toISOString(), ...body };
   if (taskDir !== null) await files.writeJson(eventLogFile(eventLogDir(taskDir), event.id), event);
   await send(event);
+  return event;
+}
+
+interface TaskEvents {
+  taskDir: string;
+  task: EventTask | null;
+}
+
+async function list(taskEvents: TaskEvents): Promise<LoggedEvent[]> {
+  const logged = await readEventLog(taskEvents.taskDir);
+  const stored = await listStored(taskEvents.task);
+  return joinEvents(logged, stored);
+}
+
+async function readEventLog(taskDir: string): Promise<LoggedEvent[]> {
+  const eventLog = eventLogDir(taskDir);
+  const names = await files.list(eventLog);
+  const texts = await Promise.all(
+    names.filter(isEventFile).map((name) => files.read(path.join(eventLog, name))),
+  );
+  return texts.map((text) => readLoggedEvent(text ?? "")).filter((event) => event !== undefined);
+}
+
+async function listStored(task: EventTask | null): Promise<LoggedEvent[]> {
+  if (task === null || env().tenport === null) return [];
+  try {
+    return await tenport.listTaskEvents({ task, after: null });
+  } catch (e) {
+    log(
+      `events of Tenport not read, the event log alone is used: ${httpFailureMessage(e) ?? errorMessage(e)}`,
+    );
+    return [];
+  }
 }
 
 async function send(event: TenportEvent): Promise<void> {
@@ -55,7 +92,7 @@ async function sendAll(outbox: string): Promise<void> {
 async function listOutbox(outbox: string): Promise<string[]> {
   const names = await files.list(outbox);
   return names
-    .filter(isOutboxEventFile)
+    .filter(isEventFile)
     .sort()
     .map((name) => path.join(outbox, name));
 }
