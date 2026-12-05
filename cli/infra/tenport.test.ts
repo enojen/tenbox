@@ -4,9 +4,15 @@ import { z } from "zod";
 import { CHECK_TIER } from "../../domain/checks.ts";
 import {
   checkFinished,
+  decisionMade,
+  intentWritten,
+  noteAdded,
+  proofRecorded,
+  sessionStarted,
   type TenportEventBody,
   taskClosed,
   taskStarted,
+  tryWritten,
 } from "../../domain/events.ts";
 import { projectId, taskId } from "../../domain/ids.ts";
 import { type NewReport, REPORT_REPOSITORIES } from "../../domain/reports.ts";
@@ -19,6 +25,7 @@ const RefSchema = z.object({ $ref: z.string() });
 const FieldsSchema = z.object({
   required: z.array(z.string()).default([]),
   properties: z.record(z.string(), z.unknown()),
+  additionalProperties: z.unknown().optional(),
 });
 const TypeNameSchema = z.object({
   properties: z.object({ type: z.object({ enum: z.array(z.string()) }) }),
@@ -71,6 +78,12 @@ const sentEvents: TenportEventBody[] = [
   taskStarted(started),
   taskClosed(task),
   checkFinished(finished),
+  sessionStarted({ ...task, session: "s1", source: "startup" }),
+  intentWritten({ ...task, goal: "g", behaviours: ["b"], new_files: ["a.ts"] }),
+  decisionMade({ ...task, text: "d" }),
+  noteAdded({ ...task, text: "n" }),
+  proofRecorded({ ...task, behaviour: "b", file: "a.test.ts", test: "t", failure: "f" }),
+  tryWritten({ ...task, none: true, reason: "r" }),
 ];
 
 const fieldsOf = (event: TenportEventBody): string[] =>
@@ -82,10 +95,14 @@ test("every event type tenbox sends is one Tenport knows", async () => {
   for (const event of sentEvents) expect(known).toContain(event.type);
 });
 
-test("every field tenbox sends is a field of its Tenport event", async () => {
+const takesAnyField = (fields: Fields | undefined): boolean =>
+  fields?.additionalProperties !== undefined && fields.additionalProperties !== false;
+
+test("every field tenbox sends is a field of its Tenport event, or the event takes any field", async () => {
   const api = await readApi();
   const types = eventTypes(api);
-  for (const event of sentEvents) {
+  const closed = sentEvents.filter((event) => !takesAnyField(types.get(event.type)));
+  for (const event of closed) {
     const known = Object.keys(types.get(event.type)?.properties ?? {});
     expect(known).toEqual(expect.arrayContaining(fieldsOf(event)));
   }
@@ -116,7 +133,7 @@ const sentReport: NewReport = {
   repository: "tenbox",
   task: null,
   project: null,
-  tenbox_commit: null,
+  tenbox_sha: null,
   from_agent: false,
 };
 

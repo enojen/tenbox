@@ -45,7 +45,7 @@ afterEach(async () => {
 
 const reports = () => tenport.requests().filter((request) => request.path === "/reports");
 
-test("sends the flags, the project id and the tenbox commit to POST /reports and prints the report", async () => {
+test("sends the flags, the project id and the tenbox sha to POST /reports and prints the report", async () => {
   const run = await tenbox(["report", ...draft, "--label", "cli"], project.mainDir, env);
 
   expect(run.exitCode).toBe(0);
@@ -60,7 +60,7 @@ test("sends the flags, the project id and the tenbox commit to POST /reports and
     repository: "tenbox",
     task: null,
     project: "k7f3qa",
-    tenbox_commit: expect.stringMatching(FULL_SHA),
+    tenbox_sha: expect.stringMatching(FULL_SHA),
     from_agent: false,
   });
 });

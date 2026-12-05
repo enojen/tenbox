@@ -86,3 +86,12 @@ async function readCalls(file: string): Promise<ClaudeCall[]> {
     return { cwd, args };
   });
 }
+
+export async function failureCodes(argsList: string[][], cwd: string): Promise<unknown[][]> {
+  const codes: unknown[][] = [];
+  for (const args of argsList) {
+    const run = await tenbox(args, cwd);
+    codes.push([run.exitCode, run.json.code]);
+  }
+  return codes;
+}

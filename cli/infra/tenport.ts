@@ -6,7 +6,13 @@ import {
   WrittenLoginSchema,
 } from "../../domain/agents.ts";
 import { noTenportError } from "../../domain/errors/events.ts";
-import { RecordedEventsSchema } from "../../domain/events.ts";
+import {
+  type EventTask,
+  type LoggedEvent,
+  loggedEventOf,
+  RecordedEventsSchema,
+  StoredEventsSchema,
+} from "../../domain/events.ts";
 import { type NewReport, type Report, ReportSchema } from "../../domain/reports.ts";
 import { env } from "./env.ts";
 import { failedStatus, HTTP_STATUS, type HttpClient, http } from "./http.ts";
@@ -16,7 +22,21 @@ interface AgentLogin {
   credentials: string;
 }
 
-export const tenport = { sendEvents, addAgent, listAgents, writeAgentLogin, fileReport };
+const EVENTS_PAGE_LIMIT = 100;
+
+interface EventsPage {
+  task: EventTask;
+  after: number | null;
+}
+
+export const tenport = {
+  sendEvents,
+  listTaskEvents,
+  addAgent,
+  listAgents,
+  writeAgentLogin,
+  fileReport,
+};
 
 async function sendEvents(events: unknown[]): Promise<void> {
   try {
@@ -24,6 +44,22 @@ async function sendEvents(events: unknown[]): Promise<void> {
   } catch (e) {
     if (failedStatus(e) !== HTTP_STATUS.conflict) throw e;
   }
+}
+
+async function listTaskEvents(page: EventsPage): Promise<LoggedEvent[]> {
+  const stored = await api().get(eventsPagePath(page), StoredEventsSchema);
+  const events = stored.map(loggedEventOf).filter((event) => event !== undefined);
+  const last = stored.at(-1);
+  if (stored.length < EVENTS_PAGE_LIMIT || last === undefined) return events;
+  const rest = await listTaskEvents({ task: page.task, after: last.position });
+  return [...events, ...rest];
+}
+
+function eventsPagePath(page: EventsPage): string {
+  const { task, after } = page;
+  const query = new URLSearchParams({ project: task.project, limit: String(EVENTS_PAGE_LIMIT) });
+  if (after !== null) query.set("after", String(after));
+  return `tasks/${encodeURIComponent(task.task)}/events?${query}`;
 }
 
 async function addAgent(name: string): Promise<Agent> {

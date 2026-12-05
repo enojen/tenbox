@@ -1,5 +1,6 @@
 import type { Agent } from "../../domain/agents.ts";
 import type { FailedState } from "../../domain/errors/index.ts";
+import type { TenportEvent } from "../../domain/events.ts";
 import type { SessionStartInfo, SessionStopState } from "../application/sessions.ts";
 import type { SetupResult } from "../application/setups.ts";
 import type { BranchDeleteState, WorktreeRemoveState } from "../application/worktrees/index.ts";
@@ -93,3 +94,20 @@ export interface AgentLoginResult {
   agent: string;
   changed: string;
 }
+
+export interface RecordResult {
+  ok: true;
+  task: string;
+  event: TenportEvent;
+}
+
+interface SessionStartOutput {
+  hookEventName: string;
+  additionalContext: string;
+}
+
+export interface SessionStartHookResult {
+  hookSpecificOutput: SessionStartOutput;
+}
+
+export type NoHookOutput = Record<string, never>;

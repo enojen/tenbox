@@ -26,7 +26,7 @@ export type ReportDraft = z.infer<typeof ReportDraftSchema>;
 export interface ReportOrigin {
   task: TaskId | null;
   project: ProjectId | null;
-  tenbox_commit: string | null;
+  tenbox_sha: string | null;
   from_agent: boolean;
 }
 

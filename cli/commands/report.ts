@@ -49,8 +49,8 @@ async function findOrigin(): Promise<ReportOrigin> {
   const checkout = await git.findTopLevel(cwd);
   const task = await findTaskId(checkout);
   const project = await findProjectId(checkout);
-  const tenboxCommit = await git.findCommit(tenboxRoot, "HEAD");
-  return { task, project, tenbox_commit: tenboxCommit, from_agent: insideClaudeCode };
+  const tenboxSha = await git.findCommit(tenboxRoot, "HEAD");
+  return { task, project, tenbox_sha: tenboxSha, from_agent: insideClaudeCode };
 }
 
 async function findTaskId(checkout: string | null): Promise<TaskId | null> {

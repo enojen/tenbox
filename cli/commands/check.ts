@@ -99,7 +99,7 @@ function buildResult(input: CheckInput, run: TierRun, results: CheckOutcome[]): 
     ok: !results.some(hasFailed),
     task: input.id,
     task_worktree: run.taskWorktree,
-    commit: run.head,
+    sha: run.head,
     checks: results,
     summary: summarizeChecks(results),
     tier: run.tier,

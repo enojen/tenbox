@@ -1,0 +1,98 @@
+import { afterEach, expect, test } from "bun:test";
+import path from "node:path";
+import { files } from "../infra/files.ts";
+import { tenbox } from "../test/cli.ts";
+import { readEventLog } from "../test/helpers.ts";
+import { makeTempProject, type TempProject } from "../test/tempProject.ts";
+import { startFakeTenport } from "../test/tenport.ts";
+import { runSessionStartHook } from "./hook.ts";
+
+let project: TempProject;
+let taskWorktree: string;
+
+async function setup(): Promise<void> {
+  project = await makeTempProject({ "tenbox.yaml": "project: demo\n" });
+  await tenbox(["start", "T-1", "--no-claude", "--no-setup"], project.mainDir);
+  taskWorktree = path.join(project.wtRoot, "demo", "T-1");
+}
+
+const hookInput = (cwd: string) =>
+  JSON.stringify({ session_id: "s-1", source: "startup", cwd, hook_event_name: "SessionStart" });
+
+afterEach(async () => {
+  await project.remove();
+});
+
+test("session-start writes session.started and prints the folded state with the next step", async () => {
+  await setup();
+  await tenbox(["record", "intent", "T-1", "--goal", "g", "--behaviour", "b"], taskWorktree);
+  await tenbox(["record", "decision", "T-1", "--text", "d"], taskWorktree);
+  await files.mkdir(path.join(taskWorktree, "src"));
+  const output = await runSessionStartHook(hookInput(path.join(taskWorktree, "src")));
+  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
+  expect(logged.at(-1)).toMatchObject({
+    type: "session.started",
+    project: "k7f3qa",
+    task: "T-1",
+    session: "s-1",
+    source: "startup",
+  });
+  expect(output).toEqual({
+    hookSpecificOutput: {
+      hookEventName: "SessionStart",
+      additionalContext: [
+        "Tenbox task T-1: the folded state of its events.",
+        "Intent: g",
+        "Behaviours:",
+        "- b (no proof yet)",
+        "New files: none",
+        "Decisions:",
+        "- d",
+        "Last check: none",
+        "Last note: none",
+        "Try: not written",
+        'Next step: prove "b", a red test first: tenbox proof T-1 --behaviour B --file F --test T --failure X',
+      ].join("\n"),
+    },
+  });
+});
+
+test("session-start joins the events of Tenport", async () => {
+  await setup();
+  const tenport = startFakeTenport();
+  tenport.use();
+  tenport.storedEvents.push({
+    id: "019a0000-0000-7000-8000-000000000001",
+    at: "2026-12-05T10:00:00.000Z",
+    type: "note.added",
+    project: "k7f3qa",
+    task: "T-1",
+    text: "written on the cluster",
+  });
+  const output = await runSessionStartHook(hookInput(taskWorktree));
+  tenport.stop();
+  expect(JSON.stringify(output)).toContain("Last note: written on the cluster");
+  expect(tenport.events()).toMatchObject([{ type: "session.started" }]);
+});
+
+test("session-start outside a task worktree prints {} and writes nothing", async () => {
+  await setup();
+  const inMain = await runSessionStartHook(hookInput(project.mainDir));
+  const outsideGit = await runSessionStartHook(hookInput(project.root));
+  expect([inMain, outsideGit]).toEqual([{}, {}]);
+  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
+  expect(logged.map((event) => event?.type)).toEqual(["task.started"]);
+});
+
+test("a hook input without session_id, source or cwd is a usage error", async () => {
+  await setup();
+  await expect(runSessionStartHook('{"source":"startup"}')).rejects.toMatchObject({
+    code: "usage",
+  });
+});
+
+test("an unknown hook is a usage error", async () => {
+  await setup();
+  const run = await tenbox(["hook", "stop"], taskWorktree);
+  expect([run.exitCode, run.json.code]).toEqual([2, "usage"]);
+});

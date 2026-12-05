@@ -2,6 +2,7 @@
 import { errorMessage, TenboxError } from "../domain/errors/index.ts";
 import { HTTP_ERROR_CODE } from "../domain/errors/tools.ts";
 import { isUsageError, usageError } from "../domain/errors/usage.ts";
+import { type TaskId, taskId } from "../domain/ids.ts";
 import {
   DEFAULT_REPORT_REPOSITORY,
   REPORT_REPOSITORIES,
@@ -16,6 +17,8 @@ import {
   parseCommandArgs,
   stringListValue,
   stringValue,
+  textListValue,
+  textValue,
   tierValue,
   type Values,
 } from "./args.ts";
@@ -24,9 +27,13 @@ import { attachTask } from "./commands/attach.ts";
 import { runChecks } from "./commands/check.ts";
 import { closeTask } from "./commands/close.ts";
 import { type CommandName, commandHelp } from "./commands/help.ts";
+import { runSessionStartHook } from "./commands/hook.ts";
+import { recordProof } from "./commands/proof.ts";
+import { recordDecision, recordIntent, recordNote } from "./commands/record.ts";
 import { fileReport, type ReportDraftInput } from "./commands/report.ts";
-import type { Failure } from "./commands/results.ts";
+import type { Failure, RecordResult } from "./commands/results.ts";
 import { startTask } from "./commands/start.ts";
+import { writeNoTry } from "./commands/try.ts";
 import { env } from "./infra/env.ts";
 import { httpFailureMessage } from "./infra/http.ts";
 import { log } from "./infra/log.ts";
@@ -43,6 +50,11 @@ const ATTACH_USAGE = "tenbox attach <id>";
 const AGENT_USAGE = "tenbox agent add <name> | tenbox agent login [<name>]";
 const REPORT_USAGE =
   "tenbox report --title X --why X --what X --done X --evidence X [--label L]... [--repo tenbox|tenyard] | --json '{ title, why, what, done, evidence, labels }'";
+const RECORD_USAGE =
+  "tenbox record intent <id> --goal G [--behaviour B]... [--new-file P]... | tenbox record decision <id> --text T | tenbox record note <id> --text T";
+const PROOF_USAGE = "tenbox proof <id> --behaviour B --file F --test T --failure X";
+const TRY_USAGE = "tenbox try write <id> --none --reason R";
+const HOOK_USAGE = "tenbox hook session-start";
 const DEFAULT_TIMEOUT_SECONDS = 600;
 const SUCCESS_EXIT_CODE = 0;
 const USAGE_EXIT_CODE = 2;
@@ -125,7 +137,85 @@ const COMMANDS: Record<CommandName, Command> = {
       return fileReport({ ...draftValues(values), repository: repositoryValue(values) });
     },
   },
+  record: {
+    usage: RECORD_USAGE,
+    options: {
+      goal: { type: "string" },
+      behaviour: { type: "string", multiple: true },
+      "new-file": { type: "string", multiple: true },
+      text: { type: "string" },
+    },
+    run: (positionals, values) => runRecord(positionals, values),
+  },
+  proof: {
+    usage: PROOF_USAGE,
+    options: {
+      behaviour: { type: "string" },
+      file: { type: "string" },
+      test: { type: "string" },
+      failure: { type: "string" },
+    },
+    run: (positionals, values) => {
+      const text = (name: string) => textValue({ values, name, usage: PROOF_USAGE });
+      return recordProof({
+        id: idArg(positionals, PROOF_USAGE),
+        behaviour: text("behaviour"),
+        file: text("file"),
+        test: text("test"),
+        failure: text("failure"),
+      });
+    },
+  },
+  try: {
+    usage: TRY_USAGE,
+    options: { none: { type: "boolean", default: false }, reason: { type: "string" } },
+    run: (positionals, values) => {
+      const [action, id, ...rest] = positionals;
+      if (action !== "write" || id === undefined || rest.length > 0)
+        throw usageError(`usage: ${TRY_USAGE}`);
+      if (!flagValue(values, "none"))
+        throw usageError(`try write takes --none; usage: ${TRY_USAGE}`);
+      return writeNoTry({
+        id: taskId(id),
+        reason: textValue({ values, name: "reason", usage: TRY_USAGE }),
+      });
+    },
+  },
+  hook: {
+    usage: HOOK_USAGE,
+    options: {},
+    run: async (positionals) => {
+      if (positionals.length !== 1 || positionals[0] !== "session-start")
+        throw usageError(`usage: ${HOOK_USAGE}`);
+      const text = await Bun.stdin.text();
+      return await runSessionStartHook(text);
+    },
+  },
 };
+
+const RECORD_KINDS = ["intent", "decision", "note"] as const;
+
+type RecordKind = (typeof RECORD_KINDS)[number];
+
+function runRecord(positionals: string[], values: Values): Promise<RecordResult> {
+  const [kind, id, ...rest] = positionals;
+  const recordKind = RECORD_KINDS.find((candidate) => candidate === kind);
+  if (recordKind === undefined || id === undefined || rest.length > 0)
+    throw usageError(`usage: ${RECORD_USAGE}`);
+  return recordOfKind(recordKind, taskId(id), values);
+}
+
+function recordOfKind(kind: RecordKind, id: TaskId, values: Values): Promise<RecordResult> {
+  const flag = (name: string) => ({ values, name, usage: RECORD_USAGE });
+  if (kind === "decision") return recordDecision({ id, text: textValue(flag("text")) });
+  if (kind === "note") return recordNote({ id, text: textValue(flag("text")) });
+  return recordIntent({
+    id,
+    goal: textValue(flag("goal")),
+    behaviours: textListValue(flag("behaviour")),
+    newFiles: textListValue(flag("new-file")),
+  });
+}
 
 async function main(argv: string[]): Promise<void> {
   const [name, ...rest] = argv;
