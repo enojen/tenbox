@@ -1,8 +1,18 @@
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import { z } from "zod";
 import { failedStatus, http, httpFailureMessage } from "./http.ts";
 
 const HTTP_SERVER_ERROR = 500;
+const HTTP_SERVICE_UNAVAILABLE = 503;
+
+const busyAnswers: string[] = [];
+
+function busy(retryAfter: string): Response {
+  return Response.json(
+    { status: HTTP_SERVICE_UNAVAILABLE, code: "github-rate-limited" },
+    { status: HTTP_SERVICE_UNAVAILABLE, headers: { "Retry-After": retryAfter } },
+  );
+}
 
 const server = Bun.serve({
   port: 0,
@@ -17,6 +27,10 @@ const server = Bun.serve({
         authorization: request.headers.get("authorization"),
       });
     if (route === "/html") return new Response("<html>");
+    if (route === "/busy") {
+      const retryAfter = busyAnswers.shift();
+      return retryAfter === undefined ? Response.json({ answer: 42 }) : busy(retryAfter);
+    }
     return Response.json({ other: true });
   },
 });
@@ -80,5 +94,47 @@ describe("http", () => {
       null,
       null,
     ]);
+  });
+});
+
+describe("http on a 503 with Retry-After", () => {
+  const waits: number[] = [];
+  const waiting = http.client({ url, token: "t" }, async (ms) => {
+    waits.push(ms);
+  });
+
+  afterEach(() => {
+    waits.length = 0;
+    busyAnswers.length = 0;
+  });
+
+  test("waits the Retry-After seconds and asks again", async () => {
+    busyAnswers.push("2");
+    const answer = await waiting.get("busy", AnswerSchema);
+    expect([answer, waits]).toEqual([{ answer: 42 }, [2000]]);
+  });
+
+  test("a Retry-After over 300 seconds stops at once with tenport-busy", async () => {
+    busyAnswers.push("600");
+    await expect(waiting.get("busy", AnswerSchema)).rejects.toMatchObject({
+      code: "tenport-busy",
+      message: "Tenport is busy: GitHub limits it; try again after 600 seconds",
+    });
+    expect(waits).toEqual([]);
+  });
+
+  test("after three tries more it stops with tenport-busy", async () => {
+    busyAnswers.push("1", "1", "1", "5");
+    await expect(waiting.get("busy", AnswerSchema)).rejects.toMatchObject({
+      code: "tenport-busy",
+      message: "Tenport is busy: GitHub limits it; try again after 5 seconds",
+    });
+    expect(waits).toEqual([1000, 1000, 1000]);
+  });
+
+  test("a 503 whose Retry-After is not a number of seconds is not asked again", async () => {
+    busyAnswers.push("soon", "1");
+    const status = await waiting.get("busy", AnswerSchema).catch(failedStatus);
+    expect([status, waits]).toEqual([HTTP_SERVICE_UNAVAILABLE, []]);
   });
 });

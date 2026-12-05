@@ -82,6 +82,12 @@ export interface AgentAddResult {
   agent: Agent;
 }
 
+export interface ReportResult {
+  ok: true;
+  report: string;
+  state: string;
+}
+
 export interface AgentLoginResult {
   ok: true;
   agent: string;

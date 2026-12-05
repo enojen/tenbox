@@ -51,9 +51,13 @@ For the flow of a task, the files of a task and `tenbox.yaml`, read the
   opens them.
 - A bug or a missing piece of Tenbox itself: show the user the draft and run
   `tenbox report` only after they say yes, never alone (`--repo tenyard` for the cluster,
-  the box and the Jobs). The issue names nothing of the project it was seen in (repo, owner,
-  project id, tracker ids, people, customers); write "a client project" instead, and check the
-  draft for such names before the person says yes. A workflow never reports.
+  the box and the Jobs). The report goes to Tenport and waits there for a person, who opens it
+  as an issue or dismisses it. Write real evidence in `--evidence`: the command you ran, the
+  output you saw, and the steps to see it again. Never call `POST /reports/{report}/issue` or
+  `POST /reports/{report}/dismiss`: a person opens or dismisses a report. The report names
+  nothing of the project it was seen in (repo, owner, project id, tracker ids, people,
+  customers); write "a client project" instead, and check the draft for such names before the
+  person says yes. A workflow never reports.
 - On the cluster: `tenbox machine run <id> -- <command>` runs one tenbox command of the task
   as a Job through Tenport; see "Machines" in the reference. `tenbox machine run <id> --wait --
   <command>` waits for the run to end and prints the command's JSON as `output`; use it instead

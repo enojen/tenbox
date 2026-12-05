@@ -7,6 +7,7 @@ import {
 } from "../../domain/agents.ts";
 import { noTenportError } from "../../domain/errors/events.ts";
 import { RecordedEventsSchema } from "../../domain/events.ts";
+import { type NewReport, type Report, ReportSchema } from "../../domain/reports.ts";
 import { env } from "./env.ts";
 import { failedStatus, HTTP_STATUS, type HttpClient, http } from "./http.ts";
 
@@ -15,7 +16,7 @@ interface AgentLogin {
   credentials: string;
 }
 
-export const tenport = { sendEvents, addAgent, listAgents, writeAgentLogin };
+export const tenport = { sendEvents, addAgent, listAgents, writeAgentLogin, fileReport };
 
 async function sendEvents(events: unknown[]): Promise<void> {
   try {
@@ -36,6 +37,10 @@ async function listAgents(): Promise<Agent[]> {
 async function writeAgentLogin(login: AgentLogin): Promise<WrittenLogin> {
   const path = `agents/${encodeURIComponent(login.agent)}/login`;
   return await api().put(path, { value: login.credentials }, WrittenLoginSchema);
+}
+
+async function fileReport(report: NewReport): Promise<Report> {
+  return await api().post("reports", report, ReportSchema);
 }
 
 function api(): HttpClient {

@@ -2,6 +2,11 @@
 import { errorMessage, TenboxError } from "../domain/errors/index.ts";
 import { HTTP_ERROR_CODE } from "../domain/errors/tools.ts";
 import { isUsageError, usageError } from "../domain/errors/usage.ts";
+import {
+  DEFAULT_REPORT_REPOSITORY,
+  REPORT_REPOSITORIES,
+  type ReportRepository,
+} from "../domain/reports.ts";
 import { durations } from "../domain/utils.ts";
 import {
   type ArgSpec,
@@ -9,6 +14,7 @@ import {
   idArg,
   intValue,
   parseCommandArgs,
+  stringListValue,
   stringValue,
   tierValue,
   type Values,
@@ -18,6 +24,7 @@ import { attachTask } from "./commands/attach.ts";
 import { runChecks } from "./commands/check.ts";
 import { closeTask } from "./commands/close.ts";
 import { type CommandName, commandHelp } from "./commands/help.ts";
+import { fileReport, type ReportDraftInput } from "./commands/report.ts";
 import type { Failure } from "./commands/results.ts";
 import { startTask } from "./commands/start.ts";
 import { env } from "./infra/env.ts";
@@ -34,6 +41,8 @@ const CHECK_USAGE = "tenbox check <id> [--tier fast|full] [--timeout 600]";
 const CLOSE_USAGE = "tenbox close <id> [--force]";
 const ATTACH_USAGE = "tenbox attach <id>";
 const AGENT_USAGE = "tenbox agent add <name> | tenbox agent login [<name>]";
+const REPORT_USAGE =
+  "tenbox report --title X --why X --what X --done X --evidence X [--label L]... [--repo tenbox|tenyard] | --json '{ title, why, what, done, evidence, labels }'";
 const DEFAULT_TIMEOUT_SECONDS = 600;
 const SUCCESS_EXIT_CODE = 0;
 const USAGE_EXIT_CODE = 2;
@@ -99,6 +108,23 @@ const COMMANDS: Record<CommandName, Command> = {
       throw usageError(`usage: ${AGENT_USAGE}`);
     },
   },
+  report: {
+    usage: REPORT_USAGE,
+    options: {
+      title: { type: "string" },
+      why: { type: "string" },
+      what: { type: "string" },
+      done: { type: "string" },
+      evidence: { type: "string" },
+      json: { type: "string" },
+      label: { type: "string", multiple: true },
+      repo: { type: "string", default: DEFAULT_REPORT_REPOSITORY },
+    },
+    run: (positionals, values) => {
+      if (positionals.length !== 0) throw usageError(`usage: ${REPORT_USAGE}`);
+      return fileReport({ ...draftValues(values), repository: repositoryValue(values) });
+    },
+  },
 };
 
 async function main(argv: string[]): Promise<void> {
@@ -159,6 +185,26 @@ function printStack(e: unknown): void {
   const known = e instanceof TenboxError || httpFailureMessage(e) !== null;
   if (known && !env().debug) return;
   log(e.stack ?? e.message);
+}
+
+function draftValues(values: Values): ReportDraftInput {
+  return {
+    json: stringValue(values, "json"),
+    title: stringValue(values, "title"),
+    why: stringValue(values, "why"),
+    what: stringValue(values, "what"),
+    done: stringValue(values, "done"),
+    evidence: stringValue(values, "evidence"),
+    labels: stringListValue(values, "label"),
+  };
+}
+
+function repositoryValue(values: Values): ReportRepository {
+  const value = stringValue(values, "repo");
+  const repository = REPORT_REPOSITORIES.find((candidate) => candidate === value);
+  if (repository === undefined)
+    throw usageError(`--repo must be ${REPORT_REPOSITORIES.join(" or ")}`);
+  return repository;
 }
 
 function exitOnStop(): void {

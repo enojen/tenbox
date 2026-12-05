@@ -45,6 +45,7 @@ names the commands and keeps their behaviour.
 | `tenbox close` | Run in the project, outside the task worktree. Refuses, before it changes anything: a run from inside the task worktree (`in-task-worktree`, also with `--force`, because the close removes that directory), a dirty worktree (`dirty-worktree`), a branch not merged into the base (`unmerged`) and a PR merged as a merge commit whose branch head is not in `origin/<base>` (`merge-commit`: the merge commit has two parents, a squash or rebase merge has one; after a `git fetch origin` in the main checkout the head must be an ancestor of `origin/<base>`, and a failed fetch keeps the refusal; an accepted merge commit is closed like a squash merge, with the pull and the remote branch delete). `--force` skips the last three. Before the merged check, the close runs `git fetch origin <branch>` (in the task worktree, else in the main checkout) and fast-forwards the local branch when it is behind, so a PR head pushed from another clone counts as the branch head; a failed fetch (the remote branch is gone) is one stderr line and the close goes on. "Merged" comes from `gh pr view`: the PR is `MERGED` and the branch head is the PR head. Without a PR, or without `gh`, a test merge into the base decides, and one stderr line says so. When either would say `unmerged`, the close runs `git fetch origin` and a branch head that is an ancestor of `origin/<base>` still counts as merged: with a `MERGED` PR as a GitHub merge, otherwise as a git merge; a failed fetch or a head not in `origin/<base>` keeps `unmerged`. A task with no local branch counts as merged in git. Then, in this order: when GitHub says `MERGED` (not with `--force`, not for a git merge), `git pull --ff-only origin <base>` in the main checkout, only when that checkout has the base checked out (`pull: { base, state }`: `pulled`, `skipped` or `failed: <reason>`; a failed pull does not stop the close); it stops every background session of the task worktree with `claude stop`, so the transcripts stay (`session: { state }`: `stopped`, `skipped` with no session, no worktree or no `claude` in `PATH`, or `failed: <reason>` when `claude` fails; a session that `claude agents --json` lists without a `pid`, as after a reboot, has no process and counts as no session for `close`, `start` and `attach`); it removes the worktree and the local branch (`worktree: { path, state }` with `removed` or `skipped`, `branch: { name, state }` with `deleted` or `skipped`); the task dir stays; after a GitHub merge it deletes `origin/<branch>` (`remote_branch: { name, state }`: `deleted`, `skipped` when it is already gone or not asked, or `failed: <reason>`). A step with nothing to do is skipped. Prints `{ ok, task, project, forced, pull, session, worktree, branch, remote_branch }` |
 | `tenbox agent add` | `tenbox agent add <name>`: `POST <TENPORT_URL>/agents` with kind `claude-code` and the name. Your first agent is your default. Prints `{ ok, agent: { id, kind, name, default, login } }`; a name you have already is `agent-exists` (exit 1); without `TENPORT_URL` and `TENPORT_TOKEN` it is `no-tenport` before any request |
 | `tenbox agent login` | `tenbox agent login [<name>]`: reads `~/.claude/.credentials.json` (`no-login`, exit 1, before any request when it is missing), finds the agent by its name, else your default agent, in `GET /agents` (`no-agent`, exit 1, when there is none), and sends the file text to `PUT /agents/{agent}/login`. Tenport writes it to the Secret `agent-<agent id>`, which the Job of a run of that agent reads, and never gives it back. Prints `{ ok, agent, changed }`, never the login. |
+| `tenbox report` | For a bug or a missing piece of Tenbox or Tenyard, found while working in any project: `tenbox report --title … --why … --what … --done … --evidence … [--label L]… [--repo tenbox\|tenyard]`, or the same draft as one `--json '{ title, why, what, done, evidence, labels }'`, which wins over the flags. `--evidence` holds what shows the bug: the command, the output and the steps to see it again. A missing or blank section, a blank label, or a `--json` that is not JSON is a usage error (exit 2) before any request, as is a `--repo` other than `tenbox` (the default) or `tenyard`. It sends `POST <TENPORT_URL>/reports` with the draft (`labels` empty without `--label`), `repository`, `task` (the folder name of the task worktree the command runs in, a checkout with `.tenbox`; else null), `project` (the project id of `tenbox.yaml` of the checkout it runs in; else null), `tenbox_commit` (the full `HEAD` sha of the tenbox checkout that runs) and `from_agent` (true when `CLAUDECODE` is set, inside a Claude Code session). The report waits in Tenport, in state `new`, until a person opens it as a GitHub issue or dismisses it; Tenport sends nothing to GitHub before that, gives the issue the label `bug` when no label names a kind, and keeps the project id out of the issue. The text names nothing of the project it was seen in (repo, owner, project id, tracker ids, people, customers) and says "a client project" instead. Prints `{ ok, report, state }`, `report` the report id (`r-…`); without `TENPORT_URL` and `TENPORT_TOKEN` it is `no-tenport` before any request |
 
 The base is the manifest `base`, `main` by default; `--base` overrides it for `start`. Task ids are letters, digits, `_` and `-`.
 
@@ -60,8 +61,17 @@ it has no rerun.
 | `TENBOX_WT_ROOT` | The worktree root; default `~/wt` |
 | `CLAUDE_CONFIG_DIR` | Claude Code's directory, where `tenbox agent login` reads `.credentials.json`; default `~/.claude` |
 | `TENBOX_DEBUG` | `1` logs spawned commands and prints stacks |
-| `TENPORT_URL` | The Tenport server: the Tenport events and the agents; with `TENPORT_TOKEN` only |
+| `TENPORT_URL` | The Tenport server: the Tenport events, the agents and the reports; with `TENPORT_TOKEN` only |
 | `TENPORT_TOKEN` | The `tbx_` token of your Tenport login, sent as `Authorization: Bearer` |
+
+**Tenport busy.** Every Tenport request (the events, the agents, the reports) is sent once,
+except when Tenport answers 503 with a `Retry-After` of whole seconds, as when GitHub limits
+Tenport. Then, when `Retry-After` is 300 seconds or less, Tenbox waits that long and sends the
+request again, at most three times more. When `Retry-After` is longer, or the third try more
+gets the same answer, the request fails with `tenport-busy`: `Tenport is busy: GitHub limits
+it; try again after N seconds`, N from the last `Retry-After`. A command fails with it (exit 1),
+except the send of a Tenport event, which keeps the event in the outbox as for any failed send.
+A 503 without such a header, and any other failed answer, fails at once (`http`).
 
 ## Roles: `agents/`
 
@@ -74,7 +84,9 @@ them into `~/.claude/` or starts them.
 `tenbox start` starts the task's session with the prompt `/tenbox <id>`, the `tenbox` skill of
 `skills/tenbox/SKILL.md`. No tenbox command links the skill into `~/.claude/skills/`. When it
 loads, it runs `tenbox help` for the commands of the installed tenbox; its `allowed-tools` let
-`tenbox help *` run without a permission rule. The rest of its text still describes the old
+`tenbox help *` run without a permission rule. Its lines on `tenbox report` are current: the
+session reports only after the person says yes, writes real evidence, and never opens or
+dismisses a report in Tenport. The rest of its text still describes the old
 commands (`plan`, `approve`, `build`, `decide`, `machine` and others) and waits for a rewrite.
 
 Every project runs the tenbox of the main checkout of the Tenbox repo (`bun link`). So the main
@@ -143,7 +155,7 @@ Layers, later ones win: `tenbox.yaml` (task worktree, else main checkout), then
 ## Repository layout
 
 ```
-domain/       pure code: ids, checks, manifest schema, Tenport events,
+domain/       pure code: ids, checks, manifest schema, Tenport events, reports,
               taskDirs.ts (the paths of a task dir), errors/
 cli/          the tenbox CLI; entry cli/main.ts (layers: see CLAUDE.md)
   commands/     one file per CLI command

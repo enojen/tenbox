@@ -9,6 +9,8 @@ const HTTP_CONFLICT = 409;
 
 export const TENPORT_TOKEN = "tbx_test";
 export const LOGIN_CHANGED = "2026-11-19T09:00:00Z";
+export const REPORT_ID = "r-k3x9qa";
+const REPORT_FILED_AT = "2026-12-05T09:00:00Z";
 
 interface TenportRequest {
   method: string;
@@ -74,6 +76,7 @@ function answer(request: TenportRequest, agents: Agent[], status = HTTP_OK): Res
   if (path === "/events") return Response.json({ stored: eventsOf(request).length, skipped: 0 });
   if (method === "GET" && path === "/agents") return Response.json(agents);
   if (method === "POST" && path === "/agents") return addAgent(agents, request.body);
+  if (method === "POST" && path === "/reports") return fileReport(request.body);
   const agent = path.match(/^\/agents\/([^/]+)\/login$/)?.[1];
   if (method === "PUT" && agent !== undefined)
     return Response.json({ agent, changed: LOGIN_CHANGED });
@@ -90,4 +93,10 @@ function addAgent(agents: Agent[], body: unknown): Response {
   const agent = { id, kind: AGENT_KIND, name, default: agents.length === 0, login: null };
   agents.push(agent);
   return Response.json(agent, { status: HTTP_CREATED });
+}
+
+function fileReport(body: unknown): Response {
+  const filed = objects.isRecord(body) ? body : {};
+  const report = { ...filed, id: REPORT_ID, state: "new", filed_at: REPORT_FILED_AT };
+  return Response.json(report, { status: HTTP_CREATED });
 }
