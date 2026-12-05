@@ -64,14 +64,15 @@ export function readPreToolUseInput(text: string): PreToolUseInput {
 }
 
 export const GIT_STASH_DENIED =
-  "Do not use git stash in a task worktree: every worktree of the repository shares one stash stack. To undo a change for a moment, save it with `git diff > <file>`, undo it with `git apply -R <file>`, then apply it again with `git apply <file>`.";
+  "Do not use git stash in a task worktree: every worktree of the repository shares one stash stack. To undo a change for a moment, save it with `git add -A && git diff --cached > <file>`, undo it with `git apply -R --index <file>`, then put it back with `git apply --index <file>`.";
 
+const QUOTED_TEXT = /"[^"]*"|'[^']*'/g;
 const COMMAND_SEPARATOR = /&&|\|\||[;|&\n()]/;
 const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
 const GIT_OPTIONS_WITH_VALUE = ["-C", "-c"];
 
 export function runsGitStash(command: string): boolean {
-  return command.split(COMMAND_SEPARATOR).some(isGitStash);
+  return command.replace(QUOTED_TEXT, '""').split(COMMAND_SEPARATOR).some(isGitStash);
 }
 
 function isGitStash(segment: string): boolean {

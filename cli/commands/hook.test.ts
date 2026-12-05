@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import path from "node:path";
 import { foldEvents } from "../../domain/events.ts";
+import { GIT_STASH_DENIED } from "../../domain/sessions.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
 import { tenbox } from "../test/cli.ts";
@@ -285,13 +286,19 @@ const bashInput = (cwd: string, command: string) =>
 
 test("pre-tool-use denies git stash in a task worktree, also inside a longer command line", async () => {
   await setup();
-  for (const command of ["git stash", "git add -A && git stash list", "ls; git -C . stash pop"]) {
+  for (const command of [
+    "git stash",
+    "git add -A && git stash list",
+    "ls; git -C . stash pop",
+    "FOO=1 git stash",
+    'echo "x" | git stash',
+  ]) {
     const output = await runPreToolUseHook(bashInput(taskWorktree, command));
     expect(output).toEqual({
       hookSpecificOutput: {
         hookEventName: "PreToolUse",
         permissionDecision: "deny",
-        permissionDecisionReason: expect.stringContaining("git apply -R <file>"),
+        permissionDecisionReason: expect.stringContaining("git apply -R --index <file>"),
       },
     });
   }
@@ -301,10 +308,40 @@ test("pre-tool-use allows other commands, git stash outside a task worktree, and
   await setup();
   const outputs = await Promise.all([
     runPreToolUseHook(bashInput(taskWorktree, "git status && git log --grep stash")),
+    runPreToolUseHook(bashInput(taskWorktree, 'grep "git stash" README.md')),
+    runPreToolUseHook(bashInput(taskWorktree, "echo git stash")),
+    runPreToolUseHook(bashInput(taskWorktree, 'echo "a; git stash list" && git status')),
     runPreToolUseHook(bashInput(project.mainDir, "git stash")),
     runPreToolUseHook(bashInput(project.root, "git stash")),
     runPreToolUseHook("{not json"),
     runPreToolUseHook(JSON.stringify({ cwd: taskWorktree, tool_name: "Bash" })),
   ]);
-  expect(outputs).toEqual([{}, {}, {}, {}, {}]);
+  expect(outputs).toEqual([{}, {}, {}, {}, {}, {}, {}, {}]);
+});
+
+const readBoth = (first: string, second: string) =>
+  Promise.all([files.read(first), files.read(second)]);
+
+test("the undo way of the deny reason saves, undoes and puts back a changed and a new file", async () => {
+  await setup();
+  const changed = path.join(taskWorktree, "tenbox.yaml");
+  const added = path.join(taskWorktree, "new.ts");
+  const patch = path.join(project.root, "undo.patch");
+  const original = await files.read(changed);
+  await files.write(changed, "project: demo\nchanged: true\n");
+  await files.write(added, "export const a = 1;\n");
+  await git.run(["add", "-A"], taskWorktree);
+  const diff = await git.run(["diff", "--cached"], taskWorktree);
+  await files.write(patch, `${diff}\n`);
+  await git.run(["apply", "-R", "--index", patch], taskWorktree);
+  const afterUndo = await readBoth(changed, added);
+  const statusAfterUndo = await git.run(["status", "--porcelain"], taskWorktree);
+  await git.run(["apply", "--index", patch], taskWorktree);
+  const afterPutBack = await readBoth(changed, added);
+  expect(afterUndo).toEqual([original, null]);
+  expect(statusAfterUndo).toBe("");
+  expect(afterPutBack).toEqual(["project: demo\nchanged: true\n", "export const a = 1;\n"]);
+  expect(GIT_STASH_DENIED).toContain(
+    "`git add -A && git diff --cached > <file>`, undo it with `git apply -R --index <file>`, then put it back with `git apply --index <file>`",
+  );
 });
