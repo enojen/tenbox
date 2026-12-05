@@ -6,28 +6,28 @@ import { processes } from "./processes.ts";
 export const GH_STATE = { open: "OPEN", closed: "CLOSED", merged: "MERGED" } as const;
 
 export const gh = {
-  findPr,
+  findPullRequest,
   isMergedAt,
   countParents,
 };
 
-const PrViewSchema = z.object({
+const PullRequestViewSchema = z.object({
   state: z.enum(GH_STATE),
   headRefOid: z.string(),
   mergeCommit: z.object({ oid: z.string() }).nullish(),
 });
-type PrView = z.infer<typeof PrViewSchema>;
+type PullRequestView = z.infer<typeof PullRequestViewSchema>;
 
-function isMergedAt(pr: PrView, head: string): boolean {
-  return pr.state === GH_STATE.merged && pr.headRefOid === head;
+function isMergedAt(pullRequest: PullRequestView, head: string): boolean {
+  return pullRequest.state === GH_STATE.merged && pullRequest.headRefOid === head;
 }
 
-async function findPr(dir: string, branch: string): Promise<PrView | null> {
+async function findPullRequest(dir: string, branch: string): Promise<PullRequestView | null> {
   const args = ["pr", "view", branch, "--json", "state,headRefOid,mergeCommit"];
   try {
     const result = await processes.run(["gh", ...args], { cwd: dir });
     if (result.exitCode !== 0) return null;
-    const view = jsons.check(PrViewSchema, result.stdout);
+    const view = jsons.check(PullRequestViewSchema, result.stdout);
     if (view.ok) return view.value;
     throw ghError("pr view", `output does not fit: ${view.issues.join("; ")}`);
   } catch (e) {

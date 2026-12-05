@@ -12,7 +12,7 @@ import { makeTempProject, type TempProject } from "./tempProject.ts";
 
 const BRANCH = "feat/T-1";
 
-interface WalkPr {
+interface WalkPullRequest {
   state: string;
   head: string | null;
 }
@@ -21,7 +21,7 @@ let project: TempProject;
 let main: string;
 let origin: string;
 let taskWorktree: string;
-let pr: WalkPr | null = null;
+let pullRequest: WalkPullRequest | null = null;
 
 const originBranches = () => git.run(["branch", "--list"], origin);
 
@@ -33,8 +33,8 @@ const unitCheck = (json: Json) => {
 const walkGh: FakeTool = (args) => {
   const [group] = args;
   if (group === "api") return { stdout: "1\n" };
-  if (pr === null) return { exitCode: 1, stderr: "no pull requests found" };
-  const view = { state: pr.state, headRefOid: pr.head };
+  if (pullRequest === null) return { exitCode: 1, stderr: "no pull requests found" };
+  const view = { state: pullRequest.state, headRefOid: pullRequest.head };
   return { stdout: JSON.stringify(view) };
 };
 
@@ -95,7 +95,7 @@ describe("one task from start to close", () => {
     await git.run(["merge", "-q", "--squash", BRANCH], main);
     await git.run(["commit", "-q", "-m", "squash"], main);
     await git.run(["push", "-q", "origin", "main"], main);
-    pr = { state: GH_STATE.merged, head };
+    pullRequest = { state: GH_STATE.merged, head };
     fakeTool("gh", walkGh);
     const r = await tenbox(["close", "T-1"], main);
     const worktreeExists = await exists(taskWorktree);

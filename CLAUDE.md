@@ -66,7 +66,7 @@ One name per concept, in code, docs, prompts and JSON. Code names in brackets.
 | check | One named command under `checks:`, in the tier `fast` or `full`; `tenbox check` runs the checks of one tier and prints the check result (`CheckTier`, `CheckOutcome`). |
 | failed | A check whose command exits with a code other than 0 in its first run and in its rerun; the only thing that makes a check result not `ok` (`hasFailed`). |
 | flaky | A check that failed in its first run and passed in its rerun; `flaky: true`, it does not fail. |
-| PR | The GitHub pull request of one task, found by its branch; Tenport opens it when `tenbox pr` asks (`POST /pull-requests`), `tenbox close` asks `gh` whether it is merged (`PrView`, `PullRequest`). |
+| PR | The GitHub pull request of one task, found by its branch; Tenport opens it when `tenbox pr` asks (`POST /pull-requests`), `tenbox close` asks `gh` whether it is merged (`PullRequestView`, `PullRequest`). |
 | role | A Tenbox subagent file in `agents/`: worker, reviewer. |
 | command | One tenbox CLI command, the first word after `tenbox`: `start`, `check`, `close` ...; its name is its key in the command table of `cli/main.ts` (`COMMANDS`). |
 | agent | A coding agent of the user and its account in Tenport: kind `claude-code`, a name, and the claude.ai login that its runs use. `tenbox agent add <name>` adds one, the first is the default; `tenbox agent login [<name>]` sends `~/.claude/.credentials.json` to it, and Tenport writes it to the Secret `agent-<agent id>` and never gives it back (`agents`). |
