@@ -28,7 +28,7 @@ import { runChecks } from "./commands/check.ts";
 import { closeTask } from "./commands/close.ts";
 import { type CommandName, commandHelp } from "./commands/help.ts";
 import { runSessionStartHook } from "./commands/hook.ts";
-import { openPr } from "./commands/pr.ts";
+import { openPullRequest } from "./commands/pr.ts";
 import { recordProof } from "./commands/proof.ts";
 import { recordDecision, recordIntent, recordNote } from "./commands/record.ts";
 import { fileReport, type ReportDraftInput } from "./commands/report.ts";
@@ -187,7 +187,7 @@ const COMMANDS: Record<CommandName, Command> = {
     usage: PR_USAGE,
     options: { ready: { type: "boolean", default: false } },
     run: (positionals, values) =>
-      openPr({ id: idArg(positionals, PR_USAGE), ready: flagValue(values, "ready") }),
+      openPullRequest({ id: idArg(positionals, PR_USAGE), ready: flagValue(values, "ready") }),
   },
   hook: {
     usage: HOOK_USAGE,

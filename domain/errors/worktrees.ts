@@ -19,7 +19,7 @@ export function dirtyBeforeCloseError(taskWorktree: string): TenboxError {
   );
 }
 
-export function dirtyBeforePrError(taskWorktree: string): TenboxError {
+export function dirtyBeforePullRequestError(taskWorktree: string): TenboxError {
   return new TenboxError(
     `${taskWorktree} has uncommitted changes; commit them, run tenbox done, then tenbox pr`,
     "dirty-worktree",
