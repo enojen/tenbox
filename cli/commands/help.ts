@@ -146,6 +146,37 @@ Output: { ok, task, state, pr: { number, url, draft } }; state is created or upd
 Example:
   tenbox pr TEN-301 --ready`,
 
+  done: `The gate: checks that the work of the task is ready for its PR, pushes the branch, writes
+the event gate.passed { sha } (sha the HEAD), then runs tenbox next.
+
+It refuses with gate-refused, and details.missing lists what is missing:
+  proof           a behaviour of the intent has no proof
+  clean-worktree  the task worktree has uncommitted changes
+  fast-check      the last check is not a green fast check at HEAD
+  review          no review.finished since the last gate.passed
+  try             no Try record
+A missing intent or note is a warning on stderr only.
+
+Output: the output of tenbox next.
+
+Example:
+  tenbox done TEN-301`,
+
+  next: `Starts the next step of the task, decided from its events, and prints it.
+
+  worker          no gate.passed yet: a worker agent
+  pr-worker       a gate.passed with no pr.opened after it: the worker agent that opens the PR
+  none            the PR is open; no session starts
+
+A worker or pr-worker step always starts a new background session (claude --bg with
+/tenbox <id>, as tenbox start), also when one is listed.
+
+Output: { ok, task, step, claude: { session, state } }; claude.state is started, skipped (step
+none) or unavailable.
+
+Example:
+  tenbox next TEN-301`,
+
   hook: `The Claude Code hooks of Tenbox. Each reads the hook input as JSON on stdin.
 
 session-start   writes the event session.started { session, source } from the session_id and

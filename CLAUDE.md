@@ -17,11 +17,11 @@ is being built; read its "Log" first.
 
 What exists now: the commands `start` (worktree, task dir, setup, `claude --bg` with the prompt
 `/tenbox <id>`), `check`, `close` (the cleanup), `attach`, `record`, `proof`, `try write`,
-`hook session-start`, `pr`, `agent add`, `agent login` and `report`; the Tenport events
+`hook session-start`, `pr`, `done`, `next`, `agent add`, `agent login` and `report`; the Tenport events
 `task.started`, `check.finished`, `task.closed`, `session.started`, `intent.written`,
-`decision.made`, `note.added`, `proof.recorded` and `try.written`, in the event log and sent to
-Tenport; reading the events of a task (the event log joined with Tenport's) and their fold, which
-also reads `gate.passed` (not written yet);
+`decision.made`, `note.added`, `proof.recorded`, `try.written` and `gate.passed`, in the event
+log and sent to Tenport; reading the events of a task (the event log joined with Tenport's) and
+their fold, which also reads `review.finished` (not written yet) and `pr.opened` (Tenport writes it);
 and the login sync (`machines/login/`). `agents/worker.md`, `agents/reviewer.md` and the skill
 still describe or call the old commands and wait for a rewrite. The box image is not built
 here any more: it moves to Tenyard (`tenbox-box-to-tenyard-2026-12-02.md`).
@@ -71,11 +71,11 @@ One name per concept, in code, docs, prompts and JSON. Code names in brackets.
 | command | One tenbox CLI command, the first word after `tenbox`: `start`, `check`, `close` ...; its name is its key in the command table of `cli/main.ts` (`COMMANDS`). |
 | agent | A coding agent of the user and its account in Tenport: kind `claude-code`, a name, and the claude.ai login that its runs use. `tenbox agent add <name>` adds one, the first is the default; `tenbox agent login [<name>]` sends `~/.claude/.credentials.json` to it, and Tenport writes it to the Secret `agent-<agent id>` and never gives it back (`agents`). |
 | session | A background Claude Code session of one task (`claude --bg` in the task worktree), named by `names.session`; `tenbox start` starts it, `attach` opens the newest, `close` stops them (`sessions`). |
-| Tenport event | `task.started` (`tenbox start`), `check.finished` (`tenbox check`), `task.closed` (`tenbox close`), `session.started` (`tenbox hook session-start`), `intent.written`, `decision.made`, `note.added` (`tenbox record`), `proof.recorded` (`tenbox proof`) or `try.written` (`tenbox try write`); saved to the event log, and with `TENPORT_URL` and `TENPORT_TOKEN` to the outbox and `POST <TENPORT_URL>/events`; nothing is sent without both (`TenportEvent`, `events.save`). Its names and fields are checked against `cli/test/tenport-openapi.json`, a copy of Tenport's `openapi.json`. |
+| Tenport event | `task.started` (`tenbox start`), `check.finished` (`tenbox check`), `task.closed` (`tenbox close`), `session.started` (`tenbox hook session-start`), `intent.written`, `decision.made`, `note.added` (`tenbox record`), `proof.recorded` (`tenbox proof`), `try.written` (`tenbox try write`) or `gate.passed` (`tenbox done`); saved to the event log, and with `TENPORT_URL` and `TENPORT_TOKEN` to the outbox and `POST <TENPORT_URL>/events`; nothing is sent without both (`TenportEvent`, `events.save`). Its names and fields are checked against `cli/test/tenport-openapi.json`, a copy of Tenport's `openapi.json`. |
 | report | A bug or a missing piece of Tenbox or Tenyard, with its evidence; `tenbox report` sends it to `POST <TENPORT_URL>/reports`, and it waits in Tenport until a person opens it as a GitHub issue or dismisses it (`ReportDraft`, `NewReport`, `Report`). |
 | tenport-busy | The error of a Tenport request that Tenport answers with 503 and a `Retry-After` because GitHub limits it: after three tries more, or at once when `Retry-After` is over 300 seconds (`tenportBusyError`). |
 | event log | `events/<event id>.json` in the task dir (`.tenbox/events/` from the task worktree): one file per Tenport event of the task, written first, with or without Tenport; a 400 from Tenport does not remove it (`eventLogDir`, `readLoggedEvent`). |
-| folded state | What the events of a task say now: the last intent, every decision and proof, the last check, the last note, the last Try record and the sha of every `gate.passed`; `tenbox hook session-start` prints it, `tenbox pr` builds the PR description from it (`FoldedState`, `foldEvents`). |
+| folded state | What the events of a task say now: the last intent, every decision and proof, the last check, the last note, the last Try record, the sha of every `gate.passed`, and whether a `review.finished` and a `pr.opened` came after the last one; `tenbox hook session-start` prints it, `tenbox pr` builds the PR description from it (`FoldedState`, `foldEvents`). |
 | outbox | `outbox/<event id>.json` in the project home: one file per Tenport event, written before the send and removed when Tenport takes it; each send sends every file oldest first and stops at the first that fails; a 409 counts as sent, and a 400 or a file that is not JSON is dropped (`outboxDir`). |
 
 ## Code rules

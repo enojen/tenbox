@@ -1,6 +1,16 @@
 import { z } from "zod";
 import { usageError } from "./errors/usage.ts";
-import { type FoldedState, type LastCheck, unprovedBehaviours } from "./events.ts";
+import {
+  type FoldedState,
+  GATE_GAP,
+  type GateGap,
+  type GateInput,
+  gateGaps,
+  type LastCheck,
+  NEXT_STEP,
+  nextStep,
+  unprovedBehaviours,
+} from "./events.ts";
 import type { TaskId } from "./ids.ts";
 import { fillNameTemplate, type Names } from "./manifests.ts";
 import { jsons } from "./utils.ts";
@@ -23,9 +33,8 @@ export function readSessionStartInput(text: string): SessionStartInput {
   return result.value;
 }
 
-export interface TaskState {
+export interface TaskState extends GateInput {
   task: TaskId;
-  state: FoldedState;
 }
 
 export function sessionStartContext(taskState: TaskState): string {
@@ -67,12 +76,25 @@ function checkLine(check: LastCheck | null): string {
 
 function workerNextStep(taskState: TaskState): string {
   const { task, state } = taskState;
+  const step = nextStep(state);
+  if (step === NEXT_STEP.pullRequestWorker) return `open the PR: tenbox pr ${task}`;
+  if (step === NEXT_STEP.none) return "none: the PR is open and waits for the user";
+  const [gap] = gateGaps(taskState);
+  if (gap === undefined) return `pass the gate: tenbox done ${task}`;
+  return gapStep(taskState, gap);
+}
+
+function gapStep(taskState: TaskState, gap: GateGap): string {
+  const { task, state } = taskState;
   const [unproved] = unprovedBehaviours(state);
-  if (state.intent === null)
-    return `write the intent: tenbox record intent ${task} --goal G [--behaviour B]... [--new-file P]...`;
-  if (unproved !== undefined)
-    return `prove "${unproved}", a red test first: tenbox proof ${task} --behaviour B --file F --test T --failure X`;
-  if (state.tryRecord === null) return `write Try: tenbox try write ${task} --none --reason R`;
-  if (state.lastNote === null) return `write a note: tenbox record note ${task} --text T`;
-  return "every record is written";
+  const steps: Record<GateGap, string> = {
+    [GATE_GAP.intent]: `write the intent: tenbox record intent ${task} --goal G [--behaviour B]... [--new-file P]...`,
+    [GATE_GAP.proof]: `prove "${unproved}", a red test first: tenbox proof ${task} --behaviour B --file F --test T --failure X`,
+    [GATE_GAP.cleanWorktree]: "commit the changes: the gate needs a clean task worktree",
+    [GATE_GAP.fastCheck]: `run the fast checks at HEAD until they pass: tenbox check ${task}`,
+    [GATE_GAP.review]: "review the diff with the reviewer subagent",
+    [GATE_GAP.try]: `write Try: tenbox try write ${task} --none --reason R`,
+    [GATE_GAP.note]: `write a note: tenbox record note ${task} --text T`,
+  };
+  return steps[gap];
 }

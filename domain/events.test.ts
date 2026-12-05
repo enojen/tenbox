@@ -4,12 +4,17 @@ import {
   decisionMade,
   eventLogDir,
   eventLogFile,
+  type FoldedState,
   foldEvents,
+  gateGaps,
   intentWritten,
   isEventFile,
+  isWarningGap,
   joinEvents,
+  type LastCheck,
   type LoggedEvent,
   loggedEventOf,
+  nextStep,
   noteAdded,
   outboxDir,
   outboxEventFile,
@@ -65,7 +70,7 @@ test("an event log file of a known type with a wrong field is undefined", () => 
 });
 
 test("an event log file of an unknown type is kept as it is", () => {
-  const recorded = { ...stamp, type: "review.finished", items: [], extra: [1] };
+  const recorded = { ...stamp, type: "card.opened", items: [], extra: [1] };
   expect(readLoggedEvent(JSON.stringify(recorded))).toEqual(recorded);
   expect(readLoggedEvent("{not json")).toBeUndefined();
 });
@@ -122,6 +127,8 @@ test("the fold of no events is empty", () => {
     lastNote: null,
     tryRecord: null,
     gates: [],
+    reviewSinceGate: false,
+    pullRequestSinceGate: false,
   });
 });
 
@@ -149,7 +156,88 @@ test("the fold keeps the last intent, every decision and proof, the last check a
     lastNote: "n2",
     tryRecord: { none: true, reason: "a CLI" },
     gates: ["a1", sha],
+    reviewSinceGate: false,
+    pullRequestSinceGate: false,
   });
+});
+
+const review = {
+  ...stamp,
+  id: "019a-review",
+  type: "review.finished",
+  ...task,
+  items: [],
+  new_words: [],
+  findings: [],
+};
+const gate = { ...stamp, id: "019a-gate", type: "gate.passed", ...task, sha };
+const pullRequest = { ...stamp, id: "019a-pr", type: "pr.opened", ...task, number: 7 };
+
+test("a review.finished and a pr.opened count since the last gate.passed only", () => {
+  const reviewed = foldEvents([review]);
+  const gated = foldEvents([review, gate]);
+  const opened = foldEvents([review, gate, pullRequest]);
+  expect([reviewed.reviewSinceGate, reviewed.pullRequestSinceGate]).toEqual([true, false]);
+  expect([gated.reviewSinceGate, gated.pullRequestSinceGate]).toEqual([false, false]);
+  expect([opened.reviewSinceGate, opened.pullRequestSinceGate]).toEqual([false, true]);
+});
+
+test("a review.finished and a pr.opened from Tenport are read as known events", () => {
+  const text = (event: object) => JSON.stringify(event);
+  expect(readLoggedEvent(text({ ...review, text: "two bugs" }))).toEqual({
+    ...review,
+    text: "two bugs",
+  });
+  expect(readLoggedEvent(text(pullRequest))).toEqual(pullRequest);
+  expect(readLoggedEvent(text({ ...review, items: undefined }))).toBeUndefined();
+});
+
+const readyEvents = [
+  logged(intent),
+  logged(proofRecorded({ ...task, ...proof })),
+  logged(proofRecorded({ ...task, ...proof, behaviour: "b2" })),
+  logged(checkFinished({ ...task, sha, tier: "fast", ok: true, summary: "green" })),
+  review,
+  logged(tryWritten({ ...task, none: true, reason: "a CLI" })),
+  logged(noteAdded({ ...task, text: "n" })),
+];
+const ready = foldEvents(readyEvents);
+
+test("the gate has no gap when every record is there, the worktree is clean and the fast check is green at HEAD", () => {
+  expect(gateGaps({ state: ready, head: sha, clean: true })).toEqual([]);
+});
+
+test("the gaps of the gate come in the order of the work, and intent and note are warnings", () => {
+  const empty = foldEvents([]);
+  const gaps = gateGaps({ state: empty, head: sha, clean: false });
+  expect(gaps).toEqual(["intent", "clean-worktree", "fast-check", "review", "try", "note"]);
+  expect(gaps.filter(isWarningGap)).toEqual(["intent", "note"]);
+  const unproved = foldEvents([logged(intent)]);
+  expect(gateGaps({ state: unproved, head: sha, clean: true })).toContain("proof");
+});
+
+test("a fast check that is red, of another sha or of the full tier is the fast-check gap", () => {
+  const withCheck = (lastCheck: LastCheck): FoldedState => ({ ...ready, lastCheck });
+  const red = withCheck({ sha, tier: "fast", ok: false, summary: "red" });
+  const old = withCheck({ sha: "old", tier: "fast", ok: true, summary: "green" });
+  const full = withCheck({ sha, tier: "full", ok: true, summary: "green" });
+  for (const state of [red, old, full])
+    expect(gateGaps({ state, head: sha, clean: true })).toEqual(["fast-check"]);
+});
+
+test("a gate.passed takes the review away: the next gate needs a new review.finished", () => {
+  const gated = foldEvents([...readyEvents, gate]);
+  expect(gateGaps({ state: gated, head: sha, clean: true })).toEqual(["review"]);
+});
+
+test("the next step is the worker before a gate, pr-worker after it, none after a later pr.opened", () => {
+  expect(nextStep(foldEvents([]))).toBe("worker");
+  expect(nextStep(foldEvents([review]))).toBe("worker");
+  expect(nextStep(foldEvents([gate]))).toBe("pr-worker");
+  expect(nextStep(foldEvents([gate, pullRequest]))).toBe("none");
+  expect(nextStep(foldEvents([gate, pullRequest, { ...gate, id: "019a-gate-2" }]))).toBe(
+    "pr-worker",
+  );
 });
 
 test("a behaviour of the intent without a proof is unproved", () => {

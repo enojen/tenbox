@@ -14,7 +14,9 @@ const TENPORT_EVENT = {
   noteAdded: "note.added",
   proofRecorded: "proof.recorded",
   tryWritten: "try.written",
+  reviewFinished: "review.finished",
   gatePassed: "gate.passed",
+  pullRequestOpened: "pr.opened",
 } as const;
 
 const TENPORT_EVENT_TYPES: string[] = Object.values(TENPORT_EVENT);
@@ -96,9 +98,21 @@ interface TryWrittenBody extends EventTask, TryRecord {
   type: typeof TENPORT_EVENT.tryWritten;
 }
 
+interface ReviewFinishedBody extends EventTask {
+  type: typeof TENPORT_EVENT.reviewFinished;
+  items: unknown[];
+  new_words: unknown[];
+  findings: unknown[];
+  text?: string;
+}
+
 interface GatePassedBody extends EventTask {
   type: typeof TENPORT_EVENT.gatePassed;
   sha: string;
+}
+
+interface PullRequestOpenedBody extends EventTask {
+  type: typeof TENPORT_EVENT.pullRequestOpened;
 }
 
 export type TenportEventBody =
@@ -111,7 +125,9 @@ export type TenportEventBody =
   | NoteAddedBody
   | ProofRecordedBody
   | TryWrittenBody
-  | GatePassedBody;
+  | ReviewFinishedBody
+  | GatePassedBody
+  | PullRequestOpenedBody;
 
 interface Stamp {
   id: string;
@@ -135,6 +151,8 @@ export type RecordedText = Omit<NoteAddedBody, "type">;
 export type RecordedProof = Omit<ProofRecordedBody, "type">;
 
 export type WrittenTry = Omit<TryWrittenBody, "type">;
+
+export type PassedGate = Omit<GatePassedBody, "type">;
 
 export function taskStarted(started: StartedTask): TenportEventBody {
   const { project, task, branch, base } = started;
@@ -179,6 +197,11 @@ export function proofRecorded(recorded: RecordedProof): TenportEventBody {
 export function tryWritten(written: WrittenTry): TenportEventBody {
   const { project, task, none, reason } = written;
   return { type: TENPORT_EVENT.tryWritten, project, task, none, reason };
+}
+
+export function gatePassed(passed: PassedGate): TenportEventBody {
+  const { project, task, sha } = passed;
+  return { type: TENPORT_EVENT.gatePassed, project, task, sha };
 }
 
 const StampFields = { id: z.string(), at: z.iso.datetime() };
@@ -234,7 +257,16 @@ const TenportEventSchema: z.ZodType<TenportEvent> = z.discriminatedUnion("type",
     none: z.literal(true),
     reason: z.string(),
   }),
+  z.object({
+    ...TaskEventFields,
+    type: z.literal(TENPORT_EVENT.reviewFinished),
+    items: z.array(z.unknown()),
+    new_words: z.array(z.unknown()),
+    findings: z.array(z.unknown()),
+    text: z.string().exactOptional(),
+  }),
   z.object({ ...TaskEventFields, type: z.literal(TENPORT_EVENT.gatePassed), sha: z.string() }),
+  z.looseObject({ ...TaskEventFields, type: z.literal(TENPORT_EVENT.pullRequestOpened) }),
 ]);
 
 const UnknownEventSchema = z.looseObject({
@@ -292,6 +324,8 @@ export interface FoldedState {
   lastNote: string | null;
   tryRecord: TryRecord | null;
   gates: string[];
+  reviewSinceGate: boolean;
+  pullRequestSinceGate: boolean;
 }
 
 const EMPTY_STATE: FoldedState = {
@@ -302,6 +336,8 @@ const EMPTY_STATE: FoldedState = {
   lastNote: null,
   tryRecord: null,
   gates: [],
+  reviewSinceGate: false,
+  pullRequestSinceGate: false,
 };
 
 export function foldEvents(events: LoggedEvent[]): FoldedState {
@@ -322,12 +358,18 @@ function foldEvent(state: FoldedState, event: TenportEvent): FoldedState {
       return { ...state, lastCheck: lastCheckOf(event) };
     case TENPORT_EVENT.tryWritten:
       return { ...state, tryRecord: { none: event.none, reason: event.reason } };
+    case TENPORT_EVENT.reviewFinished:
+      return { ...state, reviewSinceGate: true };
     case TENPORT_EVENT.gatePassed:
-      return { ...state, gates: [...state.gates, event.sha] };
+      return { ...state, gates: [...state.gates, event.sha], ...SINCE_GATE_CLEARED };
+    case TENPORT_EVENT.pullRequestOpened:
+      return { ...state, pullRequestSinceGate: true };
     default:
       return state;
   }
 }
+
+const SINCE_GATE_CLEARED = { reviewSinceGate: false, pullRequestSinceGate: false } as const;
 
 function intentOf(written: WrittenIntent): Intent {
   const { goal, behaviours, new_files } = written;
@@ -347,6 +389,61 @@ function lastCheckOf(finished: FinishedCheck): LastCheck {
 export function unprovedBehaviours(state: FoldedState): string[] {
   const proved = new Set(state.proofs.map((proof) => proof.behaviour));
   return (state.intent?.behaviours ?? []).filter((behaviour) => !proved.has(behaviour));
+}
+
+export const GATE_GAP = {
+  intent: "intent",
+  proof: "proof",
+  cleanWorktree: "clean-worktree",
+  fastCheck: "fast-check",
+  review: "review",
+  try: "try",
+  note: "note",
+} as const;
+
+export type GateGap = (typeof GATE_GAP)[keyof typeof GATE_GAP];
+
+const WARNING_GAPS: readonly GateGap[] = [GATE_GAP.intent, GATE_GAP.note];
+
+export interface GateInput {
+  state: FoldedState;
+  head: string;
+  clean: boolean;
+}
+
+export function gateGaps(input: GateInput): GateGap[] {
+  const { state, head, clean } = input;
+  const open: [GateGap, boolean][] = [
+    [GATE_GAP.intent, state.intent === null],
+    [GATE_GAP.proof, unprovedBehaviours(state).length > 0],
+    [GATE_GAP.cleanWorktree, !clean],
+    [GATE_GAP.fastCheck, !isGreenFastCheckAt(state.lastCheck, head)],
+    [GATE_GAP.review, !state.reviewSinceGate],
+    [GATE_GAP.try, state.tryRecord === null],
+    [GATE_GAP.note, state.lastNote === null],
+  ];
+  return open.filter(([, missing]) => missing).map(([gap]) => gap);
+}
+
+function isGreenFastCheckAt(check: LastCheck | null, head: string): boolean {
+  return check !== null && check.tier === CHECK_TIER.fast && check.ok && check.sha === head;
+}
+
+export function isWarningGap(gap: GateGap): boolean {
+  return WARNING_GAPS.includes(gap);
+}
+
+export const NEXT_STEP = {
+  worker: "worker",
+  pullRequestWorker: "pr-worker",
+  none: "none",
+} as const;
+
+export type NextStep = (typeof NEXT_STEP)[keyof typeof NEXT_STEP];
+
+export function nextStep(state: FoldedState): NextStep {
+  if (state.gates.length === 0) return NEXT_STEP.worker;
+  return state.pullRequestSinceGate ? NEXT_STEP.none : NEXT_STEP.pullRequestWorker;
 }
 
 export function readOutboxEvent(text: string): unknown {

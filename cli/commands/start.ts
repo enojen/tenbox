@@ -2,6 +2,7 @@ import { TenboxError } from "../../domain/errors/index.ts";
 import { taskInProgressError } from "../../domain/errors/tasks.ts";
 import { taskStarted } from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
+import type { Manifest } from "../../domain/manifests.ts";
 import { sessionName } from "../../domain/sessions.ts";
 import { taskDir } from "../../domain/taskDirs.ts";
 import { taskBranch, taskWorktreeDir } from "../../domain/worktrees.ts";
@@ -11,6 +12,7 @@ import { projects } from "../application/projects.ts";
 import { sessions } from "../application/sessions.ts";
 import { setups } from "../application/setups.ts";
 import { worktrees } from "../application/worktrees/index.ts";
+import type { ClaudeStart } from "../infra/claude/background.ts";
 import { env } from "../infra/env.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
@@ -47,12 +49,7 @@ export async function startTask(input: StartInput): Promise<StartResult> {
   await events.save({ taskDir: dir, body });
   const claude = await sessions.ensure({
     target: { id, taskWorktree },
-    start: {
-      model: manifest.model,
-      addDir: dir,
-      name: sessionName(manifest.names, id),
-      prompt: `/tenbox ${id}`,
-    },
+    start: claudeStart({ manifest, taskDir: dir, id }),
     enabled: input.claude,
   });
   return {
@@ -65,6 +62,22 @@ export async function startTask(input: StartInput): Promise<StartResult> {
     created,
     setup,
     claude,
+  };
+}
+
+export interface ClaudeStartInput {
+  manifest: Manifest;
+  taskDir: string;
+  id: TaskId;
+}
+
+export function claudeStart(input: ClaudeStartInput): ClaudeStart {
+  const { manifest, taskDir, id } = input;
+  return {
+    model: manifest.model,
+    addDir: taskDir,
+    name: sessionName(manifest.names, id),
+    prompt: `/tenbox ${id}`,
   };
 }
 

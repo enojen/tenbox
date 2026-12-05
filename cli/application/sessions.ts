@@ -10,7 +10,7 @@ import {
 import { files } from "../infra/files.ts";
 import { log } from "../infra/log.ts";
 
-const SESSION_START_STATE = {
+export const SESSION_START_STATE = {
   started: "started",
   exists: "exists",
   skipped: "skipped",
@@ -33,27 +33,42 @@ export interface SessionTarget {
   taskWorktree: string;
 }
 
-interface SessionEnsureInput {
+interface SessionStartInput {
   target: SessionTarget;
   start: ClaudeStart;
+}
+
+interface SessionEnsureInput extends SessionStartInput {
   enabled: boolean;
 }
 
-export const sessions = { ensure, attach, stop };
+export const sessions = { ensure, start, attach, stop };
 
 async function ensure(input: SessionEnsureInput): Promise<SessionStartInfo> {
-  const { target, start, enabled } = input;
-  const session = start.name;
+  const { target, enabled } = input;
+  const session = input.start.name;
   if (!enabled) return { session, state: SESSION_START_STATE.skipped };
+  const existing = await findBackground(target);
+  if (existing.length > 0) {
+    return logStart(session, SESSION_START_STATE.exists, "a background session exists");
+  }
+  return await start(input);
+}
+
+async function findBackground(target: SessionTarget): Promise<BackgroundSession[]> {
+  const claudeRun = await findRun(target);
+  if (claudeRun === null) return [];
+  return await claude.listBackground(claudeRun);
+}
+
+async function start(input: SessionStartInput): Promise<SessionStartInfo> {
+  const { target } = input;
+  const session = input.start.name;
   const claudeRun = await findRun(target);
   if (claudeRun === null) {
     return logStart(session, SESSION_START_STATE.unavailable, "claude not found in PATH");
   }
-  const existing = await claude.listBackground(claudeRun);
-  if (existing.length > 0) {
-    return logStart(session, SESSION_START_STATE.exists, "a background session exists");
-  }
-  await claude.startBackground(claudeRun, start);
+  await claude.startBackground(claudeRun, input.start);
   return logStart(session, SESSION_START_STATE.started, `session ${session} started`);
 }
 
@@ -99,6 +114,6 @@ function byStart(a: BackgroundSession, b: BackgroundSession): number {
 }
 
 function logStart(session: string, state: SessionStartState, message: string): SessionStartInfo {
-  log(`tenbox start: claude ${message}`);
+  log(`tenbox: claude ${message}`);
   return { session, state };
 }

@@ -5,6 +5,7 @@ import { CHECK_TIER } from "../../domain/checks.ts";
 import {
   checkFinished,
   decisionMade,
+  gatePassed,
   intentWritten,
   noteAdded,
   proofRecorded,
@@ -84,6 +85,7 @@ const sentEvents: TenportEventBody[] = [
   noteAdded({ ...task, text: "n" }),
   proofRecorded({ ...task, behaviour: "b", file: "a.test.ts", test: "t", failure: "f" }),
   tryWritten({ ...task, none: true, reason: "r" }),
+  gatePassed({ ...task, sha }),
 ];
 
 const fieldsOf = (event: TenportEventBody): string[] =>

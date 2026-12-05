@@ -7,6 +7,7 @@ import {
   type TenportEventBody,
 } from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
+import type { Manifest } from "../../domain/manifests.ts";
 import { taskDirLink } from "../../domain/taskDirs.ts";
 import { events } from "../application/events.ts";
 import { projects } from "../application/projects.ts";
@@ -45,6 +46,7 @@ export function recordNote(input: TextInput): Promise<RecordResult> {
 export interface WorktreeTask {
   taskWorktree: string;
   task: EventTask;
+  manifest: Manifest;
 }
 
 export async function getWorktreeTask(id: TaskId): Promise<WorktreeTask> {
@@ -52,7 +54,7 @@ export async function getWorktreeTask(id: TaskId): Promise<WorktreeTask> {
   const { manifest } = await projects.get(taskWorktree);
   if (manifest.id === undefined)
     throw manifestError(`tenbox.yaml has no id; run: tenbox start ${id}`);
-  return { taskWorktree, task: { project: manifest.id, task: id } };
+  return { taskWorktree, task: { project: manifest.id, task: id }, manifest };
 }
 
 export async function saveRecord(id: TaskId, bodyOf: BodyOf): Promise<RecordResult> {
