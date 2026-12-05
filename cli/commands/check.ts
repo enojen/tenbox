@@ -1,4 +1,3 @@
-import path from "node:path";
 import {
   type CheckOutcome,
   type CheckResult,
@@ -7,15 +6,11 @@ import {
   summarizeChecks,
 } from "../../domain/checks.ts";
 import { noChecksError, noHeadError } from "../../domain/errors/checks.ts";
-import type { TaskId } from "../../domain/ids.ts";
-import {
-  checkLogFile,
-  checkLogsDir,
-  checksFile,
-  checksFullFile,
-  taskDirLink,
-} from "../../domain/taskDirs.ts";
+import { checkFinished } from "../../domain/events.ts";
+import type { ProjectId, TaskId } from "../../domain/ids.ts";
+import { checkLogFile, checkLogsDir, taskDirLink } from "../../domain/taskDirs.ts";
 import { checks } from "../application/checks.ts";
+import { events } from "../application/events.ts";
 import { manifests } from "../application/manifests.ts";
 import { projects } from "../application/projects.ts";
 import { worktrees } from "../application/worktrees/index.ts";
@@ -29,6 +24,8 @@ export interface CheckInput {
 }
 
 interface TierRun {
+  id: TaskId;
+  projectId: ProjectId | undefined;
   dir: string;
   tier: CheckTier;
   taskWorktree: string;
@@ -42,11 +39,6 @@ interface NamedCheck {
   command: string;
 }
 
-const RESULT_FILES: Record<CheckTier, (dir: string) => string> = {
-  fast: checksFile,
-  full: checksFullFile,
-};
-
 export async function runChecks(input: CheckInput): Promise<CheckResult> {
   const run = await prepareRun(input);
   const results: CheckOutcome[] = [];
@@ -55,18 +47,20 @@ export async function runChecks(input: CheckInput): Promise<CheckResult> {
     results.push(checked);
   }
   const result = buildResult(input, run, results);
-  await files.writeJson(RESULT_FILES[run.tier](run.dir), result);
+  await saveFinished(run, result);
   return result;
 }
 
 async function prepareRun(input: CheckInput): Promise<TierRun> {
   const taskWorktree = await worktrees.get(input.id);
-  const { project } = await projects.get(taskWorktree);
+  const { project, manifest } = await projects.get(taskWorktree);
   const tierChecks = await getChecks(project.mainDir, taskWorktree, input.tier);
   const dir = taskDirLink(taskWorktree);
   await files.mkdir(checkLogsDir(dir));
   const head = await getHead(taskWorktree);
   return {
+    id: input.id,
+    projectId: manifest.id,
     dir,
     tier: input.tier,
     taskWorktree,
@@ -108,7 +102,14 @@ function buildResult(input: CheckInput, run: TierRun, results: CheckOutcome[]): 
     commit: run.head,
     checks: results,
     summary: summarizeChecks(results),
-    file: path.relative(run.taskWorktree, RESULT_FILES[run.tier](run.dir)),
     tier: run.tier,
   };
+}
+
+async function saveFinished(run: TierRun, result: CheckResult): Promise<void> {
+  const { id, projectId, dir, head, tier } = run;
+  if (projectId === undefined) return;
+  const { ok, summary } = result;
+  const body = checkFinished({ project: projectId, task: id, sha: head, tier, ok, summary });
+  await events.save({ taskDir: dir, body });
 }

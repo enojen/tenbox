@@ -1,11 +1,12 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 import path from "node:path";
-import { outboxDir, taskClosed, taskStarted } from "../../domain/events.ts";
+import { outboxDir, type TenportEventBody, taskClosed, taskStarted } from "../../domain/events.ts";
 import { projectId, taskId } from "../../domain/ids.ts";
 import { projectHome } from "../../domain/projects.ts";
+import { taskDir } from "../../domain/taskDirs.ts";
 import { jsons, objects } from "../../domain/utils.ts";
 import { files } from "../infra/files.ts";
-import { exists } from "../test/helpers.ts";
+import { exists, readEventLog } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
 import { type FakeTenport, startFakeTenport, TENPORT_TOKEN } from "../test/tenport.ts";
 import { events } from "./events.ts";
@@ -18,9 +19,10 @@ const OLD_ID = "019a0000-0000-7000-8000-000000000001";
 const OLD_AT = "2026-11-17T10:00:00.000Z";
 
 const project = projectId("k7f3qa");
-const started = taskStarted({ project, task: taskId("TEN-1") });
+const where = { branch: "feat/TEN-1", base: "main" };
+const started = taskStarted({ project, task: taskId("TEN-1"), ...where });
 const closed = taskClosed({ project, task: taskId("TEN-1") });
-const other = taskStarted({ project, task: taskId("TEN-2") });
+const other = taskStarted({ project, task: taskId("TEN-2"), ...where });
 
 let temp: TempProject;
 let tenport: FakeTenport;
@@ -31,6 +33,14 @@ async function setup(): Promise<void> {
 }
 
 const outbox = (): string => outboxDir(projectHome(temp.tenboxHome, project));
+
+const save = (body: TenportEventBody): Promise<void> =>
+  events.save({ taskDir: taskDir(temp.tenboxHome, project, body.task), body });
+
+async function loggedTypes(task: string): Promise<unknown[]> {
+  const logged = await readEventLog(taskDir(temp.tenboxHome, project, taskId(task)));
+  return logged.map((event) => event?.type);
+}
 
 async function outboxEvents(): Promise<Record<string, unknown>[]> {
   const names = await files.list(outbox());
@@ -63,18 +73,49 @@ afterEach(async () => {
   await temp.remove();
 });
 
-test("without TENPORT_URL and TENPORT_TOKEN nothing is sent or kept", async () => {
+test("without TENPORT_URL and TENPORT_TOKEN the event goes only to the event log", async () => {
   await setup();
-  await events.send(started);
+  await save(started);
   const kept = await exists(outbox());
+  const logged = await loggedTypes("TEN-1");
   expect(tenport.requests()).toEqual([]);
   expect(kept).toBe(false);
+  expect(logged).toEqual(["task.started"]);
+});
+
+test("with Tenport the event goes to the event log and the outbox, and the outbox empties", async () => {
+  await setup();
+  tenport.use();
+  let inOutbox: unknown[] = [];
+  let inLog: unknown[] = [];
+  tenport.beforeAnswer(async () => {
+    inOutbox = await outboxTypes();
+    inLog = await loggedTypes("TEN-1");
+  });
+  await save(started);
+  const waiting = await outboxTypes();
+  const logged = await loggedTypes("TEN-1");
+  expect([inOutbox, inLog]).toEqual([["task.started TEN-1"], ["task.started"]]);
+  expect(waiting).toEqual([]);
+  expect(logged).toEqual(["task.started"]);
+});
+
+test("a 400 answer drops the outbox file but keeps the event log file", async () => {
+  await setup();
+  tenport.use();
+  tenport.answerNext(HTTP_BAD_REQUEST);
+  stderrLines();
+  await save(started);
+  const waiting = await outboxTypes();
+  const logged = await loggedTypes("TEN-1");
+  expect(waiting).toEqual([]);
+  expect(logged).toEqual(["task.started"]);
 });
 
 test("an event goes to POST /events with the token, a v7 id and the time", async () => {
   await setup();
   tenport.use();
-  await events.send(started);
+  await save(started);
   const [post] = tenport.requests();
   const waiting = await outboxTypes();
   expect(post?.path).toBe("/events");
@@ -85,24 +126,13 @@ test("an event goes to POST /events with the token, a v7 id and the time", async
   expect(waiting).toEqual([]);
 });
 
-test("the event is in the outbox before it is sent, so a command that dies keeps it", async () => {
-  await setup();
-  tenport.use();
-  let inOutbox: unknown[] = [];
-  tenport.beforeAnswer(async () => {
-    inOutbox = await outboxTypes();
-  });
-  await events.send(started);
-  expect(inOutbox).toEqual(["task.started TEN-1"]);
-});
-
 test("an event Tenport does not take waits in the outbox and goes first next time", async () => {
   await setup();
   tenport.use();
   tenport.answerNext(HTTP_SERVER_ERROR);
-  await events.send(started);
+  await save(started);
   const waiting = await outboxTypes();
-  await events.send(closed);
+  await save(closed);
   const left = await outboxTypes();
   expect(waiting).toEqual(["task.started TEN-1"]);
   expect(tenport.events().map((event) => event.type)).toEqual([
@@ -117,9 +147,9 @@ test("when the first waiting event fails, the later ones stay behind it in order
   await setup();
   tenport.use();
   tenport.answerNext(HTTP_SERVER_ERROR);
-  await events.send(started);
+  await save(started);
   tenport.answerNext(HTTP_SERVER_ERROR);
-  await events.send(closed);
+  await save(closed);
   const waiting = await outboxTypes();
   expect(waiting).toEqual(["task.started TEN-1", "task.closed TEN-1"]);
 });
@@ -128,7 +158,7 @@ test("two sends at the same time both keep their event when Tenport fails", asyn
   await setup();
   tenport.use();
   for (const _ of [1, 2, 3, 4]) tenport.answerNext(HTTP_SERVER_ERROR);
-  await Promise.all([events.send(started), events.send(other)]);
+  await Promise.all([save(started), save(other)]);
   const waiting = await outboxTypes();
   expect(waiting.toSorted()).toEqual(["task.started TEN-1", "task.started TEN-2"]);
 });
@@ -137,7 +167,7 @@ test("an event Tenport cannot reach waits in the outbox", async () => {
   await setup();
   tenport.use();
   tenport.stop();
-  await events.send(started);
+  await save(started);
   const waiting = await outboxTypes();
   expect(waiting).toEqual(["task.started TEN-1"]);
 });
@@ -146,7 +176,7 @@ test("a 409 answer means Tenport knows it already: the event is not kept", async
   await setup();
   tenport.use();
   tenport.answerNext(HTTP_CONFLICT);
-  await events.send(started);
+  await save(started);
   const waiting = await outboxTypes();
   expect(waiting).toEqual([]);
 });
@@ -155,10 +185,10 @@ test("a 400 answer drops the event with a stderr line, and the later events stil
   await setup();
   tenport.use();
   tenport.answerNext(HTTP_SERVER_ERROR);
-  await events.send(started);
+  await save(started);
   tenport.answerNext(HTTP_BAD_REQUEST);
   const lines = stderrLines();
-  await events.send(other);
+  await save(other);
   const waiting = await outboxTypes();
   expect(tenport.events().map((event) => event.task)).toEqual(["TEN-1", "TEN-1", "TEN-2"]);
   expect(waiting).toEqual([]);
@@ -170,7 +200,7 @@ test("an event of a type this tenbox does not know is sent as it is", async () =
   tenport.use();
   const paused = { id: OLD_ID, at: OLD_AT, type: "task.paused", project, task: "TEN-9" };
   await putInOutbox(`${OLD_ID}.json`, JSON.stringify(paused));
-  await events.send(started);
+  await save(started);
   const waiting = await outboxTypes();
   expect(tenport.events().map((event) => event.type)).toEqual(["task.paused", "task.started"]);
   expect(waiting).toEqual([]);
@@ -181,7 +211,7 @@ test("an outbox file that is not JSON is dropped with a stderr line", async () =
   tenport.use();
   await putInOutbox(`${OLD_ID}.json`, "{not json");
   const lines = stderrLines();
-  await events.send(started);
+  await save(started);
   const waiting = await files.list(outbox());
   expect(tenport.events().map((event) => event.type)).toEqual(["task.started"]);
   expect(waiting).toEqual([]);

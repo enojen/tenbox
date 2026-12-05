@@ -21,6 +21,7 @@ Flags:
 
 Output: { ok, task, project, worktree, branch, base, created, setup, claude }
   claude.state is started, exists, skipped or unavailable.
+  Writes the event task.started, with branch and base, to .tenbox/events/.
 
 Example:
   tenbox start TEN-301`,
@@ -31,9 +32,9 @@ Flags:
   --tier T        fast or full; default fast
   --timeout S     seconds per check; default 600
 
-Output: { ok, task, worktree, commit, checks, summary, file, tier }
+Output: { ok, task, task_worktree, commit, checks, summary, tier }
   ok is false when a check failed in both runs; flaky is true when it passed on the rerun.
-  The exit code stays 0.
+  The exit code stays 0. Writes the event check.finished to .tenbox/events/.
 
 Example:
   tenbox check TEN-301 --tier full`,
@@ -45,6 +46,7 @@ Flags:
             whose branch head is not in the base; never from inside the task worktree
 
 Output: { ok, task, project, forced, pull, session, worktree, branch, remote_branch }
+  Writes the event task.closed to the event log in the task dir, which stays.
 
 Example:
   tenbox close TEN-301`,

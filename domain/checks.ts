@@ -21,7 +21,6 @@ export interface CheckResult {
   commit: string;
   checks: CheckOutcome[];
   summary: string;
-  file: string;
   tier: CheckTier;
 }
 

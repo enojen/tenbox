@@ -1,7 +1,13 @@
 import { afterEach, expect, test } from "bun:test";
 import path from "node:path";
 import { z } from "zod";
-import { type TenportEventBody, taskClosed, taskStarted } from "../../domain/events.ts";
+import { CHECK_TIER } from "../../domain/checks.ts";
+import {
+  checkFinished,
+  type TenportEventBody,
+  taskClosed,
+  taskStarted,
+} from "../../domain/events.ts";
 import { projectId, taskId } from "../../domain/ids.ts";
 import { type NewReport, REPORT_REPOSITORIES } from "../../domain/reports.ts";
 import { failedStatus } from "./http.ts";
@@ -58,7 +64,14 @@ function eventTypes(api: Api): Map<string, Fields> {
 }
 
 const task = { project: projectId("k7f3qa"), task: taskId("TEN-1") };
-const sentEvents: TenportEventBody[] = [taskStarted(task), taskClosed(task)];
+const started = { ...task, branch: "feat/TEN-1", base: "main" };
+const sha = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+const finished = { ...task, sha, tier: CHECK_TIER.fast, ok: true, summary: "all 1 check(s) pass" };
+const sentEvents: TenportEventBody[] = [
+  taskStarted(started),
+  taskClosed(task),
+  checkFinished(finished),
+];
 
 const fieldsOf = (event: TenportEventBody): string[] =>
   Object.keys(event).filter((field) => field !== "type");
