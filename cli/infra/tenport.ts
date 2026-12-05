@@ -1,3 +1,4 @@
+import { z } from "zod";
 import {
   AGENT_KIND,
   type Agent,
@@ -15,7 +16,7 @@ import {
 } from "../../domain/events.ts";
 import { type NewReport, type Report, ReportSchema } from "../../domain/reports.ts";
 import { env } from "./env.ts";
-import { failedStatus, HTTP_STATUS, type HttpClient, http } from "./http.ts";
+import { failedStatus, HTTP_STATUS, type HttpAnswer, type HttpClient, http } from "./http.ts";
 
 interface AgentLogin {
   agent: string;
@@ -29,8 +30,22 @@ interface EventsPage {
   after: number | null;
 }
 
+export interface NewPullRequest extends EventTask {
+  description: string;
+  ready: boolean;
+}
+
+const PullRequestSchema = z.looseObject({
+  number: z.number(),
+  url: z.string(),
+  draft: z.boolean(),
+});
+
+type PullRequest = z.infer<typeof PullRequestSchema>;
+
 export const tenport = {
   sendEvents,
+  openPullRequest,
   listTaskEvents,
   addAgent,
   listAgents,
@@ -60,6 +75,10 @@ function eventsPagePath(page: EventsPage): string {
   const query = new URLSearchParams({ project: task.project, limit: String(EVENTS_PAGE_LIMIT) });
   if (after !== null) query.set("after", String(after));
   return `tasks/${encodeURIComponent(task.task)}/events?${query}`;
+}
+
+async function openPullRequest(pr: NewPullRequest): Promise<HttpAnswer<PullRequest>> {
+  return await api().postWithStatus("pull-requests", pr, PullRequestSchema);
 }
 
 async function addAgent(name: string): Promise<Agent> {

@@ -10,6 +10,8 @@ const HTTP_CONFLICT = 409;
 export const TENPORT_TOKEN = "tbx_test";
 export const LOGIN_CHANGED = "2026-11-19T09:00:00Z";
 export const REPORT_ID = "r-k3x9qa";
+export const PR_NUMBER = 12;
+export const PR_URL = "https://github.com/enojen/demo/pull/12";
 const REPORT_FILED_AT = "2026-12-05T09:00:00Z";
 
 interface TenportRequest {
@@ -32,11 +34,23 @@ export interface FakeTenport {
 }
 
 const NewAgentSchema = z.object({ name: z.string() });
+const NewPullRequestSchema = z.object({
+  project: z.string(),
+  task: z.string(),
+  ready: z.boolean().optional(),
+});
+
+interface OpenPullRequest {
+  project: string;
+  task: string;
+  draft: boolean;
+}
 
 export function startFakeTenport(): FakeTenport {
   const requests: TenportRequest[] = [];
   const agents: Agent[] = [];
   const storedEvents: Record<string, unknown>[] = [];
+  const pullRequests: OpenPullRequest[] = [];
   const answers: number[] = [];
   const steps: (() => Promise<void>)[] = [];
   const server = Bun.serve({
@@ -51,7 +65,8 @@ export function startFakeTenport(): FakeTenport {
       requests.push(received);
       const step = steps.shift();
       if (step !== undefined) await step();
-      return answer({ request: received, query, agents, storedEvents }, answers.shift());
+      const state = { request: received, query, agents, storedEvents, pullRequests };
+      return answer(state, answers.shift());
     },
   });
   const url = `http://localhost:${server.port}`;
@@ -80,11 +95,12 @@ interface FakeState {
   query: string;
   agents: Agent[];
   storedEvents: Record<string, unknown>[];
+  pullRequests: OpenPullRequest[];
 }
 
 function answer(state: FakeState, status = HTTP_OK): Response {
   if (status !== HTTP_OK) return Response.json({ status }, { status });
-  const { request, query, agents, storedEvents } = state;
+  const { request, query, agents, storedEvents, pullRequests } = state;
   const { method, path } = request;
   if (method === "GET" && /^\/tasks\/[^/]+\/events$/.test(path))
     return Response.json(eventsPage(storedEvents, query));
@@ -92,6 +108,8 @@ function answer(state: FakeState, status = HTTP_OK): Response {
   if (method === "GET" && path === "/agents") return Response.json(agents);
   if (method === "POST" && path === "/agents") return addAgent(agents, request.body);
   if (method === "POST" && path === "/reports") return fileReport(request.body);
+  if (method === "POST" && path === "/pull-requests")
+    return openPullRequest(pullRequests, request.body);
   const agent = path.match(/^\/agents\/([^/]+)\/login$/)?.[1];
   if (method === "PUT" && agent !== undefined)
     return Response.json({ agent, changed: LOGIN_CHANGED });
@@ -122,4 +140,15 @@ function fileReport(body: unknown): Response {
   const filed = objects.isRecord(body) ? body : {};
   const report = { ...filed, id: REPORT_ID, state: "new", filed_at: REPORT_FILED_AT };
   return Response.json(report, { status: HTTP_CREATED });
+}
+
+function openPullRequest(pullRequests: OpenPullRequest[], body: unknown): Response {
+  const { project, task, ready } = NewPullRequestSchema.parse(body);
+  const open = pullRequests.find((pr) => pr.project === project && pr.task === task);
+  const draft = ready !== true && (open?.draft ?? true);
+  const pr = { project, task, draft };
+  if (open === undefined) pullRequests.push(pr);
+  else open.draft = draft;
+  const answered = { ...pr, number: PR_NUMBER, url: PR_URL, state: "open", merged: false };
+  return Response.json(answered, { status: open === undefined ? HTTP_CREATED : HTTP_OK });
 }

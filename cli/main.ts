@@ -28,6 +28,7 @@ import { runChecks } from "./commands/check.ts";
 import { closeTask } from "./commands/close.ts";
 import { type CommandName, commandHelp } from "./commands/help.ts";
 import { runSessionStartHook } from "./commands/hook.ts";
+import { openPr } from "./commands/pr.ts";
 import { recordProof } from "./commands/proof.ts";
 import { recordDecision, recordIntent, recordNote } from "./commands/record.ts";
 import { fileReport, type ReportDraftInput } from "./commands/report.ts";
@@ -55,6 +56,7 @@ const RECORD_USAGE =
 const PROOF_USAGE = "tenbox proof <id> --behaviour B --file F --test T --failure X";
 const TRY_USAGE = "tenbox try write <id> --none --reason R";
 const HOOK_USAGE = "tenbox hook session-start";
+const PR_USAGE = "tenbox pr <id> [--ready]";
 const DEFAULT_TIMEOUT_SECONDS = 600;
 const SUCCESS_EXIT_CODE = 0;
 const USAGE_EXIT_CODE = 2;
@@ -180,6 +182,12 @@ const COMMANDS: Record<CommandName, Command> = {
         reason: textValue({ values, name: "reason", usage: TRY_USAGE }),
       });
     },
+  },
+  pr: {
+    usage: PR_USAGE,
+    options: { ready: { type: "boolean", default: false } },
+    run: (positionals, values) =>
+      openPr({ id: idArg(positionals, PR_USAGE), ready: flagValue(values, "ready") }),
   },
   hook: {
     usage: HOOK_USAGE,

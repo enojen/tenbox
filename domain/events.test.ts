@@ -77,6 +77,12 @@ test("an intent.written file is read with its goal, behaviours and new files", (
   expect(readLoggedEvent(JSON.stringify({ ...written, behaviours: "b" }))).toBeUndefined();
 });
 
+test("a gate.passed file is read with its sha", () => {
+  const passed = { ...stamp, type: "gate.passed", ...task, sha };
+  expect(readLoggedEvent(JSON.stringify(passed))).toEqual(passed);
+  expect(readLoggedEvent(JSON.stringify({ ...passed, sha: null }))).toBeUndefined();
+});
+
 test("an event from Tenport loses its position and keeps its fields", () => {
   const stored = { ...stamp, type: "note.added", ...task, text: "t", position: 3 };
   expect(loggedEventOf(stored)).toEqual({ ...stamp, type: "note.added", ...task, text: "t" });
@@ -115,10 +121,11 @@ test("the fold of no events is empty", () => {
     lastCheck: null,
     lastNote: null,
     tryRecord: null,
+    gates: [],
   });
 });
 
-test("the fold keeps the last intent, every decision and proof, the last check and note, and Try", () => {
+test("the fold keeps the last intent, every decision and proof, the last check and note, Try, and the sha of every gate", () => {
   const events = [
     logged(intentWritten({ ...task, goal: "old", behaviours: [], new_files: [] })),
     logged(intent),
@@ -131,6 +138,8 @@ test("the fold keeps the last intent, every decision and proof, the last check a
     logged(noteAdded({ ...task, text: "n2" })),
     logged(tryWritten({ ...task, none: true, reason: "a CLI" })),
     { ...stamp, type: "review.finished", items: [] },
+    { ...stamp, id: "019a-gate-1", type: "gate.passed", ...task, sha: "a1" },
+    { ...stamp, id: "019a-gate-2", type: "gate.passed", ...task, sha },
   ];
   expect(foldEvents(events)).toEqual({
     intent: { goal: "g", behaviours: ["b1", "b2"], new_files: ["a.ts"] },
@@ -139,6 +148,7 @@ test("the fold keeps the last intent, every decision and proof, the last check a
     lastCheck: { sha, tier: "fast", ok: true, summary: "green" },
     lastNote: "n2",
     tryRecord: { none: true, reason: "a CLI" },
+    gates: ["a1", sha],
   });
 });
 

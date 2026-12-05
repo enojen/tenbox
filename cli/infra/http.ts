@@ -21,6 +21,7 @@ const BUSY_RETRIES = 3;
 const MAX_RETRY_AFTER_SECONDS = 300;
 
 export const HTTP_STATUS = {
+  created: 201,
   badRequest: 400,
   conflict: 409,
   serviceUnavailable: 503,
@@ -33,9 +34,15 @@ export interface HttpServer {
   token: string;
 }
 
+export interface HttpAnswer<T> {
+  status: number;
+  value: T;
+}
+
 export interface HttpClient {
   get<T>(path: string, schema: z.ZodType<T>): Promise<T>;
   post<T>(path: string, body: unknown, schema: z.ZodType<T>): Promise<T>;
+  postWithStatus<T>(path: string, body: unknown, schema: z.ZodType<T>): Promise<HttpAnswer<T>>;
   put<T>(path: string, body: unknown, schema: z.ZodType<T>): Promise<T>;
 }
 
@@ -63,17 +70,24 @@ function client(server: HttpServer, wait: Wait = Bun.sleep): HttpClient {
     get: (path, schema) => send({ server, api, path, options: { method: "get" }, schema, wait }),
     post: (path, body, schema) =>
       send({ server, api, path, options: { method: "post", json: body }, schema, wait }),
+    postWithStatus: (path, body, schema) =>
+      sendWithStatus({ server, api, path, options: { method: "post", json: body }, schema, wait }),
     put: (path, body, schema) =>
       send({ server, api, path, options: { method: "put", json: body }, schema, wait }),
   };
 }
 
 async function send<T>(call: HttpCall<T>): Promise<T> {
+  const answered = await sendWithStatus(call);
+  return answered.value;
+}
+
+async function sendWithStatus<T>(call: HttpCall<T>): Promise<HttpAnswer<T>> {
   const response = await answer(call, BUSY_RETRIES);
   const text = await response.text();
   const checked = jsons.check(call.schema, text);
   if (!checked.ok) throw unexpectedAnswerError(response.url);
-  return checked.value;
+  return { status: response.status, value: checked.value };
 }
 
 async function answer(request: HttpRequest, retriesLeft: number): Promise<Response> {

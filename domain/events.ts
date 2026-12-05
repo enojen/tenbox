@@ -14,6 +14,7 @@ const TENPORT_EVENT = {
   noteAdded: "note.added",
   proofRecorded: "proof.recorded",
   tryWritten: "try.written",
+  gatePassed: "gate.passed",
 } as const;
 
 const TENPORT_EVENT_TYPES: string[] = Object.values(TENPORT_EVENT);
@@ -95,6 +96,11 @@ interface TryWrittenBody extends EventTask, TryRecord {
   type: typeof TENPORT_EVENT.tryWritten;
 }
 
+interface GatePassedBody extends EventTask {
+  type: typeof TENPORT_EVENT.gatePassed;
+  sha: string;
+}
+
 export type TenportEventBody =
   | TaskStartedBody
   | TaskClosedBody
@@ -104,7 +110,8 @@ export type TenportEventBody =
   | DecisionMadeBody
   | NoteAddedBody
   | ProofRecordedBody
-  | TryWrittenBody;
+  | TryWrittenBody
+  | GatePassedBody;
 
 interface Stamp {
   id: string;
@@ -227,6 +234,7 @@ const TenportEventSchema: z.ZodType<TenportEvent> = z.discriminatedUnion("type",
     none: z.literal(true),
     reason: z.string(),
   }),
+  z.object({ ...TaskEventFields, type: z.literal(TENPORT_EVENT.gatePassed), sha: z.string() }),
 ]);
 
 const UnknownEventSchema = z.looseObject({
@@ -283,6 +291,7 @@ export interface FoldedState {
   lastCheck: LastCheck | null;
   lastNote: string | null;
   tryRecord: TryRecord | null;
+  gates: string[];
 }
 
 const EMPTY_STATE: FoldedState = {
@@ -292,6 +301,7 @@ const EMPTY_STATE: FoldedState = {
   lastCheck: null,
   lastNote: null,
   tryRecord: null,
+  gates: [],
 };
 
 export function foldEvents(events: LoggedEvent[]): FoldedState {
@@ -312,6 +322,8 @@ function foldEvent(state: FoldedState, event: TenportEvent): FoldedState {
       return { ...state, lastCheck: lastCheckOf(event) };
     case TENPORT_EVENT.tryWritten:
       return { ...state, tryRecord: { none: event.none, reason: event.reason } };
+    case TENPORT_EVENT.gatePassed:
+      return { ...state, gates: [...state.gates, event.sha] };
     default:
       return state;
   }

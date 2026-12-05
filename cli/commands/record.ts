@@ -42,12 +42,21 @@ export function recordNote(input: TextInput): Promise<RecordResult> {
   return saveRecord(input.id, (task) => noteAdded({ ...task, text: input.text }));
 }
 
-export async function saveRecord(id: TaskId, bodyOf: BodyOf): Promise<RecordResult> {
+export interface WorktreeTask {
+  taskWorktree: string;
+  task: EventTask;
+}
+
+export async function getWorktreeTask(id: TaskId): Promise<WorktreeTask> {
   const taskWorktree = await worktrees.get(id);
   const { manifest } = await projects.get(taskWorktree);
   if (manifest.id === undefined)
     throw manifestError(`tenbox.yaml has no id; run: tenbox start ${id}`);
-  const body = bodyOf({ project: manifest.id, task: id });
-  const event = await events.save({ taskDir: taskDirLink(taskWorktree), body });
+  return { taskWorktree, task: { project: manifest.id, task: id } };
+}
+
+export async function saveRecord(id: TaskId, bodyOf: BodyOf): Promise<RecordResult> {
+  const { taskWorktree, task } = await getWorktreeTask(id);
+  const event = await events.save({ taskDir: taskDirLink(taskWorktree), body: bodyOf(task) });
   return { ok: true, task: id, event };
 }

@@ -20,6 +20,7 @@ const empty: FoldedState = {
   lastCheck: null,
   lastNote: null,
   tryRecord: null,
+  gates: [],
 };
 const intent = { goal: "Cancel a booking", behaviours: ["frees the slot"], new_files: ["a.ts"] };
 const proof = { behaviour: "frees the slot", file: "a.test.ts", test: "t", failure: "f" };

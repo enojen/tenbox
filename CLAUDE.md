@@ -17,10 +17,11 @@ is being built; read its "Log" first.
 
 What exists now: the commands `start` (worktree, task dir, setup, `claude --bg` with the prompt
 `/tenbox <id>`), `check`, `close` (the cleanup), `attach`, `record`, `proof`, `try write`,
-`hook session-start`, `agent add`, `agent login` and `report`; the Tenport events
+`hook session-start`, `pr`, `agent add`, `agent login` and `report`; the Tenport events
 `task.started`, `check.finished`, `task.closed`, `session.started`, `intent.written`,
 `decision.made`, `note.added`, `proof.recorded` and `try.written`, in the event log and sent to
-Tenport; reading the events of a task (the event log joined with Tenport's) and their fold;
+Tenport; reading the events of a task (the event log joined with Tenport's) and their fold, which
+also reads `gate.passed` (not written yet);
 and the login sync (`machines/login/`). `agents/worker.md`, `agents/reviewer.md` and the skill
 still describe or call the old commands and wait for a rewrite. The box image is not built
 here any more: it moves to Tenyard (`tenbox-box-to-tenyard-2026-12-02.md`).
@@ -65,7 +66,7 @@ One name per concept, in code, docs, prompts and JSON. Code names in brackets.
 | check | One named command under `checks:`, in the tier `fast` or `full`; `tenbox check` runs the checks of one tier and prints the check result (`CheckTier`, `CheckOutcome`). |
 | failed | A check whose command exits with a code other than 0 in its first run and in its rerun; the only thing that makes a check result not `ok` (`hasFailed`). |
 | flaky | A check that failed in its first run and passed in its rerun; `flaky: true`, it does not fail. |
-| PR | The GitHub pull request of one task, found by its branch; Tenport opens it, `tenbox close` asks `gh` whether it is merged (`PrView`). |
+| PR | The GitHub pull request of one task, found by its branch; Tenport opens it when `tenbox pr` asks (`POST /pull-requests`), `tenbox close` asks `gh` whether it is merged (`PrView`, `PullRequest`). |
 | role | A Tenbox subagent file in `agents/`: worker, reviewer. |
 | command | One tenbox CLI command, the first word after `tenbox`: `start`, `check`, `close` ...; its name is its key in the command table of `cli/main.ts` (`COMMANDS`). |
 | agent | A coding agent of the user and its account in Tenport: kind `claude-code`, a name, and the claude.ai login that its runs use. `tenbox agent add <name>` adds one, the first is the default; `tenbox agent login [<name>]` sends `~/.claude/.credentials.json` to it, and Tenport writes it to the Secret `agent-<agent id>` and never gives it back (`agents`). |
@@ -74,7 +75,7 @@ One name per concept, in code, docs, prompts and JSON. Code names in brackets.
 | report | A bug or a missing piece of Tenbox or Tenyard, with its evidence; `tenbox report` sends it to `POST <TENPORT_URL>/reports`, and it waits in Tenport until a person opens it as a GitHub issue or dismisses it (`ReportDraft`, `NewReport`, `Report`). |
 | tenport-busy | The error of a Tenport request that Tenport answers with 503 and a `Retry-After` because GitHub limits it: after three tries more, or at once when `Retry-After` is over 300 seconds (`tenportBusyError`). |
 | event log | `events/<event id>.json` in the task dir (`.tenbox/events/` from the task worktree): one file per Tenport event of the task, written first, with or without Tenport; a 400 from Tenport does not remove it (`eventLogDir`, `readLoggedEvent`). |
-| folded state | What the events of a task say now: the last intent, every decision and proof, the last check, the last note and the last Try record; `tenbox hook session-start` prints it (`FoldedState`, `foldEvents`). |
+| folded state | What the events of a task say now: the last intent, every decision and proof, the last check, the last note, the last Try record and the sha of every `gate.passed`; `tenbox hook session-start` prints it, `tenbox pr` builds the PR description from it (`FoldedState`, `foldEvents`). |
 | outbox | `outbox/<event id>.json` in the project home: one file per Tenport event, written before the send and removed when Tenport takes it; each send sends every file oldest first and stops at the first that fails; a 409 counts as sent, and a 400 or a file that is not JSON is dropped (`outboxDir`). |
 
 ## Code rules
@@ -147,7 +148,7 @@ cli/        tenbox CLI, entry cli/main.ts; cli/args.ts reads the command line
   application/  use cases, and one module per glossary concept
     manifests  projects  worktrees/  setups  sessions  checks  agents  events
   infra/        the outside world: files, git, gh, shell, processes, env, log, clock, nodeErrors,
-                http, tenport (POST /events, the agents, POST /reports);
+                http, tenport (POST /events, the agents, POST /reports, POST /pull-requests);
                 claude/ (background sessions, credentials)
   test/         tempProject.ts, cli.ts (runs the CLI in the test process, inProcess.ts), hermetic.ts (no real claude, gh or docker in PATH), fakeTools.ts (a tool such as gh answered in the test process), the end-to-end test and the
                 layers test

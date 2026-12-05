@@ -111,3 +111,20 @@ export interface SessionStartHookResult {
 }
 
 export type NoHookOutput = Record<string, never>;
+
+export const PR_STATE = { created: "created", updated: "updated" } as const;
+
+type PrState = (typeof PR_STATE)[keyof typeof PR_STATE];
+
+interface PrInfo {
+  number: number;
+  url: string;
+  draft: boolean;
+}
+
+export interface PrResult {
+  ok: true;
+  task: string;
+  state: PrState;
+  pr: PrInfo;
+}
