@@ -1,6 +1,6 @@
 import type { Agent } from "../../domain/agents.ts";
 import type { FailedState } from "../../domain/errors/index.ts";
-import type { TenportEvent } from "../../domain/events.ts";
+import type { NextStep, TenportEvent } from "../../domain/events.ts";
 import type { SessionStartInfo, SessionStopState } from "../application/sessions.ts";
 import type { SetupResult } from "../application/setups.ts";
 import type { BranchDeleteState, WorktreeRemoveState } from "../application/worktrees/index.ts";
@@ -127,4 +127,11 @@ export interface PullRequestResult {
   task: string;
   state: PullRequestState;
   pr: PullRequestInfo;
+}
+
+export interface NextResult {
+  ok: true;
+  task: string;
+  step: NextStep;
+  claude: SessionStartInfo;
 }

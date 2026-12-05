@@ -11,6 +11,7 @@ import { events } from "../application/events.ts";
 import { projects } from "../application/projects.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
+import { getWorktreeHead } from "./done.ts";
 import type { NoHookOutput, SessionStartHookResult } from "./results.ts";
 
 const SESSION_START_EVENT = "SessionStart";
@@ -26,7 +27,9 @@ export async function runSessionStartHook(
   const taskDir = taskDirLink(taskWorktree);
   if (task !== null) await saveStarted(taskDir, task, input);
   const logged = await events.list({ taskDir, task });
-  const additionalContext = sessionStartContext({ task: id, state: foldEvents(logged) });
+  const worktreeHead = await getWorktreeHead(taskWorktree);
+  const state = foldEvents(logged);
+  const additionalContext = sessionStartContext({ ...worktreeHead, task: id, state });
   return { hookSpecificOutput: { hookEventName: SESSION_START_EVENT, additionalContext } };
 }
 

@@ -26,8 +26,10 @@ import { addAgent, loginAgent } from "./commands/agent.ts";
 import { attachTask } from "./commands/attach.ts";
 import { runChecks } from "./commands/check.ts";
 import { closeTask } from "./commands/close.ts";
+import { passGate } from "./commands/done.ts";
 import { type CommandName, commandHelp } from "./commands/help.ts";
 import { runSessionStartHook } from "./commands/hook.ts";
+import { startNextStep } from "./commands/next.ts";
 import { openPullRequest } from "./commands/pr.ts";
 import { recordProof } from "./commands/proof.ts";
 import { recordDecision, recordIntent, recordNote } from "./commands/record.ts";
@@ -57,6 +59,8 @@ const PROOF_USAGE = "tenbox proof <id> --behaviour B --file F --test T --failure
 const TRY_USAGE = "tenbox try write <id> --none --reason R";
 const HOOK_USAGE = "tenbox hook session-start";
 const PR_USAGE = "tenbox pr <id> [--ready]";
+const DONE_USAGE = "tenbox done <id>";
+const NEXT_USAGE = "tenbox next <id>";
 const DEFAULT_TIMEOUT_SECONDS = 600;
 const SUCCESS_EXIT_CODE = 0;
 const USAGE_EXIT_CODE = 2;
@@ -188,6 +192,16 @@ const COMMANDS: Record<CommandName, Command> = {
     options: { ready: { type: "boolean", default: false } },
     run: (positionals, values) =>
       openPullRequest({ id: idArg(positionals, PR_USAGE), ready: flagValue(values, "ready") }),
+  },
+  done: {
+    usage: DONE_USAGE,
+    options: {},
+    run: (positionals) => passGate(idArg(positionals, DONE_USAGE)),
+  },
+  next: {
+    usage: NEXT_USAGE,
+    options: {},
+    run: (positionals) => startNextStep(idArg(positionals, NEXT_USAGE)),
   },
   hook: {
     usage: HOOK_USAGE,

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { FoldedState } from "./events.ts";
+import type { FoldedState, LastCheck } from "./events.ts";
 import { taskId } from "./ids.ts";
 import { mergeManifest } from "./manifests.ts";
 import { readSessionStartInput, sessionName, sessionStartContext } from "./sessions.ts";
@@ -18,10 +18,16 @@ const empty: FoldedState = {
   decisions: [],
   proofs: [],
   lastCheck: null,
+  lastFastCheck: null,
   lastNote: null,
   tryRecord: null,
   gates: [],
+  reviewSinceGate: false,
+  pullRequestSinceGate: false,
 };
+const head = "abc";
+const context = (state: FoldedState, clean = true) =>
+  sessionStartContext({ task: id, state, head, clean });
 const intent = { goal: "Cancel a booking", behaviours: ["frees the slot"], new_files: ["a.ts"] };
 const proof = { behaviour: "frees the slot", file: "a.test.ts", test: "t", failure: "f" };
 
@@ -37,7 +43,7 @@ test("the hook input needs session_id, source and cwd", () => {
 });
 
 test("the context of a task with no records says so and asks for the intent", () => {
-  expect(sessionStartContext({ task: id, state: empty })).toBe(
+  expect(context(empty)).toBe(
     [
       "Tenbox task TEN-1: the folded state of its events.",
       "Intent: none",
@@ -57,7 +63,7 @@ test("the context shows each record, and the next step follows the first gap", (
     decisions: ["d1"],
     lastCheck: { sha: "abc", tier: "fast", ok: false, summary: "unit: failed" },
   };
-  expect(sessionStartContext({ task: id, state })).toBe(
+  expect(context(state)).toBe(
     [
       "Tenbox task TEN-1: the folded state of its events.",
       "Intent: Cancel a booking",
@@ -75,15 +81,33 @@ test("the context shows each record, and the next step follows the first gap", (
   );
 });
 
-test("after the proofs the next step is Try, then the note, then nothing", () => {
+const lastLine = (state: FoldedState, clean = true) => context(state, clean).split("\n").at(-1);
+
+test("after the proofs the next step follows the gaps of the gate, then the gate itself", () => {
   const proved: FoldedState = { ...empty, intent, proofs: [proof] };
-  const tried: FoldedState = { ...proved, tryRecord: { none: true, reason: "a CLI" } };
+  const green: LastCheck = { sha: head, tier: "fast", ok: true, summary: "all pass" };
+  const checked: FoldedState = { ...proved, lastCheck: green, lastFastCheck: green };
+  const reviewed: FoldedState = { ...checked, reviewSinceGate: true };
+  const tried: FoldedState = { ...reviewed, tryRecord: { none: true, reason: "a CLI" } };
   const noted: FoldedState = { ...tried, lastNote: "done" };
-  const lastLine = (state: FoldedState) =>
-    sessionStartContext({ task: id, state }).split("\n").at(-1);
-  expect(lastLine(proved)).toBe("Next step: write Try: tenbox try write TEN-1 --none --reason R");
+  expect(lastLine(proved, false)).toBe(
+    "Next step: commit the changes: the gate needs a clean task worktree",
+  );
+  expect(lastLine(proved)).toBe(
+    "Next step: run the fast checks at HEAD until they pass: tenbox check TEN-1",
+  );
+  expect(lastLine(checked)).toBe("Next step: review the diff with the reviewer subagent");
+  expect(lastLine(reviewed)).toBe("Next step: write Try: tenbox try write TEN-1 --none --reason R");
   expect(lastLine(tried)).toBe("Next step: write a note: tenbox record note TEN-1 --text T");
-  expect(lastLine(noted)).toBe("Next step: every record is written");
-  expect(sessionStartContext({ task: id, state: noted })).toContain("Try: no Try: a CLI");
-  expect(sessionStartContext({ task: id, state: noted })).toContain("- frees the slot (proved)");
+  expect(lastLine(noted)).toBe("Next step: pass the gate: tenbox done TEN-1");
+  expect(context(noted)).toContain("Try: no Try: a CLI");
+  expect(context(noted)).toContain("- frees the slot (proved)");
+});
+
+test("after a gate.passed the next step opens the PR, and after a later pr.opened there is none", () => {
+  const gated: FoldedState = { ...empty, gates: [head] };
+  expect(lastLine(gated)).toBe("Next step: open the PR: tenbox pr TEN-1");
+  expect(lastLine({ ...gated, pullRequestSinceGate: true })).toBe(
+    "Next step: none: the PR is open and waits for the user",
+  );
 });

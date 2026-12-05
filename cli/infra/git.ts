@@ -30,6 +30,7 @@ export const git = {
   remoteBranchExists,
   findRemoteUrl,
   deleteRemoteBranch,
+  pushBranch,
   fetch,
   fastForwardBranch,
   ensureExcludes,
@@ -149,6 +150,10 @@ async function remoteBranchExists(dir: string, branch: string): Promise<boolean>
 
 async function deleteRemoteBranch(dir: string, branch: string): Promise<void> {
   await run(["push", "origin", "--delete", branch], dir);
+}
+
+async function pushBranch(dir: string, branch: string): Promise<void> {
+  await run(["push", "origin", branch], dir);
 }
 
 async function fetch(dir: string): Promise<void> {
