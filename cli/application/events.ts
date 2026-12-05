@@ -1,6 +1,8 @@
 import path from "node:path";
 import { errorMessage } from "../../domain/errors/index.ts";
 import {
+  eventLogDir,
+  eventLogFile,
   isOutboxEventFile,
   outboxDir,
   outboxEventFile,
@@ -16,13 +18,24 @@ import { failedStatus, HTTP_STATUS, httpFailureMessage } from "../infra/http.ts"
 import { log } from "../infra/log.ts";
 import { tenport } from "../infra/tenport.ts";
 
-export const events = { send };
+export const events = { save };
 
-async function send(body: TenportEventBody): Promise<void> {
+interface NewEvent {
+  taskDir: string | null;
+  body: TenportEventBody;
+}
+
+async function save(newEvent: NewEvent): Promise<void> {
+  const { taskDir, body } = newEvent;
+  const event: TenportEvent = { id: newEventId(), at: new Date().toISOString(), ...body };
+  if (taskDir !== null) await files.writeJson(eventLogFile(eventLogDir(taskDir), event.id), event);
+  await send(event);
+}
+
+async function send(event: TenportEvent): Promise<void> {
   const config = env();
   if (config.tenport === null) return;
-  const event: TenportEvent = { id: newEventId(), at: new Date().toISOString(), ...body };
-  const outbox = outboxDir(projectHome(config.tenboxHome, body.project));
+  const outbox = outboxDir(projectHome(config.tenboxHome, event.project));
   try {
     await files.write(outboxEventFile(outbox, event.id), `${JSON.stringify(event)}\n`);
     await sendAll(outbox);

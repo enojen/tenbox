@@ -16,14 +16,6 @@ export function overrideFile(dir: string): string {
   return path.join(dir, "override.yaml");
 }
 
-export function checksFile(dir: string): string {
-  return path.join(dir, "checks.json");
-}
-
-export function checksFullFile(dir: string): string {
-  return path.join(dir, "checks-full.json");
-}
-
 export function checkLogsDir(dir: string): string {
   return path.join(dir, "checks");
 }

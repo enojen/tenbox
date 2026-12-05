@@ -1,5 +1,8 @@
 import { spyOn } from "bun:test";
 import { stat } from "node:fs/promises";
+import path from "node:path";
+import { eventLogDir, type LoggedEvent, readLoggedEvent } from "../../domain/events.ts";
+import { files } from "../infra/files.ts";
 import { hasErrorCode } from "../infra/nodeErrors.ts";
 
 export interface Captured<T> {
@@ -29,4 +32,13 @@ export async function exists(p: string): Promise<boolean> {
     if (hasErrorCode(e, ["ENOENT", "ENOTDIR"])) return false;
     throw e;
   }
+}
+
+export async function readEventLog(taskDir: string): Promise<(LoggedEvent | undefined)[]> {
+  const eventLog = eventLogDir(taskDir);
+  const names = await files.list(eventLog);
+  const texts = await Promise.all(
+    names.sort().map((name) => files.read(path.join(eventLog, name))),
+  );
+  return texts.map((text) => readLoggedEvent(text ?? ""));
 }

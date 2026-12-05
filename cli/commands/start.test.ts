@@ -7,6 +7,7 @@ import { manifests } from "../application/manifests.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
 import { type FakeClaude, makeFakeClaude } from "../test/cli.ts";
+import { readEventLog } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
 import { type StartInput, startTask } from "./start.ts";
 
@@ -233,12 +234,21 @@ const ID_MANIFEST = `project: demo\nid: ${PROJECT_ID}\n`;
 const taskDirPath = (): string => path.join(project.tenboxHome, PROJECT_ID, "T-1");
 const linkPath = (): string => path.join(taskWorktree, ".tenbox");
 
-test("the task dir starts empty, and the project folder holds only the task dir", async () => {
+test("the task dir starts with the event log, and the project folder holds only the task dir", async () => {
   await setup(ID_MANIFEST);
   await startTask(input({ setup: false }));
   const inTaskDir = await files.list(taskDirPath());
   const inProjectHome = await files.list(path.join(project.tenboxHome, PROJECT_ID));
-  expect([inTaskDir, inProjectHome]).toEqual([[], ["T-1"]]);
+  const logged = await readEventLog(taskDirPath());
+  expect([inTaskDir, inProjectHome]).toEqual([["events"], ["T-1"]]);
+  expect(logged).toEqual([
+    expect.objectContaining({
+      type: "task.started",
+      task: "T-1",
+      branch: "feat/T-1",
+      base: "main",
+    }),
+  ]);
 });
 
 test("the worktree .tenbox is an absolute link to the task dir and git status stays clean", async () => {
@@ -256,10 +266,10 @@ test("the worktree .tenbox is an absolute link to the task dir and git status st
 test("a second start keeps the link and a file in the task dir", async () => {
   await setup(ID_MANIFEST);
   await startTask(input({ setup: false }));
-  await files.write(path.join(taskDirPath(), "checks.json"), "{}");
+  await files.write(path.join(taskDirPath(), "override.yaml"), "{}");
   await startTask(input({ setup: false }));
   const target = await files.readLink(linkPath());
-  const kept = await files.read(path.join(taskDirPath(), "checks.json"));
+  const kept = await files.read(path.join(taskDirPath(), "override.yaml"));
   expect([target, kept]).toEqual([taskDirPath(), "{}"]);
 });
 
