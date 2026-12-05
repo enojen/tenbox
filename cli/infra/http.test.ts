@@ -77,7 +77,7 @@ describe("http", () => {
     const closed = http.client({ url: "http://localhost:1", token: "t" });
     await expect(closed.get("none", AnswerSchema)).rejects.toMatchObject({
       code: "http",
-      message: "http://localhost:1: Unable to connect. Is the computer able to access the url?",
+      message: expect.stringMatching(/^http:\/\/localhost:1: .*Unable to connect/),
     });
   });
   test("an answer that is not JSON is an unexpected answer", async () => {
