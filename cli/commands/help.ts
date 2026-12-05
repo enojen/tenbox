@@ -152,7 +152,7 @@ the event gate.passed { sha } (sha the HEAD), then runs tenbox next.
 It refuses with gate-refused, and details.missing lists what is missing:
   proof           a behaviour of the intent has no proof
   clean-worktree  the task worktree has uncommitted changes
-  fast-check      the last check is not a green fast check at HEAD
+  fast-check      the last fast check is not green or not at HEAD
   review          no review.finished since the last gate.passed
   try             no Try record
 A missing intent or note is a warning on stderr only.

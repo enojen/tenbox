@@ -18,6 +18,7 @@ const empty: FoldedState = {
   decisions: [],
   proofs: [],
   lastCheck: null,
+  lastFastCheck: null,
   lastNote: null,
   tryRecord: null,
   gates: [],
@@ -85,7 +86,7 @@ const lastLine = (state: FoldedState, clean = true) => context(state, clean).spl
 test("after the proofs the next step follows the gaps of the gate, then the gate itself", () => {
   const proved: FoldedState = { ...empty, intent, proofs: [proof] };
   const green: LastCheck = { sha: head, tier: "fast", ok: true, summary: "all pass" };
-  const checked: FoldedState = { ...proved, lastCheck: green };
+  const checked: FoldedState = { ...proved, lastCheck: green, lastFastCheck: green };
   const reviewed: FoldedState = { ...checked, reviewSinceGate: true };
   const tried: FoldedState = { ...reviewed, tryRecord: { none: true, reason: "a CLI" } };
   const noted: FoldedState = { ...tried, lastNote: "done" };

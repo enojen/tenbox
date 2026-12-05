@@ -145,6 +145,20 @@ test("a commit after the fast check is the missing fast check", async () => {
   expect(done.json).toMatchObject({ code: "gate-refused", details: { missing: ["fast-check"] } });
 });
 
+test("a full check after the green fast check at HEAD does not hide it from the gate", async () => {
+  await writeEveryRecord();
+  await files.write(
+    path.join(taskWorktree, ".tenbox", "override.yaml"),
+    'checks:\n  fast:\n    unit: "true"\n  full:\n    e2e: "false"\n',
+  );
+  const full = await run(["check", "T-1", "--tier", "full"]);
+
+  const done = await run(["done", "T-1"]);
+
+  expect(full.json).toMatchObject({ ok: false, tier: "full" });
+  expect(done.json).toMatchObject({ ok: true, step: "pr-worker" });
+});
+
 test("a review before the last gate.passed does not count for the next gate", async () => {
   await writeEveryRecord();
   await run(["done", "T-1"]);

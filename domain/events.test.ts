@@ -124,6 +124,7 @@ test("the fold of no events is empty", () => {
     decisions: [],
     proofs: [],
     lastCheck: null,
+    lastFastCheck: null,
     lastNote: null,
     tryRecord: null,
     gates: [],
@@ -153,6 +154,7 @@ test("the fold keeps the last intent, every decision and proof, the last check a
     decisions: ["d1", "d2"],
     proofs: [proof],
     lastCheck: { sha, tier: "fast", ok: true, summary: "green" },
+    lastFastCheck: { sha, tier: "fast", ok: true, summary: "green" },
     lastNote: "n2",
     tryRecord: { none: true, reason: "a CLI" },
     gates: ["a1", sha],
@@ -216,13 +218,24 @@ test("the gaps of the gate come in the order of the work, and intent and note ar
   expect(gateGaps({ state: unproved, head: sha, clean: true })).toContain("proof");
 });
 
-test("a fast check that is red, of another sha or of the full tier is the fast-check gap", () => {
-  const withCheck = (lastCheck: LastCheck): FoldedState => ({ ...ready, lastCheck });
-  const red = withCheck({ sha, tier: "fast", ok: false, summary: "red" });
-  const old = withCheck({ sha: "old", tier: "fast", ok: true, summary: "green" });
-  const full = withCheck({ sha, tier: "full", ok: true, summary: "green" });
-  for (const state of [red, old, full])
+test("a last fast check that is red, of another sha or missing is the fast-check gap", () => {
+  const withFastCheck = (lastFastCheck: LastCheck | null): FoldedState => ({
+    ...ready,
+    lastFastCheck,
+  });
+  const red = withFastCheck({ sha, tier: "fast", ok: false, summary: "red" });
+  const old = withFastCheck({ sha: "old", tier: "fast", ok: true, summary: "green" });
+  const none = withFastCheck(null);
+  for (const state of [red, old, none])
     expect(gateGaps({ state, head: sha, clean: true })).toEqual(["fast-check"]);
+});
+
+test("a full check after a green fast check at HEAD is the last check, and the fast check still counts", () => {
+  const full = checkFinished({ ...task, sha, tier: "full", ok: false, summary: "e2e: failed" });
+  const state = foldEvents([...readyEvents, logged(full)]);
+  expect(state.lastCheck).toMatchObject({ tier: "full", ok: false });
+  expect(state.lastFastCheck).toMatchObject({ tier: "fast", ok: true, sha });
+  expect(gateGaps({ state, head: sha, clean: true })).toEqual([]);
 });
 
 test("a gate.passed takes the review away: the next gate needs a new review.finished", () => {

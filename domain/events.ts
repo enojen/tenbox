@@ -321,6 +321,7 @@ export interface FoldedState {
   decisions: string[];
   proofs: Proof[];
   lastCheck: LastCheck | null;
+  lastFastCheck: LastCheck | null;
   lastNote: string | null;
   tryRecord: TryRecord | null;
   gates: string[];
@@ -333,6 +334,7 @@ const EMPTY_STATE: FoldedState = {
   decisions: [],
   proofs: [],
   lastCheck: null,
+  lastFastCheck: null,
   lastNote: null,
   tryRecord: null,
   gates: [],
@@ -355,7 +357,7 @@ function foldEvent(state: FoldedState, event: TenportEvent): FoldedState {
     case TENPORT_EVENT.proofRecorded:
       return { ...state, proofs: [...state.proofs, proofOf(event)] };
     case TENPORT_EVENT.checkFinished:
-      return { ...state, lastCheck: lastCheckOf(event) };
+      return foldCheck(state, lastCheckOf(event));
     case TENPORT_EVENT.tryWritten:
       return { ...state, tryRecord: { none: event.none, reason: event.reason } };
     case TENPORT_EVENT.reviewFinished:
@@ -370,6 +372,11 @@ function foldEvent(state: FoldedState, event: TenportEvent): FoldedState {
 }
 
 const SINCE_GATE_CLEARED = { reviewSinceGate: false, pullRequestSinceGate: false } as const;
+
+function foldCheck(state: FoldedState, check: LastCheck): FoldedState {
+  const lastFastCheck = check.tier === CHECK_TIER.fast ? check : state.lastFastCheck;
+  return { ...state, lastCheck: check, lastFastCheck };
+}
 
 function intentOf(written: WrittenIntent): Intent {
   const { goal, behaviours, new_files } = written;
@@ -417,7 +424,7 @@ export function gateGaps(input: GateInput): GateGap[] {
     [GATE_GAP.intent, state.intent === null],
     [GATE_GAP.proof, unprovedBehaviours(state).length > 0],
     [GATE_GAP.cleanWorktree, !clean],
-    [GATE_GAP.fastCheck, !isGreenFastCheckAt(state.lastCheck, head)],
+    [GATE_GAP.fastCheck, !isGreenFastCheckAt(state.lastFastCheck, head)],
     [GATE_GAP.review, !state.reviewSinceGate],
     [GATE_GAP.try, state.tryRecord === null],
     [GATE_GAP.note, state.lastNote === null],
