@@ -199,6 +199,7 @@ test("a review.finished and a pr.opened from Tenport are read as known events", 
   expect(readLoggedEvent(text(pullRequest))).toEqual(pullRequest);
   expect(readLoggedEvent(text({ ...review, items: undefined }))).toBeUndefined();
   expect(readLoggedEvent(text({ ...review, items: [{ file: "a.ts" }] }))).toBeUndefined();
+  expect(readLoggedEvent(text({ ...review, sha }))).toEqual({ ...review, sha });
 });
 
 const item = { file: "a.ts", lines: "3-4", reason: "returns the old slot" };
@@ -239,11 +240,12 @@ test("the fold keeps every review, and the new words of all reviews once per wor
     new_words: later,
     findings: [finding],
     text: "t",
+    sha,
   });
   const state = foldEvents([logged(first), logged(second)]);
   expect(state.reviews).toEqual([
     { items: [item], new_words: [word], findings: [] },
-    { items: [], new_words: later, findings: [finding], text: "t" },
+    { items: [], new_words: later, findings: [finding], text: "t", sha },
   ]);
   expect(newWords(state)).toEqual([
     { word: "slot", meaning },
