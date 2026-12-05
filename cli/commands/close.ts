@@ -106,7 +106,7 @@ async function assertMerged(target: CloseTarget): Promise<boolean> {
   const merge = await findMerge(target);
   if (merge.source === MERGE_SOURCE.unmerged) throw unmergedError(target.branch, target.base);
   if (merge.source === MERGE_SOURCE.git) return false;
-  await assertNotMergeCommit(target, merge.commit);
+  await assertNotMergeCommit(target, merge.sha);
   return true;
 }
 
@@ -138,11 +138,11 @@ async function headNotInBase(
 
 interface Merge {
   source: (typeof MERGE_SOURCE)[keyof typeof MERGE_SOURCE];
-  commit: string | null;
+  sha: string | null;
 }
 
-const UNMERGED: Merge = { source: MERGE_SOURCE.unmerged, commit: null };
-const MERGED_IN_GIT: Merge = { source: MERGE_SOURCE.git, commit: null };
+const UNMERGED: Merge = { source: MERGE_SOURCE.unmerged, sha: null };
+const MERGED_IN_GIT: Merge = { source: MERGE_SOURCE.git, sha: null };
 
 async function findMerge(target: CloseTarget): Promise<Merge> {
   const { mainDir, branch, base } = target;
@@ -161,8 +161,8 @@ async function findMerge(target: CloseTarget): Promise<Merge> {
   return MERGED_IN_GIT;
 }
 
-function githubMerge(commit: string | undefined): Merge {
-  return { source: MERGE_SOURCE.github, commit: commit ?? null };
+function githubMerge(sha: string | undefined): Merge {
+  return { source: MERGE_SOURCE.github, sha: sha ?? null };
 }
 
 async function fastForwardBranch(target: CloseTarget): Promise<void> {
