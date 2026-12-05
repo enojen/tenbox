@@ -12,6 +12,8 @@ interface HelpRequest {
 
 const COMMAND_TEXTS = {
   start: `Opens the task worktree and branch, the task dir and the background session of the worker agent.
+The session runs claude --bg with the Tenbox plugin of this tenbox checkout (--plugin-dir), as the
+agent tenbox:worker with --permission-mode acceptEdits, and the prompt /tenbox:tenbox <id>.
 
 Flags:
   --base <branch> the branch the task starts from; default the manifest base
@@ -169,7 +171,7 @@ Example:
   none            the PR is open; no session starts
 
 A worker or pr-worker step always starts a new background session (claude --bg with
-/tenbox <id>, as tenbox start), also when one is listed.
+/tenbox:tenbox <id>, as tenbox start), also when one is listed.
 
 Output: { ok, task, step, claude: { session, state } }; claude.state is started, skipped (step
 none) or unavailable.
@@ -183,11 +185,17 @@ session-start   writes the event session.started { session, source } from the se
                 source of the input, and prints the folded state of the task's events and the
                 next step in hookSpecificOutput.additionalContext. Outside a task worktree
                 (the cwd of the input) it prints {} and writes nothing.
+subagent-stop   for the subagent tenbox:reviewer (agent_type of the input): writes the event
+                review.finished { items, new_words, findings } from the last JSON block of
+                last_assistant_message; without a block of that shape the lists are empty and
+                text holds the message. Prints {}. Another subagent, or a cwd outside a task
+                worktree, writes nothing.
 
 Output: { hookSpecificOutput: { hookEventName: "SessionStart", additionalContext } } or {}
 
 Example:
-  echo '{"session_id":"s1","source":"startup","cwd":"'$PWD'"}' | tenbox hook session-start`,
+  echo '{"session_id":"s1","source":"startup","cwd":"'$PWD'"}' | tenbox hook session-start
+  echo '{"cwd":"'$PWD'","agent_type":"tenbox:reviewer","last_assistant_message":"..."}' | tenbox hook subagent-stop`,
 };
 
 export type CommandName = keyof typeof COMMAND_TEXTS;

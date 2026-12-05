@@ -8,6 +8,7 @@ import { makeTempProject, type TempProject } from "../test/tempProject.ts";
 import { startFakeTenport, TENPORT_TOKEN } from "../test/tenport.ts";
 
 const USAGE_EXIT = 2;
+const TENBOX_ROOT = path.resolve(import.meta.dir, "..", "..");
 const GATE_ID = "019a0000-0000-7000-8000-00000000ga7e";
 const PULL_REQUEST_ID = "019a0000-0000-7000-8000-0000000000pr";
 
@@ -67,7 +68,11 @@ test("before a gate.passed the step is worker, and a new session starts even whe
   });
   const taskDir = path.join(project.tenboxHome, "k7f3qa", "T-1");
   expect(starts).toEqual([
-    ["--bg", "--model", "sonnet", "--add-dir", taskDir, "-n", "tenbox-T-1", "--", "/tenbox T-1"],
+    [
+      ...["--bg", "--model", "sonnet", "--add-dir", taskDir],
+      ...["--plugin-dir", TENBOX_ROOT, "--agent", "tenbox:worker"],
+      ...["--permission-mode", "acceptEdits", "-n", "tenbox-T-1", "--", "/tenbox:tenbox T-1"],
+    ],
   ]);
 });
 

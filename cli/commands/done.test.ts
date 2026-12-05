@@ -94,7 +94,7 @@ test("with every record it pushes the branch, writes gate.passed at HEAD and sta
   });
   expect(pushed).toBe(sha);
   expect(gates).toEqual([expect.objectContaining({ sha, task: "T-1" })]);
-  expect(calls.at(-1)?.args).toEqual(expect.arrayContaining(["--bg", "--", "/tenbox T-1"]));
+  expect(calls.at(-1)?.args).toEqual(expect.arrayContaining(["--bg", "--", "/tenbox:tenbox T-1"]));
   expect(done.err).not.toContain("warning");
 });
 

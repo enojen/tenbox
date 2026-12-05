@@ -1,0 +1,4 @@
+{
+  "name": "tenbox",
+  "description": "The Tenbox skill, the worker and reviewer agents, and the hooks that write the events of a task."
+}

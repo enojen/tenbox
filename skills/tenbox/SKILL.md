@@ -1,54 +1,80 @@
 ---
 name: tenbox
-description: Run one tracker task (an id like TEN-301) through plan, build, check, review, PR and close with the tenbox CLI, on this computer or as a Job on the cluster. Use in a git project with a tenbox.yaml, or to add one, when the user asks to start, plan, approve, build, check, open the PR for, close or see the status of a task.
+description: Work on one Tenbox task (a tracker task id such as TEN-301) with the tenbox CLI, from the intent through the proofs, the checks, the review and the gate to the PR. Use when a session starts with /tenbox:tenbox <id>, or when the user asks to start, check, open the PR for or close a task in a git project with a tenbox.yaml.
 allowed-tools: Bash(tenbox help *)
 ---
 
 # Tenbox
 
-Tenbox runs one tracker task in its own worktree and background Claude Code session, with
-four roles (planner, worker, reviewer, runner) and the workflows `/tenbox-plan`,
-`/tenbox-build` and `/tenbox-close`. It changes every day, so this skill holds no command
-details: they come from the tenbox you have now.
+Tenbox runs one tracker task in its own task worktree and background Claude Code session.
+One task, one PR. Every step of the work leaves an event in the event log of the task, and
+a new session starts from those events, not from the old context.
 
 ## The commands, from the installed tenbox
 
 !`tenbox help 2>&1 >/dev/null || echo "tenbox is not on PATH: see the Install section of the README"`
 
-## One command
+Run `tenbox help <command>` before you use a command for the first time. It prints the
+flags, the output fields and an example. Every command prints JSON on stdout: read `ok`, and
+on a failure `code` and `error`. Human text goes to stderr.
 
-Run `tenbox help <command>` before you use a command. It prints the flags, the input, the
-output fields and an example.
+## The worker agent: `/tenbox:tenbox <id>`
 
-## The reference
+`tenbox start <id>` and `tenbox next <id>` start you in the task worktree as the agent
+`tenbox:worker`, with the prompt `/tenbox:tenbox <id>`. The task id is `$ARGUMENTS`. The
+`SessionStart` hook gives you the folded state of the task's events: the intent, each
+behaviour proved or not, the decisions, the last check, the last note, the Try record, the
+reviews, and the next step. Go on from the next step; do not do again what the events
+already show.
 
-For the flow of a task, the files of a task and `tenbox.yaml`, read the
-[reference](https://github.com/enojen/tenbox/blob/main/docs/reference.md). For one command,
-`tenbox help <command>` is right where the two disagree.
+When the next step is "open the PR", go to "The worker agent that opens the PR" below.
+Else work in this order:
 
-## How to work with it
+1. **Intent.** Read the task and the code it touches. Write the intent at once and do not
+   wait for an answer: `tenbox record intent <id> --goal G --behaviour B... --new-file P...`.
+   A behaviour is one change of behaviour that a test can show. A rename or a move with no
+   change of behaviour is no behaviour.
+2. **Code and proofs.** For each behaviour: write the test, see it fail, write the code, see
+   it pass. Then `tenbox proof <id> --behaviour B --file F --test T --failure X`, with `B`
+   exactly as in the intent and `X` the failure you saw before the code.
+3. **Decisions.** A choice you took alone that a reviewer or the user should know:
+   `tenbox record decision <id> --text T`.
+4. **Fast checks.** Commit often. Run `tenbox check <id>` in one Bash call with
+   `timeout: 600000` and fix what fails, until `ok` is true at the last commit.
+5. **Review.** Call the subagent `tenbox:reviewer` and wait for its result. Its prompt: the
+   task id. Fix each item that is a real bug or a missing or fake proof, with its proof as
+   in step 2, and run the fast checks again. Then call the reviewer once more, with the
+   items of the first review and the commit before your fixes in the prompt, so that it
+   reads only the fix commits. Never call it a third time. New words and findings are not
+   items: do not fix them; they go into the PR. A hook writes `review.finished` from the
+   reviewer's answer: do not write it yourself.
+6. **Try.** `tenbox try write <id> --none --reason R`. Try scenarios do not exist yet.
+7. **Note.** `tenbox record note <id> --text T`: what is done, what is left open, and what
+   the user should read first.
+8. **The gate.** Commit everything, then `tenbox done <id>`. When it refuses with
+   `gate-refused`, `details.missing` lists what is missing: do that and run it again. When it
+   passes, it pushes the branch and starts a new session that opens the PR. **Then stop:**
+   end your turn at once. Run no other command, change no file, and do not open the PR
+   yourself.
 
-- One task: `tenbox start`, then the plan (`tenbox plan show`), `tenbox approve`,
-  `tenbox build`, `tenbox pr`, the merge on GitHub, `tenbox close`. `tenbox wait`,
-  `tenbox status` and `tenbox list` tell you where a task stands.
+## The worker agent that opens the PR
+
+When the next step of the hook is "open the PR: tenbox pr <id>", run `tenbox pr <id>`. It
+opens a draft PR through Tenport, with a description built from the events. Answer with the
+`pr.url` of its output and stop. Change no code. When it fails, answer with its `code` and
+`error` and stop.
+
+## Rules for every session
+
+- Ask the user only when a decision is costly to undo or belongs to the product. Take every
+  other choice alone, and record it with `tenbox record decision`.
+- Change a task only with tenbox commands, never by editing its `.tenbox/` files.
+- A bug or a gap outside the task that you see on the way: do not fix it. Write it in the
+  note; the reviewer returns such items as findings, and they go into the PR.
 - `tenbox start` stops with `task-in-progress` when the task branch is already on origin
   (another run, maybe with an open PR): show the user the branch and the PR, and add
   `--force` only when they say so.
-- Tasks that wait for a free slot: run `tenbox queue <id>` for each, so the tracker shows them
-  as queued and not as untouched; `tenbox start` moves them on when a slot is free.
-- Every command prints JSON on stdout: read `ok`, and on a failure `code` and `error`.
-  Human text goes to stderr.
-- Change a task only with tenbox commands, never by editing its `.tenbox/` files.
-- One more round on a done part: `tenbox part reopen <id> --part NN --accept "..."`, then
-  `tenbox build <id>`; the approval stays.
-- A fact that holds for every task of the project (for example "boxes run no real eval")
-  goes once under `decisions:` of `tenbox.yaml`, not in a `tenbox decide` note per task.
-- The approval of a plan, the answer to a question or a decision card, and the merge
-  belong to the user. Show them what tenbox printed and wait.
-- A bug or a gap outside the task at hand, seen on the way: open it with `tenbox task new`
-  in the project's tracker (title, why, what, done when) and go on; the task at hand stays
-  small. In a build, the reviewer returns such items as `findings` and `tenbox build done`
-  opens them.
+- The merge belongs to the user. After the merge the user runs `tenbox close <id>`.
 - A bug or a missing piece of Tenbox itself: show the user the draft and run
   `tenbox report` only after they say yes, never alone (`--repo tenyard` for the cluster,
   the box and the Jobs). The report goes to Tenport and waits there for a person, who opens it
@@ -57,11 +83,10 @@ For the flow of a task, the files of a task and `tenbox.yaml`, read the
   `POST /reports/{report}/dismiss`: a person opens or dismisses a report. The report names
   nothing of the project it was seen in (repo, owner, project id, tracker ids, people,
   customers); write "a client project" instead, and check the draft for such names before the
-  person says yes. A workflow never reports.
-- On the cluster: `tenbox machine run <id> -- <command>` runs one tenbox command of the task
-  as a Job through Tenport; see "Machines" in the reference. `tenbox machine run <id> --wait --
-  <command>` waits for the run to end and prints the command's JSON as `output`; use it instead
-  of polling `machine ls`. `tenbox machine ls <id> [<id>...]` lists the runs of the tasks you
-  name. Why a build there failed or waits: `reason` of
-  `tenbox machine run <id> -- tenbox status <id>`, not `kubectl`. No tenbox command deletes a
-  task archive; a person does.
+  person says yes.
+
+## The reference
+
+For the flow of a task, the files of a task and `tenbox.yaml`, read the
+[reference](https://github.com/enojen/tenbox/blob/main/docs/reference.md). For one command,
+`tenbox help <command>` is right where the two disagree.

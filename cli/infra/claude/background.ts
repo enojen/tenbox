@@ -6,6 +6,8 @@ import { processes } from "../processes.ts";
 export interface ClaudeStart {
   model: string;
   addDir: string;
+  pluginDir: string;
+  agent: string;
   name: string;
   prompt: string;
 }
@@ -41,13 +43,19 @@ const AgentListSchema = z.array(
 
 const BACKGROUND = "background";
 
+const PERMISSION_MODE = "acceptEdits";
+
 function find(): string | null {
   return processes.which("claude");
 }
 
 async function startBackground(run: ClaudeRun, start: ClaudeStart): Promise<void> {
-  const args = ["--bg", "--model", start.model, "--add-dir", start.addDir];
-  await runChecked(run, [...args, "-n", start.name, "--", start.prompt]);
+  const args = [
+    ...["--bg", "--model", start.model, "--add-dir", start.addDir],
+    ...["--plugin-dir", start.pluginDir, "--agent", start.agent],
+    ...["--permission-mode", PERMISSION_MODE, "-n", start.name, "--", start.prompt],
+  ];
+  await runChecked(run, args);
 }
 
 async function listBackground(run: ClaudeRun): Promise<BackgroundSession[]> {

@@ -1,8 +1,16 @@
 import path from "node:path";
-import { type EventTask, foldEvents, sessionStarted } from "../../domain/events.ts";
+import {
+  type EventTask,
+  foldEvents,
+  reviewFinished,
+  reviewOfMessage,
+  sessionStarted,
+} from "../../domain/events.ts";
 import { type TaskId, taskId } from "../../domain/ids.ts";
 import {
+  PLUGIN_AGENT,
   readSessionStartInput,
+  readSubagentStopInput,
   type SessionStartInput,
   sessionStartContext,
 } from "../../domain/sessions.ts";
@@ -31,6 +39,19 @@ export async function runSessionStartHook(
   const state = foldEvents(logged);
   const additionalContext = sessionStartContext({ ...worktreeHead, task: id, state });
   return { hookSpecificOutput: { hookEventName: SESSION_START_EVENT, additionalContext } };
+}
+
+export async function runSubagentStopHook(text: string): Promise<NoHookOutput> {
+  const input = readSubagentStopInput(text);
+  if (input.agent_type !== PLUGIN_AGENT.reviewer) return {};
+  const taskWorktree = await findTaskWorktree(input.cwd);
+  if (taskWorktree === null) return {};
+  const task = await findEventTask(taskWorktree, taskId(path.basename(taskWorktree)));
+  if (task === null) return {};
+  const review = reviewOfMessage(input.last_assistant_message ?? "");
+  const body = reviewFinished({ ...task, ...review });
+  await events.save({ taskDir: taskDirLink(taskWorktree), body });
+  return {};
 }
 
 async function findTaskWorktree(cwd: string): Promise<string | null> {

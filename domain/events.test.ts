@@ -14,6 +14,7 @@ import {
   type LastCheck,
   type LoggedEvent,
   loggedEventOf,
+  newWords,
   nextStep,
   noteAdded,
   outboxDir,
@@ -21,6 +22,9 @@ import {
   proofRecorded,
   readLoggedEvent,
   readOutboxEvent,
+  reviewFinished,
+  reviewItemLine,
+  reviewOfMessage,
   type TenportEventBody,
   taskStarted,
   tryWritten,
@@ -127,6 +131,7 @@ test("the fold of no events is empty", () => {
     lastFastCheck: null,
     lastNote: null,
     tryRecord: null,
+    reviews: [],
     gates: [],
     reviewSinceGate: false,
     pullRequestSinceGate: false,
@@ -145,7 +150,7 @@ test("the fold keeps the last intent, every decision and proof, the last check a
     logged(noteAdded({ ...task, text: "n1" })),
     logged(noteAdded({ ...task, text: "n2" })),
     logged(tryWritten({ ...task, none: true, reason: "a CLI" })),
-    { ...stamp, type: "review.finished", items: [] },
+    logged(reviewFinished({ ...task, items: [], new_words: [], findings: [] })),
     { ...stamp, id: "019a-gate-1", type: "gate.passed", ...task, sha: "a1" },
     { ...stamp, id: "019a-gate-2", type: "gate.passed", ...task, sha },
   ];
@@ -157,6 +162,7 @@ test("the fold keeps the last intent, every decision and proof, the last check a
     lastFastCheck: { sha, tier: "fast", ok: true, summary: "green" },
     lastNote: "n2",
     tryRecord: { none: true, reason: "a CLI" },
+    reviews: [{ items: [], new_words: [], findings: [] }],
     gates: ["a1", sha],
     reviewSinceGate: false,
     pullRequestSinceGate: false,
@@ -192,6 +198,62 @@ test("a review.finished and a pr.opened from Tenport are read as known events", 
   });
   expect(readLoggedEvent(text(pullRequest))).toEqual(pullRequest);
   expect(readLoggedEvent(text({ ...review, items: undefined }))).toBeUndefined();
+  expect(readLoggedEvent(text({ ...review, items: [{ file: "a.ts" }] }))).toBeUndefined();
+});
+
+const item = { file: "a.ts", lines: "3-4", reason: "returns the old slot" };
+const word = { word: "slot", meaning: "a free time of a room" };
+const finding = { title: "t", why: "w", what: "x", done: "d" };
+
+test("the review of the reviewer's message is its last JSON block", () => {
+  const block = JSON.stringify({ items: [item], new_words: [word], findings: [finding] });
+  const message = `Two parts.\n\`\`\`json\n{"items":[]}\n\`\`\`\nThen:\n\`\`\`json\n${block}\n\`\`\``;
+  expect(reviewOfMessage(message)).toEqual({
+    items: [item],
+    new_words: [word],
+    findings: [finding],
+  });
+});
+
+test("a message without a JSON block of the review shape is kept as the text of an empty review", () => {
+  const broken = '```json\n{"items":[{"file":"a.ts"}],"new_words":[],"findings":[]}\n```';
+  for (const message of ["Looks fine.", broken, "```json\nnot json\n```"])
+    expect(reviewOfMessage(message)).toEqual({
+      items: [],
+      new_words: [],
+      findings: [],
+      text: message,
+    });
+});
+
+test("the fold keeps every review, and the new words of all reviews once per word", () => {
+  const meaning = "a booked time";
+  const first = reviewFinished({ ...task, items: [item], new_words: [word], findings: [] });
+  const later = [
+    { word: "slot", meaning },
+    { word: "room", meaning: "r" },
+  ];
+  const second = reviewFinished({
+    ...task,
+    items: [],
+    new_words: later,
+    findings: [finding],
+    text: "t",
+  });
+  const state = foldEvents([logged(first), logged(second)]);
+  expect(state.reviews).toEqual([
+    { items: [item], new_words: [word], findings: [] },
+    { items: [], new_words: later, findings: [finding], text: "t" },
+  ]);
+  expect(newWords(state)).toEqual([
+    { word: "slot", meaning },
+    { word: "room", meaning: "r" },
+  ]);
+});
+
+test("a review item names its file, its lines when known, and the reason", () => {
+  expect(reviewItemLine(item)).toBe("a.ts:3-4: returns the old slot");
+  expect(reviewItemLine({ file: "a.ts", reason: "r" })).toBe("a.ts: r");
 });
 
 const readyEvents = [

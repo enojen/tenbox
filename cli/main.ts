@@ -28,7 +28,7 @@ import { runChecks } from "./commands/check.ts";
 import { closeTask } from "./commands/close.ts";
 import { passGate } from "./commands/done.ts";
 import { type CommandName, commandHelp } from "./commands/help.ts";
-import { runSessionStartHook } from "./commands/hook.ts";
+import { runSessionStartHook, runSubagentStopHook } from "./commands/hook.ts";
 import { startNextStep } from "./commands/next.ts";
 import { openPullRequest } from "./commands/pr.ts";
 import { recordProof } from "./commands/proof.ts";
@@ -57,7 +57,7 @@ const RECORD_USAGE =
   "tenbox record intent <id> --goal G [--behaviour B]... [--new-file P]... | tenbox record decision <id> --text T | tenbox record note <id> --text T";
 const PROOF_USAGE = "tenbox proof <id> --behaviour B --file F --test T --failure X";
 const TRY_USAGE = "tenbox try write <id> --none --reason R";
-const HOOK_USAGE = "tenbox hook session-start";
+const HOOK_USAGE = "tenbox hook session-start|subagent-stop";
 const PR_USAGE = "tenbox pr <id> [--ready]";
 const DONE_USAGE = "tenbox done <id>";
 const NEXT_USAGE = "tenbox next <id>";
@@ -207,13 +207,19 @@ const COMMANDS: Record<CommandName, Command> = {
     usage: HOOK_USAGE,
     options: {},
     run: async (positionals) => {
-      if (positionals.length !== 1 || positionals[0] !== "session-start")
-        throw usageError(`usage: ${HOOK_USAGE}`);
+      const [name, ...rest] = positionals;
+      const hook = HOOKS.find(([candidate]) => candidate === name)?.[1];
+      if (hook === undefined || rest.length > 0) throw usageError(`usage: ${HOOK_USAGE}`);
       const text = await Bun.stdin.text();
-      return await runSessionStartHook(text);
+      return await hook(text);
     },
   },
 };
+
+const HOOKS = [
+  ["session-start", runSessionStartHook],
+  ["subagent-stop", runSubagentStopHook],
+] as const;
 
 const RECORD_KINDS = ["intent", "decision", "note"] as const;
 

@@ -3,7 +3,7 @@ import { taskInProgressError } from "../../domain/errors/tasks.ts";
 import { taskStarted } from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
 import type { Manifest } from "../../domain/manifests.ts";
-import { sessionName } from "../../domain/sessions.ts";
+import { PLUGIN_AGENT, sessionName, WORKER_PROMPT_COMMAND } from "../../domain/sessions.ts";
 import { taskDir } from "../../domain/taskDirs.ts";
 import { taskBranch, taskWorktreeDir } from "../../domain/worktrees.ts";
 import { events } from "../application/events.ts";
@@ -76,8 +76,10 @@ export function claudeStart(input: ClaudeStartInput): ClaudeStart {
   return {
     model: manifest.model,
     addDir: taskDir,
+    pluginDir: env().tenboxRoot,
+    agent: PLUGIN_AGENT.worker,
     name: sessionName(manifest.names, id),
-    prompt: `/tenbox ${id}`,
+    prompt: `${WORKER_PROMPT_COMMAND} ${id}`,
   };
 }
 

@@ -98,12 +98,33 @@ interface TryWrittenBody extends EventTask, TryRecord {
   type: typeof TENPORT_EVENT.tryWritten;
 }
 
-interface ReviewFinishedBody extends EventTask {
-  type: typeof TENPORT_EVENT.reviewFinished;
-  items: unknown[];
-  new_words: unknown[];
-  findings: unknown[];
+export interface ReviewItem {
+  file: string;
+  lines?: string;
+  reason: string;
+}
+
+export interface NewWord {
+  word: string;
+  meaning: string;
+}
+
+export interface Finding {
+  title: string;
+  why: string;
+  what: string;
+  done: string;
+}
+
+export interface Review {
+  items: ReviewItem[];
+  new_words: NewWord[];
+  findings: Finding[];
   text?: string;
+}
+
+interface ReviewFinishedBody extends EventTask, Review {
+  type: typeof TENPORT_EVENT.reviewFinished;
 }
 
 interface GatePassedBody extends EventTask {
@@ -154,6 +175,8 @@ export type WrittenTry = Omit<TryWrittenBody, "type">;
 
 export type PassedGate = Omit<GatePassedBody, "type">;
 
+export type FinishedReview = Omit<ReviewFinishedBody, "type">;
+
 export function taskStarted(started: StartedTask): TenportEventBody {
   const { project, task, branch, base } = started;
   return { type: TENPORT_EVENT.taskStarted, project, task, branch, base };
@@ -199,9 +222,51 @@ export function tryWritten(written: WrittenTry): TenportEventBody {
   return { type: TENPORT_EVENT.tryWritten, project, task, none, reason };
 }
 
+export function reviewFinished(finished: FinishedReview): TenportEventBody {
+  const { project, task } = finished;
+  return { type: TENPORT_EVENT.reviewFinished, project, task, ...reviewOf(finished) };
+}
+
 export function gatePassed(passed: PassedGate): TenportEventBody {
   const { project, task, sha } = passed;
   return { type: TENPORT_EVENT.gatePassed, project, task, sha };
+}
+
+const ReviewItemSchema = z.object({
+  file: z.string(),
+  lines: z.string().exactOptional(),
+  reason: z.string(),
+});
+
+const NewWordSchema = z.object({ word: z.string(), meaning: z.string() });
+
+const FindingSchema = z.object({
+  title: z.string(),
+  why: z.string(),
+  what: z.string(),
+  done: z.string(),
+});
+
+const ReviewFields = {
+  items: z.array(ReviewItemSchema),
+  new_words: z.array(NewWordSchema),
+  findings: z.array(FindingSchema),
+};
+
+const ReviewBlockSchema = z.object(ReviewFields);
+
+const JSON_BLOCK = /```json[^\n]*\n([\s\S]*?)```/g;
+
+export function reviewOfMessage(message: string): Review {
+  const block = [...message.matchAll(JSON_BLOCK)].at(-1)?.[1];
+  const result = block === undefined ? null : jsons.check(ReviewBlockSchema, block);
+  if (result?.ok) return result.value;
+  return { items: [], new_words: [], findings: [], text: message };
+}
+
+export function reviewItemLine(item: ReviewItem): string {
+  const where = item.lines === undefined ? item.file : `${item.file}:${item.lines}`;
+  return `${where}: ${item.reason}`;
 }
 
 const StampFields = { id: z.string(), at: z.iso.datetime() };
@@ -260,9 +325,7 @@ const TenportEventSchema: z.ZodType<TenportEvent> = z.discriminatedUnion("type",
   z.object({
     ...TaskEventFields,
     type: z.literal(TENPORT_EVENT.reviewFinished),
-    items: z.array(z.unknown()),
-    new_words: z.array(z.unknown()),
-    findings: z.array(z.unknown()),
+    ...ReviewFields,
     text: z.string().exactOptional(),
   }),
   z.object({ ...TaskEventFields, type: z.literal(TENPORT_EVENT.gatePassed), sha: z.string() }),
@@ -324,6 +387,7 @@ export interface FoldedState {
   lastFastCheck: LastCheck | null;
   lastNote: string | null;
   tryRecord: TryRecord | null;
+  reviews: Review[];
   gates: string[];
   reviewSinceGate: boolean;
   pullRequestSinceGate: boolean;
@@ -337,6 +401,7 @@ const EMPTY_STATE: FoldedState = {
   lastFastCheck: null,
   lastNote: null,
   tryRecord: null,
+  reviews: [],
   gates: [],
   reviewSinceGate: false,
   pullRequestSinceGate: false,
@@ -361,7 +426,7 @@ function foldEvent(state: FoldedState, event: TenportEvent): FoldedState {
     case TENPORT_EVENT.tryWritten:
       return { ...state, tryRecord: { none: event.none, reason: event.reason } };
     case TENPORT_EVENT.reviewFinished:
-      return { ...state, reviewSinceGate: true };
+      return { ...state, reviews: [...state.reviews, reviewOf(event)], reviewSinceGate: true };
     case TENPORT_EVENT.gatePassed:
       return { ...state, gates: [...state.gates, event.sha], ...SINCE_GATE_CLEARED };
     case TENPORT_EVENT.pullRequestOpened:
@@ -388,9 +453,22 @@ function proofOf(recorded: RecordedProof): Proof {
   return { behaviour, file, test, failure };
 }
 
+function reviewOf(review: Review): Review {
+  const { items, new_words, findings, text } = review;
+  if (text === undefined) return { items, new_words, findings };
+  return { items, new_words, findings, text };
+}
+
 function lastCheckOf(finished: FinishedCheck): LastCheck {
   const { sha, tier, ok, summary } = finished;
   return { sha, tier, ok, summary };
+}
+
+export function newWords(state: FoldedState): NewWord[] {
+  const byWord = new Map<string, NewWord>();
+  for (const review of state.reviews)
+    for (const word of review.new_words) byWord.set(word.word, word);
+  return [...byWord.values()];
 }
 
 export function unprovedBehaviours(state: FoldedState): string[] {
