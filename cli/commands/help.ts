@@ -208,7 +208,8 @@ subagent-stop   for the subagent tenbox:reviewer (agent_type of the input): writ
                 worktree, writes nothing.
 pre-tool-use    for the Bash tool: denies a command line that runs git stash when the cwd
                 is inside a task worktree, with a reason that says how to undo a change with
-                git diff and git apply -R. Else, and on its own errors, prints {}.
+                git add -A, git diff --cached and git apply -R --index. Text in quotes does
+                not count. Else, and on its own errors, prints {}.
 
 Output: { hookSpecificOutput: { hookEventName: "SessionStart", additionalContext } },
 { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny",
