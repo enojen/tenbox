@@ -20,6 +20,7 @@ import {
   outboxDir,
   outboxEventFile,
   proofRecorded,
+  type Review,
   readLoggedEvent,
   readOutboxEvent,
   reviewFinished,
@@ -321,4 +322,35 @@ test("a behaviour of the intent without a proof is unproved", () => {
   const state = foldEvents([logged(intent), logged(proofRecorded({ ...task, ...proof }))]);
   expect(unprovedBehaviours(state)).toEqual(["b2"]);
   expect(unprovedBehaviours(foldEvents([]))).toEqual([]);
+});
+
+type AgentReport = Pick<Review, "items" | "text">;
+
+const agentReview = (agent: string, review: AgentReport) =>
+  logged(reviewFinished({ ...task, new_words: [], findings: [], agent, ...review }));
+
+test("the fold keeps one review per agent: the last with a JSON report, else the last", () => {
+  const report = agentReview("a1", { items: [item] });
+  const empty = agentReview("a1", { items: [], text: "" });
+  const later = agentReview("a1", { items: [] });
+  const textOnly = agentReview("a2", { items: [], text: "first" });
+  const textLater = agentReview("a2", { items: [], text: "second" });
+  const state = foldEvents([report, empty, textOnly, textLater]);
+  expect(state.reviews).toEqual([
+    { items: [item], new_words: [], findings: [], agent: "a1" },
+    { items: [], new_words: [], findings: [], text: "second", agent: "a2" },
+  ]);
+  expect(foldEvents([report, later]).reviews).toEqual([
+    { items: [], new_words: [], findings: [], agent: "a1" },
+  ]);
+});
+
+test("reviews without an agent each count, as before", () => {
+  const state = foldEvents([review, { ...review, id: "019a-review-2" }]);
+  expect(state.reviews).toHaveLength(2);
+});
+
+test("a review.finished file with an agent is read with it", () => {
+  const event = { ...review, agent: "a1" };
+  expect(readLoggedEvent(JSON.stringify(event))).toEqual(event);
 });

@@ -111,6 +111,16 @@ export interface SessionStartHookResult {
   hookSpecificOutput: SessionStartOutput;
 }
 
+interface PreToolUseOutput {
+  hookEventName: string;
+  permissionDecision: string;
+  permissionDecisionReason: string;
+}
+
+export interface PreToolUseHookResult {
+  hookSpecificOutput: PreToolUseOutput;
+}
+
 export type NoHookOutput = Record<string, never>;
 
 export const PULL_REQUEST_STATE = { created: "created", updated: "updated" } as const;

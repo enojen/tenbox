@@ -1,12 +1,13 @@
 import { afterEach, expect, test } from "bun:test";
 import path from "node:path";
+import { foldEvents } from "../../domain/events.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
 import { tenbox } from "../test/cli.ts";
 import { readEventLog } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
 import { startFakeTenport, TASK_DESCRIPTION, TASK_TITLE, TENPORT_TOKEN } from "../test/tenport.ts";
-import { runSessionStartHook, runSubagentStopHook } from "./hook.ts";
+import { runPreToolUseHook, runSessionStartHook, runSubagentStopHook } from "./hook.ts";
 
 const HTTP_OK = 200;
 const HTTP_SERVER_ERROR = 500;
@@ -180,4 +181,130 @@ test("an unknown hook is a usage error", async () => {
   await setup();
   const run = await tenbox(["hook", "stop"], taskWorktree);
   expect([run.exitCode, run.json.code]).toEqual([2, "usage"]);
+});
+
+const TRANSCRIPTS = path.join(import.meta.dir, "../infra/claude/fixtures/claude-2.1.337");
+const TEXT_THEN_HANDBACK = path.join(TRANSCRIPTS, "reviewer-text-then-handback.jsonl");
+const HANDBACK_ONLY = path.join(TRANSCRIPTS, "reviewer-handback-only.jsonl");
+const LINES_UP_TO_THE_TEXT = 3;
+
+interface ReviewerStop {
+  agent: string;
+  transcript: string;
+  lastMessage?: string;
+}
+
+const reviewerStopInput = (stop: ReviewerStop) =>
+  JSON.stringify({
+    cwd: taskWorktree,
+    agent_id: stop.agent,
+    agent_type: "tenbox:reviewer",
+    agent_transcript_path: stop.transcript,
+    hook_event_name: "SubagentStop",
+    stop_hook_active: false,
+    ...(stop.lastMessage === undefined ? {} : { last_assistant_message: stop.lastMessage }),
+  });
+
+const writeTranscript = async (name: string, text: string) => {
+  const file = path.join(project.root, name);
+  await files.write(file, text);
+  return file;
+};
+
+const foldedReviews = async () => {
+  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
+  return foldEvents(logged.filter((event) => event !== undefined)).reviews;
+};
+
+test("a reviewer that stops after its text and again after SubagentHandback gives one review with its JSON report", async () => {
+  await setup();
+  const full = await files.read(TEXT_THEN_HANDBACK);
+  const lines = (full ?? "").split("\n").slice(0, LINES_UP_TO_THE_TEXT);
+  const atFirstStop = await writeTranscript("first-stop.jsonl", `${lines.join("\n")}\n`);
+  const agent = "ad8808365a8fc33cf";
+  const lastMessage = `The diff looks correct and I have no items.\n\n\`\`\`json\n${JSON.stringify({ items: [], new_words: [], findings: [] }, null, 2)}\n\`\`\``;
+  await runSubagentStopHook(reviewerStopInput({ agent, transcript: atFirstStop, lastMessage }));
+  await runSubagentStopHook(
+    reviewerStopInput({ agent, transcript: TEXT_THEN_HANDBACK, lastMessage: "" }),
+  );
+  const reviews = await foldedReviews();
+  expect(reviews).toHaveLength(1);
+  expect(reviews[0]).toMatchObject({ items: [], new_words: [], findings: [], agent });
+  expect(reviews[0]).not.toHaveProperty("text");
+});
+
+test("a background reviewer that only calls SubagentHandback gives its JSON report, without last_assistant_message", async () => {
+  await setup();
+  const agent = "a522c012aa45229cf";
+  await runSubagentStopHook(reviewerStopInput({ agent, transcript: HANDBACK_ONLY }));
+  const reviews = await foldedReviews();
+  expect(reviews).toEqual([
+    {
+      items: [{ file: "a.ts", reason: "a stays 1" }],
+      new_words: [],
+      findings: [],
+      sha: expect.any(String),
+      agent,
+    },
+  ]);
+});
+
+test("a reviewer transcript without a JSON block gives one review with its last text", async () => {
+  await setup();
+  const line = {
+    type: "assistant",
+    message: { role: "assistant", content: [{ type: "text", text: "No bugs." }] },
+  };
+  const transcript = await writeTranscript("no-block.jsonl", `${JSON.stringify(line)}\n`);
+  const agent = "a1";
+  await runSubagentStopHook(reviewerStopInput({ agent, transcript }));
+  await runSubagentStopHook(reviewerStopInput({ agent, transcript }));
+  const reviews = await foldedReviews();
+  expect(reviews).toHaveLength(1);
+  expect(reviews[0]).toMatchObject({ items: [], text: "No bugs.", agent });
+});
+
+test("a reviewer transcript that cannot be read gives the review of last_assistant_message", async () => {
+  await setup();
+  const transcript = path.join(project.root, "missing.jsonl");
+  await runSubagentStopHook(
+    reviewerStopInput({ agent: "a1", transcript, lastMessage: REVIEW_MESSAGE }),
+  );
+  const reviews = await foldedReviews();
+  expect(reviews).toEqual([{ ...REVIEW, sha: expect.any(String), agent: "a1" }]);
+});
+
+const bashInput = (cwd: string, command: string) =>
+  JSON.stringify({
+    session_id: "s-1",
+    cwd,
+    hook_event_name: "PreToolUse",
+    tool_name: "Bash",
+    tool_input: { command },
+  });
+
+test("pre-tool-use denies git stash in a task worktree, also inside a longer command line", async () => {
+  await setup();
+  for (const command of ["git stash", "git add -A && git stash list", "ls; git -C . stash pop"]) {
+    const output = await runPreToolUseHook(bashInput(taskWorktree, command));
+    expect(output).toEqual({
+      hookSpecificOutput: {
+        hookEventName: "PreToolUse",
+        permissionDecision: "deny",
+        permissionDecisionReason: expect.stringContaining("git apply -R <file>"),
+      },
+    });
+  }
+});
+
+test("pre-tool-use allows other commands, git stash outside a task worktree, and a broken input", async () => {
+  await setup();
+  const outputs = await Promise.all([
+    runPreToolUseHook(bashInput(taskWorktree, "git status && git log --grep stash")),
+    runPreToolUseHook(bashInput(project.mainDir, "git stash")),
+    runPreToolUseHook(bashInput(project.root, "git stash")),
+    runPreToolUseHook("{not json"),
+    runPreToolUseHook(JSON.stringify({ cwd: taskWorktree, tool_name: "Bash" })),
+  ]);
+  expect(outputs).toEqual([{}, {}, {}, {}, {}]);
 });

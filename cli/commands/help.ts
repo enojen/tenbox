@@ -200,16 +200,24 @@ session-start   writes the event session.started { session, source } from the se
                 be read, the text says so and the hook goes on. Outside a task worktree
                 (the cwd of the input) it prints {} and writes nothing.
 subagent-stop   for the subagent tenbox:reviewer (agent_type of the input): writes the event
-                review.finished { items, new_words, findings, sha } (sha the HEAD) from the last JSON block of
-                last_assistant_message; without a block of that shape the lists are empty and
-                text holds the message. Prints {}. Another subagent, or a cwd outside a task
+                review.finished { items, new_words, findings, sha, agent } (sha the HEAD, agent
+                the agent_id) from the last JSON block of the report: the message of the last
+                SubagentHandback call in agent_transcript_path, else the last text there, else
+                last_assistant_message. Without a block of that shape the lists are empty and
+                text holds the report. Prints {}. Another subagent, or a cwd outside a task
                 worktree, writes nothing.
+pre-tool-use    for the Bash tool: denies a command line that runs git stash when the cwd
+                is inside a task worktree, with a reason that says how to undo a change with
+                git diff and git apply -R. Else, and on its own errors, prints {}.
 
-Output: { hookSpecificOutput: { hookEventName: "SessionStart", additionalContext } } or {}
+Output: { hookSpecificOutput: { hookEventName: "SessionStart", additionalContext } },
+{ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny",
+permissionDecisionReason } } or {}
 
 Example:
   echo '{"session_id":"s1","source":"startup","cwd":"'$PWD'"}' | tenbox hook session-start
-  echo '{"cwd":"'$PWD'","agent_type":"tenbox:reviewer","last_assistant_message":"..."}' | tenbox hook subagent-stop`,
+  echo '{"cwd":"'$PWD'","agent_type":"tenbox:reviewer","last_assistant_message":"..."}' | tenbox hook subagent-stop
+  echo '{"cwd":"'$PWD'","tool_input":{"command":"git stash"}}' | tenbox hook pre-tool-use`,
 };
 
 export type CommandName = keyof typeof COMMAND_TEXTS;

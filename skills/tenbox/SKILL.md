@@ -42,7 +42,9 @@ Else work in this order:
    change of behaviour is no behaviour.
 2. **Code and proofs.** For each behaviour: write the test, see it fail, write the code, see
    it pass. Then `tenbox proof <id> --behaviour B --file F --test T --failure X`, with `B`
-   exactly as in the intent and `X` the failure you saw before the code.
+   exactly as in the intent and `X` the failure you saw before the code. To undo a fix
+   once, save it with `git diff > <file>`, undo it with `git apply -R <file>` and put it back
+   with `git apply <file>`; never `git stash` (a hook denies it in a task worktree).
 3. **Decisions.** A choice you took alone that a reviewer or the user should know:
    `tenbox record decision <id> --text T`.
 4. **Fast checks.** Commit often. Run `tenbox check <id>` in one Bash call with

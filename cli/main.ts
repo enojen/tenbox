@@ -28,7 +28,7 @@ import { runChecks } from "./commands/check.ts";
 import { closeTask } from "./commands/close.ts";
 import { passGate } from "./commands/done.ts";
 import { type CommandName, commandHelp } from "./commands/help.ts";
-import { runSessionStartHook, runSubagentStopHook } from "./commands/hook.ts";
+import { runPreToolUseHook, runSessionStartHook, runSubagentStopHook } from "./commands/hook.ts";
 import { startNextStep } from "./commands/next.ts";
 import { openPullRequest } from "./commands/pr.ts";
 import { recordProof } from "./commands/proof.ts";
@@ -59,7 +59,7 @@ const RECORD_USAGE =
 const PROOF_USAGE = "tenbox proof <id> --behaviour B --file F --test T --failure X";
 const TRY_USAGE = "tenbox try write <id> --none --reason R";
 const TASK_USAGE = "tenbox task show <id>";
-const HOOK_USAGE = "tenbox hook session-start|subagent-stop";
+const HOOK_USAGE = "tenbox hook session-start|subagent-stop|pre-tool-use";
 const PR_USAGE = "tenbox pr <id> [--ready]";
 const DONE_USAGE = "tenbox done <id>";
 const NEXT_USAGE = "tenbox next <id>";
@@ -231,6 +231,7 @@ const COMMANDS: Record<CommandName, Command> = {
 const HOOKS = [
   ["session-start", runSessionStartHook],
   ["subagent-stop", runSubagentStopHook],
+  ["pre-tool-use", runPreToolUseHook],
 ] as const;
 
 const RECORD_KINDS = ["intent", "decision", "note"] as const;

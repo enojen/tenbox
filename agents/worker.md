@@ -18,7 +18,10 @@ A fix or a new feature changes behaviour. Never change behaviour on a guess.
    test pass before you change the code.
 1. Write the test first. Run it and see it fail, for the reason you expect.
 2. Write the code. Run the test and see it pass.
-3. For a fix, undo the fix once, see the test fail again, then put the fix back.
+3. For a fix, undo the fix once, see the test fail again, then put the fix back. Save the fix
+   with `git diff > <file>`, undo it with `git apply -R <file>`, and put it back with
+   `git apply <file>`. Never use `git stash`: every worktree of the repository shares one
+   stash stack, and a hook denies it in a task worktree.
 4. Record the proof with `tenbox proof`: the behaviour, the test file, the test name, and
    the failure you saw before the code.
 

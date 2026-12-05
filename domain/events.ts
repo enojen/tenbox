@@ -122,6 +122,7 @@ export interface Review {
   findings: Finding[];
   text?: string;
   sha?: string;
+  agent?: string;
 }
 
 interface ReviewFinishedBody extends EventTask, Review {
@@ -329,6 +330,7 @@ const TenportEventSchema: z.ZodType<TenportEvent> = z.discriminatedUnion("type",
     ...ReviewFields,
     text: z.string().exactOptional(),
     sha: z.string().exactOptional(),
+    agent: z.string().exactOptional(),
   }),
   z.object({ ...TaskEventFields, type: z.literal(TENPORT_EVENT.gatePassed), sha: z.string() }),
   z.looseObject({ ...TaskEventFields, type: z.literal(TENPORT_EVENT.pullRequestOpened) }),
@@ -428,7 +430,11 @@ function foldEvent(state: FoldedState, event: TenportEvent): FoldedState {
     case TENPORT_EVENT.tryWritten:
       return { ...state, tryRecord: { none: event.none, reason: event.reason } };
     case TENPORT_EVENT.reviewFinished:
-      return { ...state, reviews: [...state.reviews, reviewOf(event)], reviewSinceGate: true };
+      return {
+        ...state,
+        reviews: keepReview(state.reviews, reviewOf(event)),
+        reviewSinceGate: true,
+      };
     case TENPORT_EVENT.gatePassed:
       return { ...state, gates: [...state.gates, event.sha], ...SINCE_GATE_CLEARED };
     case TENPORT_EVENT.pullRequestOpened:
@@ -456,10 +462,24 @@ function proofOf(recorded: RecordedProof): Proof {
 }
 
 function reviewOf(review: Review): Review {
-  const { items, new_words, findings, text, sha } = review;
+  const { items, new_words, findings, text, sha, agent } = review;
   const withText = text === undefined ? {} : { text };
   const withSha = sha === undefined ? {} : { sha };
-  return { items, new_words, findings, ...withText, ...withSha };
+  const withAgent = agent === undefined ? {} : { agent };
+  return { items, new_words, findings, ...withText, ...withSha, ...withAgent };
+}
+
+function keepReview(reviews: Review[], review: Review): Review[] {
+  const index =
+    review.agent === undefined ? -1 : reviews.findIndex((kept) => kept.agent === review.agent);
+  if (index === -1) return [...reviews, review];
+  const replaced = reviews[index];
+  if (replaced !== undefined && hasReport(replaced) && !hasReport(review)) return reviews;
+  return reviews.map((kept, at) => (at === index ? review : kept));
+}
+
+function hasReport(review: Review): boolean {
+  return review.text === undefined;
 }
 
 function lastCheckOf(finished: FinishedCheck): LastCheck {
