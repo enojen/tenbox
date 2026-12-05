@@ -136,6 +136,30 @@ test("a behaviour of the intent without a proof is the missing proof", async () 
   expect(done.json).toMatchObject({ code: "gate-refused", details: { missing: ["proof"] } });
 });
 
+test("the gate-refused text names the unproved behaviour and not the proved one", async () => {
+  await writeEveryRecord();
+  await run([
+    "record",
+    "intent",
+    "T-1",
+    "--goal",
+    "g",
+    "--behaviour",
+    "b2",
+    "--behaviour",
+    BEHAVIOUR,
+  ]);
+
+  const done = await run(["done", "T-1"]);
+
+  expect(done.json).toMatchObject({
+    code: "gate-refused",
+    error: expect.stringContaining('missing proof ("b2")'),
+    details: { missing: ["proof"] },
+  });
+  expect(JSON.stringify(done.json)).not.toContain(`("${BEHAVIOUR}"`);
+});
+
 test("a commit after the fast check is the missing fast check", async () => {
   await writeEveryRecord();
   await git.run(["commit", "-q", "--allow-empty", "-m", "later"], taskWorktree);

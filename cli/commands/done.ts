@@ -6,6 +6,7 @@ import {
   gateGaps,
   gatePassed,
   isWarningGap,
+  unprovedBehaviours,
 } from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
 import { taskDirLink } from "../../domain/taskDirs.ts";
@@ -23,7 +24,8 @@ export async function passGate(id: TaskId): Promise<NextResult> {
   const worktreeHead = await getWorktreeHead(taskWorktree);
   const taskDir = taskDirLink(taskWorktree);
   const logged = await events.list({ taskDir, task });
-  assertGateOpen(id, gateGaps({ ...worktreeHead, state: foldEvents(logged) }));
+  const state = foldEvents(logged);
+  assertGateOpen(id, gateGaps({ ...worktreeHead, state }), unprovedBehaviours(state));
   await git.pushBranch(taskWorktree, taskBranch(manifest.names, id));
   const gate = await events.save({
     taskDir,
@@ -32,9 +34,9 @@ export async function passGate(id: TaskId): Promise<NextResult> {
   return await startStep({ ...worktreeTask, state: foldEvents([...logged, gate]) });
 }
 
-function assertGateOpen(id: TaskId, gaps: GateGap[]): void {
+function assertGateOpen(id: TaskId, gaps: GateGap[], unproved: string[]): void {
   const missing = gaps.filter((gap) => !isWarningGap(gap));
-  if (missing.length > 0) throw gateRefusedError(id, missing);
+  if (missing.length > 0) throw gateRefusedError({ task: id, missing, unproved });
   const warnings = gaps.filter(isWarningGap);
   if (warnings.length > 0) log(`tenbox done: warning: missing ${warnings.join(", ")}`);
 }
