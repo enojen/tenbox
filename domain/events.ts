@@ -121,6 +121,7 @@ export interface Review {
   new_words: NewWord[];
   findings: Finding[];
   text?: string;
+  sha?: string;
 }
 
 interface ReviewFinishedBody extends EventTask, Review {
@@ -327,6 +328,7 @@ const TenportEventSchema: z.ZodType<TenportEvent> = z.discriminatedUnion("type",
     type: z.literal(TENPORT_EVENT.reviewFinished),
     ...ReviewFields,
     text: z.string().exactOptional(),
+    sha: z.string().exactOptional(),
   }),
   z.object({ ...TaskEventFields, type: z.literal(TENPORT_EVENT.gatePassed), sha: z.string() }),
   z.looseObject({ ...TaskEventFields, type: z.literal(TENPORT_EVENT.pullRequestOpened) }),
@@ -454,9 +456,10 @@ function proofOf(recorded: RecordedProof): Proof {
 }
 
 function reviewOf(review: Review): Review {
-  const { items, new_words, findings, text } = review;
-  if (text === undefined) return { items, new_words, findings };
-  return { items, new_words, findings, text };
+  const { items, new_words, findings, text, sha } = review;
+  const withText = text === undefined ? {} : { text };
+  const withSha = sha === undefined ? {} : { sha };
+  return { items, new_words, findings, ...withText, ...withSha };
 }
 
 function lastCheckOf(finished: FinishedCheck): LastCheck {

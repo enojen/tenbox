@@ -186,7 +186,7 @@ session-start   writes the event session.started { session, source } from the se
                 next step in hookSpecificOutput.additionalContext. Outside a task worktree
                 (the cwd of the input) it prints {} and writes nothing.
 subagent-stop   for the subagent tenbox:reviewer (agent_type of the input): writes the event
-                review.finished { items, new_words, findings } from the last JSON block of
+                review.finished { items, new_words, findings, sha } (sha the HEAD) from the last JSON block of
                 last_assistant_message; without a block of that shape the lists are empty and
                 text holds the message. Prints {}. Another subagent, or a cwd outside a task
                 worktree, writes nothing.

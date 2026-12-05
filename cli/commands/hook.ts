@@ -49,7 +49,9 @@ export async function runSubagentStopHook(text: string): Promise<NoHookOutput> {
   const task = await findEventTask(taskWorktree, taskId(path.basename(taskWorktree)));
   if (task === null) return {};
   const review = reviewOfMessage(input.last_assistant_message ?? "");
-  const body = reviewFinished({ ...task, ...review });
+  const sha = await git.findCommit(taskWorktree, "HEAD");
+  const withSha = sha === null ? {} : { sha };
+  const body = reviewFinished({ ...task, ...review, ...withSha });
   await events.save({ taskDir: taskDirLink(taskWorktree), body });
   return {};
 }

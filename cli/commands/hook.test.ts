@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import path from "node:path";
 import { files } from "../infra/files.ts";
+import { git } from "../infra/git.ts";
 import { tenbox } from "../test/cli.ts";
 import { readEventLog } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
@@ -109,8 +110,9 @@ const eventTypes = async () => {
   return logged.map((event) => event?.type);
 };
 
-test("subagent-stop of the reviewer writes review.finished from its last JSON block", async () => {
+test("subagent-stop of the reviewer writes review.finished from its last JSON block, at HEAD", async () => {
   await setup();
+  const head = await git.run(["rev-parse", "HEAD"], taskWorktree);
   const output = await runSubagentStopHook(stopInput(taskWorktree));
   const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
   expect(output).toEqual({});
@@ -119,6 +121,7 @@ test("subagent-stop of the reviewer writes review.finished from its last JSON bl
     project: "k7f3qa",
     task: "T-1",
     ...REVIEW,
+    sha: head,
   });
   expect(logged.at(-1)).not.toHaveProperty("text");
 });
