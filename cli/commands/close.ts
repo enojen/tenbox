@@ -149,15 +149,16 @@ async function findMerge(target: CloseTarget): Promise<Merge> {
   await fastForwardBranch(target);
   const head = await git.findCommit(mainDir, `refs/heads/${branch}`);
   if (head === null) return MERGED_IN_GIT;
-  const pr = await gh.findPr(mainDir, branch);
-  if (pr !== null && gh.isMergedAt(pr, head)) return githubMerge(pr.mergeCommit?.oid);
-  if (pr === null) {
+  const pullRequest = await gh.findPullRequest(mainDir, branch);
+  if (pullRequest !== null && gh.isMergedAt(pullRequest, head))
+    return githubMerge(pullRequest.mergeCommit?.oid);
+  if (pullRequest === null) {
     const tested = await findTestMerge(target);
     if (tested.source !== MERGE_SOURCE.unmerged) return tested;
   }
   const notInBase = await headNotInBase(mainDir, head, `origin/${base}`);
   if (notInBase !== null) return UNMERGED;
-  if (pr?.state === GH_STATE.merged) return githubMerge(pr.mergeCommit?.oid);
+  if (pullRequest?.state === GH_STATE.merged) return githubMerge(pullRequest.mergeCommit?.oid);
   return MERGED_IN_GIT;
 }
 
