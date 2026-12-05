@@ -9,24 +9,31 @@ import {
 } from "../../domain/events.ts";
 import { type TaskId, taskId } from "../../domain/ids.ts";
 import {
+  GIT_STASH_DENIED,
   PLUGIN_AGENT,
+  readPreToolUseInput,
   readSessionStartInput,
   readSubagentStopInput,
+  runsGitStash,
   type SessionStartInput,
+  type SubagentStopInput,
   sessionStartContext,
   type TaskTextState,
 } from "../../domain/sessions.ts";
 import { taskDirLink } from "../../domain/taskDirs.ts";
 import { events } from "../application/events.ts";
 import { projects } from "../application/projects.ts";
+import { claudeTranscripts } from "../infra/claude/transcripts.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
 import { httpFailureMessage } from "../infra/http.ts";
 import { tenport } from "../infra/tenport.ts";
 import { getWorktreeHead } from "./done.ts";
-import type { NoHookOutput, SessionStartHookResult } from "./results.ts";
+import type { NoHookOutput, PreToolUseHookResult, SessionStartHookResult } from "./results.ts";
 
 const SESSION_START_EVENT = "SessionStart";
+const PRE_TOOL_USE_EVENT = "PreToolUse";
+const DENY = "deny";
 
 export async function runSessionStartHook(
   text: string,
@@ -53,12 +60,44 @@ export async function runSubagentStopHook(text: string): Promise<NoHookOutput> {
   if (taskWorktree === null) return {};
   const task = await findEventTask(taskWorktree, taskId(path.basename(taskWorktree)));
   if (task === null) return {};
-  const review = reviewOfMessage(input.last_assistant_message ?? "");
+  const report = await findReviewerReport(input);
+  const review = reviewOfMessage(report);
   const sha = await git.findCommit(taskWorktree, "HEAD");
   const withSha = sha === null ? {} : { sha };
-  const body = reviewFinished({ ...task, ...review, ...withSha });
+  const withAgent = input.agent_id === undefined ? {} : { agent: input.agent_id };
+  const body = reviewFinished({ ...task, ...review, ...withSha, ...withAgent });
   await events.save({ taskDir: taskDirLink(taskWorktree), body });
   return {};
+}
+
+async function findReviewerReport(input: SubagentStopInput): Promise<string> {
+  const transcript = input.agent_transcript_path;
+  const fromTranscript = transcript === undefined ? null : claudeTranscripts.findReport(transcript);
+  const report = await fromTranscript;
+  return report ?? input.last_assistant_message ?? "";
+}
+
+export async function runPreToolUseHook(
+  text: string,
+): Promise<PreToolUseHookResult | NoHookOutput> {
+  try {
+    return await denyGitStash(text);
+  } catch {
+    return {};
+  }
+}
+
+async function denyGitStash(text: string): Promise<PreToolUseHookResult | NoHookOutput> {
+  const input = readPreToolUseInput(text);
+  if (!runsGitStash(input.tool_input.command)) return {};
+  const taskWorktree = await findTaskWorktree(input.cwd);
+  if (taskWorktree === null) return {};
+  const hookSpecificOutput = {
+    hookEventName: PRE_TOOL_USE_EVENT,
+    permissionDecision: DENY,
+    permissionDecisionReason: GIT_STASH_DENIED,
+  };
+  return { hookSpecificOutput };
 }
 
 async function findTaskWorktree(cwd: string): Promise<string | null> {

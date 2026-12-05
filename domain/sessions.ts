@@ -40,7 +40,9 @@ export function readSessionStartInput(text: string): SessionStartInput {
 
 const SubagentStopInputSchema = z.looseObject({
   cwd: z.string(),
+  agent_id: z.string().exactOptional(),
   agent_type: z.string().exactOptional(),
+  agent_transcript_path: z.string().exactOptional(),
   last_assistant_message: z.string().exactOptional(),
 });
 
@@ -48,6 +50,40 @@ export type SubagentStopInput = z.infer<typeof SubagentStopInputSchema>;
 
 export function readSubagentStopInput(text: string): SubagentStopInput {
   return readHookInput(SubagentStopInputSchema, text);
+}
+
+const PreToolUseInputSchema = z.looseObject({
+  cwd: z.string(),
+  tool_input: z.looseObject({ command: z.string() }),
+});
+
+export type PreToolUseInput = z.infer<typeof PreToolUseInputSchema>;
+
+export function readPreToolUseInput(text: string): PreToolUseInput {
+  return readHookInput(PreToolUseInputSchema, text);
+}
+
+export const GIT_STASH_DENIED =
+  "Do not use git stash in a task worktree: every worktree of the repository shares one stash stack. To undo a change for a moment, save it with `git diff > <file>`, undo it with `git apply -R <file>`, then apply it again with `git apply <file>`.";
+
+const COMMAND_SEPARATOR = /&&|\|\||[;|&\n()]/;
+const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
+const GIT_OPTIONS_WITH_VALUE = ["-C", "-c"];
+
+export function runsGitStash(command: string): boolean {
+  return command.split(COMMAND_SEPARATOR).some(isGitStash);
+}
+
+function isGitStash(segment: string): boolean {
+  const words = segment.trim().split(/\s+/);
+  const [program, ...args] = words.slice(words.findIndex((word) => !ENV_ASSIGNMENT.test(word)));
+  return program === "git" && gitSubcommand(args) === "stash";
+}
+
+function gitSubcommand(args: string[]): string | undefined {
+  return args.find(
+    (arg, at) => !arg.startsWith("-") && !GIT_OPTIONS_WITH_VALUE.includes(args[at - 1] ?? ""),
+  );
 }
 
 function readHookInput<T>(schema: z.ZodType<T>, text: string): T {

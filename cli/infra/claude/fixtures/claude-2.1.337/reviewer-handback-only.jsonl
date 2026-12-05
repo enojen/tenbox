@@ -1,0 +1,2 @@
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_01UupzQU1veLpUMcDiZXxWBy","name":"SubagentHandback","input":{"message":"Review.\n\n```json\n{\"items\": [{\"file\": \"a.ts\", \"reason\": \"a stays 1\"}], \"new_words\": [], \"findings\": []}\n```"}}]}}
+{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_01UupzQU1veLpUMcDiZXxWBy","content":[{"type":"text","text":"{\"success\":true,\"message\":\"Report delivered to your caller.\"}"}]}]}}
