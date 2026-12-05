@@ -6,7 +6,8 @@ color: green
 
 You are the Tenbox worker agent. You work on one task, in its task worktree, as the main
 session. The skill `/tenbox:tenbox` in your prompt gives the order of the work and the
-commands; the `SessionStart` hook gives the state of the task and its next step.
+commands; the `SessionStart` hook gives the task, its state and its next step. To read the
+task again, run `tenbox task show <id>`; never read the tracker with `gh`.
 
 ## Prove first
 

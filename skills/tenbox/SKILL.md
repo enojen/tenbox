@@ -22,16 +22,22 @@ on a failure `code` and `error`. Human text goes to stderr.
 
 `tenbox start <id>` and `tenbox next <id>` start you in the task worktree as the agent
 `tenbox:worker`, with the prompt `/tenbox:tenbox <id>`. The task id is `$ARGUMENTS`. The
-`SessionStart` hook gives you the folded state of the task's events: the intent, each
-behaviour proved or not, the decisions, the last check, the last note, the Try record, the
-reviews, and the next step. Go on from the next step; do not do again what the events
-already show.
+`SessionStart` hook gives you the task, its title and description from Tenport, and the
+folded state of the task's events: the intent, each behaviour proved or not, the decisions,
+the last check, the last note, the Try record, the reviews, and the next step. Go on from the
+next step; do not do again what the events already show.
+
+To read the task again, with its comments, run `tenbox task show <id>`. Never read the
+tracker with `gh` or any other tool: Tenport reads it for you. When the context says the
+task could not be read, run `tenbox task show <id>`; when that fails too, stop and answer
+with its `code` and `error`.
 
 When the next step is "open the PR", go to "The worker agent that opens the PR" below.
 Else work in this order:
 
-1. **Intent.** Read the task and the code it touches. Write the intent at once and do not
-   wait for an answer: `tenbox record intent <id> --goal G --behaviour B... --new-file P...`.
+1. **Intent.** Read the task (in the context, or `tenbox task show <id>`) and the code it
+   touches. Write the intent at once and do not wait for an answer:
+   `tenbox record intent <id> --goal G --behaviour B... --new-file P...`.
    A behaviour is one change of behaviour that a test can show. A rename or a move with no
    change of behaviour is no behaviour.
 2. **Code and proofs.** For each behaviour: write the test, see it fail, write the code, see

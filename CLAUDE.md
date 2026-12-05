@@ -18,7 +18,7 @@ is being built; read its "Log" first.
 What exists now: the commands `start` (worktree, task dir, setup, `claude --bg` with the Tenbox
 plugin, the agent `tenbox:worker` and the prompt `/tenbox:tenbox <id>`), `check`, `close` (the
 cleanup), `attach`, `record`, `proof`, `try write`, `hook session-start`, `hook subagent-stop`,
-`pr`, `done`, `next`, `agent add`, `agent login` and `report`; the Tenport events
+`task show`, `pr`, `done`, `next`, `agent add`, `agent login` and `report`; the Tenport events
 `task.started`, `check.finished`, `task.closed`, `session.started`, `intent.written`,
 `decision.made`, `note.added`, `proof.recorded`, `try.written`, `review.finished` and
 `gate.passed`, in the event log and sent to Tenport; reading the events of a task (the event
@@ -28,7 +28,9 @@ the login sync (`machines/login/`). The box image is not built here any more: it
 Tenyard (`tenbox-box-to-tenyard-2026-12-02.md`).
 
 Tenbox knows no tracker: the tracker moves to Tenport
-(`tenbox-tracker-to-tenport-2026-12-02.md`). Of a task, Tenbox knows only the task id.
+(`tenbox-tracker-to-tenport-2026-12-02.md`). Of a task, Tenbox knows only the task id; it
+reads the task from Tenport (`GET /tasks/{task}`), for `tenbox task show` and the
+`SessionStart` context.
 
 ## Rules
 
@@ -154,7 +156,8 @@ cli/        tenbox CLI, entry cli/main.ts; cli/args.ts reads the command line
   application/  use cases, and one module per glossary concept
     manifests  projects  worktrees/  setups  sessions  checks  agents  events
   infra/        the outside world: files, git, gh, shell, processes, env, log, clock, nodeErrors,
-                http, tenport (POST /events, the agents, POST /reports, POST /pull-requests);
+                http, tenport (POST /events, GET /tasks/{task}, the agents, POST /reports,
+                POST /pull-requests);
                 claude/ (background sessions, credentials)
   test/         tempProject.ts, cli.ts (runs the CLI in the test process, inProcess.ts), hermetic.ts (no real claude, gh or docker in PATH), fakeTools.ts (a tool such as gh answered in the test process), the end-to-end test and the
                 layers test

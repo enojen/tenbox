@@ -43,9 +43,24 @@ const PullRequestSchema = z.looseObject({
 
 type PullRequest = z.infer<typeof PullRequestSchema>;
 
+const CommentSchema = z.looseObject({ author: z.string(), date: z.string(), body: z.string() });
+
+export type Comment = z.infer<typeof CommentSchema>;
+
+const TaskSchema = z.looseObject({
+  id: z.string(),
+  title: z.string(),
+  description: z.string().nullable().exactOptional(),
+  url: z.string(),
+  comments: CommentSchema.array(),
+});
+
+type Task = z.infer<typeof TaskSchema>;
+
 export const tenport = {
   sendEvents,
   openPullRequest,
+  getTask,
   listTaskEvents,
   addAgent,
   listAgents,
@@ -79,6 +94,11 @@ function eventsPagePath(page: EventsPage): string {
 
 async function openPullRequest(pullRequest: NewPullRequest): Promise<HttpAnswer<PullRequest>> {
   return await api().postWithStatus("pull-requests", pullRequest, PullRequestSchema);
+}
+
+async function getTask(task: EventTask): Promise<Task> {
+  const query = new URLSearchParams({ project: task.project });
+  return await api().get(`tasks/${encodeURIComponent(task.task)}?${query}`, TaskSchema);
 }
 
 async function addAgent(name: string): Promise<Agent> {
