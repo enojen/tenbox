@@ -19,7 +19,7 @@ describe("tenbox help", () => {
   test("every command in the list has a help text", async () => {
     const list = await tenbox(["help"], cwd);
     const names = Object.keys(z.record(z.string(), z.string()).parse(list.json.commands));
-    expect(names.toSorted()).toEqual(["agent", "attach", "check", "close", "start"]);
+    expect(names.toSorted()).toEqual(["agent", "attach", "check", "close", "report", "start"]);
     for (const name of names) {
       const run = await tenbox(["help", name], cwd);
       expect(run.exitCode).toBe(0);

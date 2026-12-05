@@ -31,3 +31,10 @@ export function unansweredError(url: string, reason: string): TenboxError {
 export function unexpectedAnswerError(url: string): TenboxError {
   return new TenboxError(`${url}: the answer is not the expected JSON`, HTTP_ERROR_CODE);
 }
+
+export function tenportBusyError(retryAfterSeconds: number): TenboxError {
+  return new TenboxError(
+    `Tenport is busy: GitHub limits it; try again after ${retryAfterSeconds} seconds`,
+    "tenport-busy",
+  );
+}

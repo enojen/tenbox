@@ -3,6 +3,7 @@ import path from "node:path";
 import { z } from "zod";
 import { type TenportEventBody, taskClosed, taskStarted } from "../../domain/events.ts";
 import { projectId, taskId } from "../../domain/ids.ts";
+import { type NewReport, REPORT_REPOSITORIES } from "../../domain/reports.ts";
 import { failedStatus } from "./http.ts";
 import { tenport } from "./tenport.ts";
 
@@ -24,6 +25,11 @@ const ApiSchema = z.object({
           oneOf: z.array(z.object({ allOf: z.tuple([RefSchema, TypeNameSchema]) })),
         }),
         ReportedEvent: z.object({ allOf: z.tuple([RefSchema, FieldsSchema]) }),
+        NewReport: FieldsSchema.extend({
+          properties: z
+            .object({ repository: z.object({ enum: z.array(z.string()) }) })
+            .catchall(z.unknown()),
+        }),
       })
       .catchall(z.unknown()),
   }),
@@ -85,6 +91,33 @@ test("Tenport needs the id and the time that tenbox adds to each event", async (
   const api = await readApi();
   const [, stamp] = api.components.schemas.ReportedEvent.allOf;
   expect(stamp.required.toSorted()).toEqual(["at", "id"]);
+});
+
+const sentReport: NewReport = {
+  title: "t",
+  why: "w",
+  what: "w",
+  done: "d",
+  evidence: "e",
+  labels: [],
+  repository: "tenbox",
+  task: null,
+  project: null,
+  tenbox_commit: null,
+  from_agent: false,
+};
+
+test("every field of a report tenbox sends is one Tenport knows, and none it needs is missing", async () => {
+  const api = await readApi();
+  const { properties, required } = api.components.schemas.NewReport;
+  expect(Object.keys(properties).toSorted()).toEqual(Object.keys(sentReport).toSorted());
+  expect(Object.keys(sentReport)).toEqual(expect.arrayContaining(required));
+});
+
+test("a report goes to the repositories Tenport knows", async () => {
+  const api = await readApi();
+  const known = api.components.schemas.NewReport.properties.repository.enum;
+  expect(known).toEqual([...REPORT_REPOSITORIES]);
 });
 
 const HTTP_SERVICE_UNAVAILABLE = 503;

@@ -64,6 +64,7 @@ Every command prints JSON on stdout and human text on stderr.
 | `tenbox check <id>` | Runs the checks; a failed one runs once more |
 | `tenbox close <id>` | After the merge: cleans up |
 | `tenbox agent add <name>` / `agent login` | Adds your agent in Tenport and sends it the claude.ai login |
+| `tenbox report` | Sends a bug or a missing piece of Tenbox itself to Tenport, where a person reads it |
 
 Flags and details: [`docs/reference.md`](docs/reference.md#the-cli-tenbox).
 

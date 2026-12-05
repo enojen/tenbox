@@ -6,8 +6,10 @@ interface Env {
   cwd: string;
   wtRoot: string;
   tenboxHome: string;
+  tenboxRoot: string;
   claudeDir: string;
   debug: boolean;
+  insideClaudeCode: boolean;
   tenport: HttpServer | null;
 }
 
@@ -16,8 +18,10 @@ export function env(): Env {
     cwd: process.cwd(),
     wtRoot: process.env.TENBOX_WT_ROOT ?? path.join(os.homedir(), "wt"),
     tenboxHome: process.env.TENBOX_HOME ?? path.join(os.homedir(), ".tenbox"),
+    tenboxRoot: path.resolve(import.meta.dir, "..", ".."),
     claudeDir: process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), ".claude"),
     debug: process.env.TENBOX_DEBUG === "1",
+    insideClaudeCode: Boolean(process.env.CLAUDECODE),
     tenport: tenportServer(),
   };
 }

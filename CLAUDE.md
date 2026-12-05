@@ -17,7 +17,7 @@ is being built; read its "Log" first.
 
 What exists now: the commands `start` (worktree, task dir, setup, `claude --bg` with the prompt
 `/tenbox <id>`), `check`, `close` (the cleanup), `attach`,
-`agent add` and `agent login`; the Tenport events `task.started` and `task.closed`;
+`agent add`, `agent login` and `report`; the Tenport events `task.started` and `task.closed`;
 and the login sync (`machines/login/`). `agents/worker.md`, `agents/reviewer.md` and the skill
 still describe or call the old commands and wait for a rewrite. The box image is not built
 here any more: it moves to Tenyard (`tenbox-box-to-tenyard-2026-12-02.md`).
@@ -68,6 +68,8 @@ One name per concept, in code, docs, prompts and JSON. Code names in brackets.
 | agent | A coding agent of the user and its account in Tenport: kind `claude-code`, a name, and the claude.ai login that its runs use. `tenbox agent add <name>` adds one, the first is the default; `tenbox agent login [<name>]` sends `~/.claude/.credentials.json` to it, and Tenport writes it to the Secret `agent-<agent id>` and never gives it back (`agents`). |
 | session | A background Claude Code session of one task (`claude --bg` in the task worktree), named by `names.session`; `tenbox start` starts it, `attach` opens the newest, `close` stops them (`sessions`). |
 | Tenport event | `task.started` (`tenbox start`) or `task.closed` (`tenbox close`), sent to `POST <TENPORT_URL>/events` with `TENPORT_TOKEN`; nothing is sent without both (`TenportEvent`, `events.send`). Its names and fields are checked against `cli/test/tenport-openapi.json`, a copy of Tenport's `openapi.json`. |
+| report | A bug or a missing piece of Tenbox or Tenyard, with its evidence; `tenbox report` sends it to `POST <TENPORT_URL>/reports`, and it waits in Tenport until a person opens it as a GitHub issue or dismisses it (`ReportDraft`, `NewReport`, `Report`). |
+| tenport-busy | The error of a Tenport request that Tenport answers with 503 and a `Retry-After` because GitHub limits it: after three tries more, or at once when `Retry-After` is over 300 seconds (`tenportBusyError`). |
 | outbox | `outbox/<event id>.json` in the project home: one file per Tenport event, written before the send and removed when Tenport takes it; each send sends every file oldest first and stops at the first that fails; a 409 counts as sent, and a 400 or a file that is not JSON is dropped (`outboxDir`). |
 
 ## Code rules
@@ -130,17 +132,17 @@ The roles carry the general code shape rules (`agents/worker.md`). For this repo
 
 ```
 domain/     pure code: ids, manifest schema, agents, checks, projects, Tenport events
-            (events.ts), worktrees.ts (names of task worktrees and their
+            (events.ts), reports, worktrees.ts (names of task worktrees and their
             branches), sessions.ts (session names), taskDirs.ts (the paths of a task dir), utils.ts, errors/ (`index.ts`:
-            `TenboxError`; one file per concept: agents, checks, events, git, manifests, sessions,
-            tasks, tools, usage, worktrees)
+            `TenboxError`; one file per concept: agents, checks, events, git, manifests, reports,
+            sessions, tasks, tools, usage, worktrees)
 cli/        tenbox CLI, entry cli/main.ts; cli/args.ts reads the command line
   commands/     one file per CLI command, named after it; results.ts is their JSON output;
                 help.ts holds the text of `tenbox help <command>`
   application/  use cases, and one module per glossary concept
     manifests  projects  worktrees/  setups  sessions  checks  agents  events
   infra/        the outside world: files, git, gh, shell, processes, env, log, clock, nodeErrors,
-                http, tenport (POST /events, the agents);
+                http, tenport (POST /events, the agents, POST /reports);
                 claude/ (background sessions, credentials)
   test/         tempProject.ts, cli.ts (runs the CLI in the test process, inProcess.ts), hermetic.ts (no real claude, gh or docker in PATH), fakeTools.ts (a tool such as gh answered in the test process), the end-to-end test and the
                 layers test

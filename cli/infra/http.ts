@@ -8,16 +8,25 @@ import ky, {
 } from "ky";
 import type { z } from "zod";
 import { errorMessage } from "../../domain/errors/index.ts";
-import { unansweredError, unexpectedAnswerError } from "../../domain/errors/tools.ts";
-import { jsons } from "../../domain/utils.ts";
+import {
+  tenportBusyError,
+  unansweredError,
+  unexpectedAnswerError,
+} from "../../domain/errors/tools.ts";
+import { durations, jsons, strings } from "../../domain/utils.ts";
 
 const REQUEST_TIMEOUT_MS = 30_000;
 const ERROR_BODY_CHARS = 200;
+const BUSY_RETRIES = 3;
+const MAX_RETRY_AFTER_SECONDS = 300;
 
 export const HTTP_STATUS = {
   badRequest: 400,
   conflict: 409,
+  serviceUnavailable: 503,
 } as const;
+
+type Wait = (ms: number) => Promise<void>;
 
 export interface HttpServer {
   url: string;
@@ -36,11 +45,14 @@ interface HttpCall<T> {
   path: string;
   options: Options;
   schema: z.ZodType<T>;
+  wait: Wait;
 }
+
+type HttpRequest = Omit<HttpCall<unknown>, "schema">;
 
 export const http = { client };
 
-function client(server: HttpServer): HttpClient {
+function client(server: HttpServer, wait: Wait = Bun.sleep): HttpClient {
   const api = ky.create({
     prefix: server.url,
     headers: { Authorization: `Bearer ${server.token}` },
@@ -48,23 +60,54 @@ function client(server: HttpServer): HttpClient {
     retry: 0,
   });
   return {
-    get: (path, schema) => send({ server, api, path, options: { method: "get" }, schema }),
+    get: (path, schema) => send({ server, api, path, options: { method: "get" }, schema, wait }),
     post: (path, body, schema) =>
-      send({ server, api, path, options: { method: "post", json: body }, schema }),
+      send({ server, api, path, options: { method: "post", json: body }, schema, wait }),
     put: (path, body, schema) =>
-      send({ server, api, path, options: { method: "put", json: body }, schema }),
+      send({ server, api, path, options: { method: "put", json: body }, schema, wait }),
   };
 }
 
 async function send<T>(call: HttpCall<T>): Promise<T> {
-  const { server, api, path, options, schema } = call;
-  const response = await api(path, options).catch((e: unknown) => {
-    throw isKyError(e) ? e : unansweredError(server.url, errorMessage(e));
-  });
+  const response = await answer(call, BUSY_RETRIES);
   const text = await response.text();
-  const checked = jsons.check(schema, text);
+  const checked = jsons.check(call.schema, text);
   if (!checked.ok) throw unexpectedAnswerError(response.url);
   return checked.value;
+}
+
+async function answer(request: HttpRequest, retriesLeft: number): Promise<Response> {
+  try {
+    return await request.api(request.path, request.options);
+  } catch (e) {
+    return await answerWhenNotBusy({ request, error: e, retriesLeft });
+  }
+}
+
+interface FailedRequest {
+  request: HttpRequest;
+  error: unknown;
+  retriesLeft: number;
+}
+
+async function answerWhenNotBusy(failed: FailedRequest): Promise<Response> {
+  const { request, error, retriesLeft } = failed;
+  const seconds = busyRetryAfterSeconds(error);
+  if (seconds === null) throw requestError(request.server, error);
+  if (seconds > MAX_RETRY_AFTER_SECONDS || retriesLeft === 0) throw tenportBusyError(seconds);
+  await request.wait(seconds * durations.MS_PER_SECOND);
+  return await answer(request, retriesLeft - 1);
+}
+
+function requestError(server: HttpServer, error: unknown): unknown {
+  return isKyError(error) ? error : unansweredError(server.url, errorMessage(error));
+}
+
+function busyRetryAfterSeconds(error: unknown): number | null {
+  if (!isHTTPError(error) || error.response.status !== HTTP_STATUS.serviceUnavailable) return null;
+  const retryAfter = error.response.headers.get("retry-after");
+  if (retryAfter === null || !strings.isWholeNumber(retryAfter)) return null;
+  return Number(retryAfter);
 }
 
 export function failedStatus(error: unknown): number | null {

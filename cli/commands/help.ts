@@ -67,6 +67,29 @@ Output: add { ok, agent: { id, kind, name, default, login } }; login { ok, agent
 
 Example:
   tenbox agent add personal && tenbox agent login`,
+
+  report: `Sends a bug or a missing piece of Tenbox or Tenyard to Tenport as a report. The report
+waits in Tenport until a person opens it as a GitHub issue or dismisses it.
+
+Flags:
+  --title X, --why X, --what X, --done X   the text of the report; all four are required
+  --evidence X    what shows the bug: the command you ran, the output you saw, and the steps
+                  to see it again; required
+  --label L       a label; repeat it for more; without a kind (bug, feature, enhancement,
+                  docs, chore) the issue gets bug
+  --repo R        tenbox, or tenyard for the cluster, the box and the Jobs; default tenbox
+  --json '{ title, why, what, done, evidence, labels }'   the same as one JSON input, instead
+                  of the flags
+
+Tenbox adds the task id (inside a task worktree), the project id of tenbox.yaml, the commit of
+this tenbox, and from_agent inside a Claude Code session. The text names nothing of the project
+it was seen in (repo, owner, project id, tracker ids, people, customers); write "a client
+project" instead.
+
+Output: { ok, report, state }; state is new.
+
+Example:
+  tenbox report --title "Bug" --why "..." --what "..." --done "..." --evidence "$ tenbox check ..."`,
 };
 
 export type CommandName = keyof typeof COMMAND_TEXTS;
