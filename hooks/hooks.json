@@ -5,6 +5,11 @@
         "hooks": [{ "type": "command", "command": "tenbox hook session-start" }]
       }
     ],
+    "SessionEnd": [
+      {
+        "hooks": [{ "type": "command", "command": "tenbox hook session-end" }]
+      }
+    ],
     "SubagentStop": [
       {
         "matcher": "tenbox:reviewer",

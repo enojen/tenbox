@@ -191,6 +191,18 @@ none) or unavailable.
 Example:
   tenbox next TEN-301`,
 
+  status: `Prints where the task stands: the next step, what the gate still misses, the
+open decision card and the text that the session-start hook gives a session. Run it in the
+task worktree. It writes nothing.
+
+Output: { ok, task, step, missing, card, context }; step is worker, pr-worker or none (as
+tenbox next); missing lists the gaps of the gate (intent, proof, clean-worktree, fast-check,
+review, try, note; see tenbox done); card is null (decision cards do not exist yet); context
+is the same text as the additionalContext of tenbox hook session-start.
+
+Example:
+  tenbox status TEN-301`,
+
   hook: `The Claude Code hooks of Tenbox. Each reads the hook input as JSON on stdin.
 
 session-start   writes the event session.started { session, source } from the session_id and
@@ -199,6 +211,9 @@ session-start   writes the event session.started { session, source } from the se
                 the next step in hookSpecificOutput.additionalContext. When the task cannot
                 be read, the text says so and the hook goes on. Outside a task worktree
                 (the cwd of the input) it prints {} and writes nothing.
+session-end     writes the event session.stopped { session, reason } from the session_id and
+                reason of the SessionEnd input. Outside a task worktree, and on its own
+                errors, it prints {} and writes nothing; it never fails the session.
 subagent-stop   for the subagent tenbox:reviewer (agent_type of the input): writes the event
                 review.finished { items, new_words, findings, sha, agent } (sha the HEAD, agent
                 the agent_id) from the last JSON block of the report: the message of the last
@@ -217,6 +232,7 @@ permissionDecisionReason } } or {}
 
 Example:
   echo '{"session_id":"s1","source":"startup","cwd":"'$PWD'"}' | tenbox hook session-start
+  echo '{"session_id":"s1","reason":"other","cwd":"'$PWD'"}' | tenbox hook session-end
   echo '{"cwd":"'$PWD'","agent_type":"tenbox:reviewer","last_assistant_message":"..."}' | tenbox hook subagent-stop
   echo '{"cwd":"'$PWD'","tool_input":{"command":"git stash"}}' | tenbox hook pre-tool-use`,
 };

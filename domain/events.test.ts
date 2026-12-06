@@ -26,6 +26,8 @@ import {
   reviewFinished,
   reviewItemLine,
   reviewOfMessage,
+  sessionStarted,
+  sessionStopped,
   type TenportEventBody,
   taskStarted,
   tryWritten,
@@ -134,6 +136,7 @@ test("the fold of no events is empty", () => {
     tryRecord: null,
     reviews: [],
     gates: [],
+    runningSessions: [],
     reviewSinceGate: false,
     pullRequestSinceGate: false,
   });
@@ -165,6 +168,7 @@ test("the fold keeps the last intent, every decision and proof, the last check a
     tryRecord: { none: true, reason: "a CLI" },
     reviews: [{ items: [], new_words: [], findings: [] }],
     gates: ["a1", sha],
+    runningSessions: [],
     reviewSinceGate: false,
     pullRequestSinceGate: false,
   });
@@ -353,4 +357,27 @@ test("reviews without an agent each count, as before", () => {
 test("a review.finished file with an agent is read with it", () => {
   const event = { ...review, agent: "a1" };
   expect(readLoggedEvent(JSON.stringify(event))).toEqual(event);
+});
+
+test("a session.stopped carries the session and the reason", () => {
+  expect(sessionStopped({ ...task, session: "s-1", reason: "other" })).toEqual({
+    type: "session.stopped",
+    ...task,
+    session: "s-1",
+    reason: "other",
+  });
+});
+
+test("the fold keeps the sessions that started and did not stop", () => {
+  const started = (session: string) =>
+    logged(sessionStarted({ ...task, session, source: "startup" }));
+  const stopped = (session: string) =>
+    logged(sessionStopped({ ...task, session, reason: "other" }));
+  const events = [started("s-1"), started("s-2"), started("s-1"), stopped("s-1"), started("s-3")];
+  expect(foldEvents(events).runningSessions).toEqual(["s-2", "s-3"]);
+});
+
+test("a session.stopped is read from the event log", () => {
+  const stopped = { ...stamp, type: "session.stopped", ...task, session: "s-1", reason: "other" };
+  expect(readLoggedEvent(JSON.stringify(stopped))).toEqual(stopped);
 });
