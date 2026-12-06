@@ -66,7 +66,10 @@ async function stopRuntime(target: TryTarget): Promise<void> {
 async function ensureDir(taskWorktree: string): Promise<string> {
   const link = tryDirLink(taskDirLink(taskWorktree));
   const existing = await files.readLink(link);
-  if (existing !== null && (await files.isDir(existing))) return existing;
+  if (existing !== null) {
+    const existingExists = await files.isDir(existing);
+    if (existingExists) return existing;
+  }
   const created = await files.makeUniqueDir(tryDirsRoot(env().tenboxHome));
   await files.remove(link);
   await files.symlink(created, link);
