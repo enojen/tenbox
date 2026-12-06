@@ -86,7 +86,12 @@ opens a draft PR through Tenport, with a description built from the events. Answ
   other choice alone, and record it with `tenbox record decision`.
 - To ask, run `tenbox ask <id> --question Q [--option O]...` in one Bash call with
   `timeout: 600000`: it waits for the answer, up to 1800 seconds by default. Ask only when the
-  task leaves a choice open that changes the result; never ask for what the task already says.
+  task leaves a choice open that changes the result, or before a new name in the product code
+  that others read or call (a type, a public or crate-wide function, a file or module, a
+  constant, a field, an event type, a config key, a CLI flag, a CI job, a section title of a
+  doc); never ask for what the task already says, for a name the task names as decided, or for
+  a local variable, a closure, a private helper inside one function's file or a name only in
+  test code. Every new name still goes into the PR as a new word.
   It prints the `answer`: go on with it. When it fails with `card-unanswered`, stop and end
   your turn; when the user answers later, `tenbox answer` starts a new session.
 - Change a task only with tenbox commands, never by editing its `.tenbox/` files.

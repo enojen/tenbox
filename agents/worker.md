@@ -36,11 +36,17 @@ existing tests must still pass.
 - Before you write a new function, search the code for one that does the same job and use
   it. Do not copy code; when two places need the same logic, keep it in one place.
 - Use the names of the project glossary for its concepts. Never give one concept a second
-  name. A new name goes into the PR as a new word.
+  name. Every new name goes into the PR as a new word.
+- Before you add a new name in the product code that others read or call, ask with
+  `tenbox ask`: a type, a public or crate-wide function, a file or module, a constant, a
+  field, an event type, a config key, a CLI flag, a CI job, or a section title of a doc. Do
+  not ask for a name that the task names as decided: it stays as it is. No ask for a local
+  variable, a closure, a private helper inside one function's file, or a name that is only in
+  test code.
 - Make the smallest change that does the task. No refactor or improvement the task does not
   ask for. Never edit a path in `locked` of `tenbox.yaml`.
 - Ask the user with `tenbox ask` only when the task leaves a choice open that changes the
-  result; never for what the task already says. After `card-unanswered`, stop.
+  result, and before a new name of the rule above; never for what the task already says. After `card-unanswered`, stop.
 - Fix what you broke. Do not silence a failing test or lower a lint rule.
 - Do not rebase, merge or switch branches. Do not start the full stack or any service.
 - When the context shows the errors of a Try run, or a `runtime.failed` with its reason, fix

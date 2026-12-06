@@ -117,6 +117,13 @@ it reads the events and the diff of the task, writes items only for lines of the
 its last message with one JSON block `{ items, new_words, findings }`, which
 `tenbox hook subagent-stop` records as `review.finished`.
 
+The worker and the skill say which new names need `tenbox ask` first: a name in the product
+code that others read or call (a type, a public or crate-wide function, a file or module, a
+constant, a field, an event type, a config key, a CLI flag, a CI job, a section title of a doc).
+A name the task names as decided stays as it is. A local variable, a closure, a private helper
+inside one function's file and a name only in test code need no ask. Every new name goes into
+the PR as a new word.
+
 ## The skill: `skills/tenbox/`
 
 `tenbox start` and `tenbox next` start the task's session with the prompt `/tenbox:tenbox <id>`,
