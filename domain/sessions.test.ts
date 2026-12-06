@@ -29,6 +29,7 @@ const empty: FoldedState = {
   lastCheck: null,
   lastFastCheck: null,
   lastFullCheck: null,
+  fullCheckSinceGate: null,
   lastNote: null,
   tryRecord: null,
   tryRuns: [],
@@ -189,7 +190,7 @@ test("after a gate.passed the next step is the check run, then the PR, then none
   expect(lastLine(gated)).toBe(
     `Next step: wait for the full check on a clean clone of ${head}: tenbox next TEN-1 starts it again`,
   );
-  const checked = { ...gated, lastFullCheck: fullAtHead };
+  const checked = { ...gated, lastFullCheck: fullAtHead, fullCheckSinceGate: fullAtHead };
   expect(lastLine(checked)).toBe("Next step: open the PR: tenbox pr TEN-1");
   expect(lastLine({ ...checked, pullRequestSinceGate: true })).toBe(
     "Next step: none: the PR is open and waits for the user",
@@ -206,6 +207,7 @@ test("after a red full check at the sha of the last gate the next step is to fix
     lastCheck: red,
     lastFastCheck: green,
     lastFullCheck: red,
+    fullCheckSinceGate: red,
     tryRecord: { none: true, reason: "a CLI" },
     lastNote: "done",
     gates: [head],
@@ -249,6 +251,7 @@ test("with scenarios the context lists them and the Try runs, and after a green 
     tryRecord: { scenarios },
     gates: [head],
     lastFullCheck: fullAtHead,
+    fullCheckSinceGate: fullAtHead,
   };
   expect(lastLine(gated)).toBe(
     `Next step: wait for the Try on ${head}: tenbox next TEN-1 starts it again`,
@@ -270,6 +273,7 @@ test("the context lists each Try run with its errors and each runtime.failed wit
     tryRecord: { scenarios: ["s"] },
     gates: [head],
     lastFullCheck: fullAtHead,
+    fullCheckSinceGate: fullAtHead,
     tryRuns: [
       { sha: "old", ok: false, errors: ["e1", "e2"] },
       { sha: head, ok: true, errors: [] },
@@ -290,6 +294,7 @@ test("after a runtime.failed at the gate the next step names the reason and says
     tryRecord: { scenarios: ["s"] },
     gates: [head],
     lastFullCheck: fullAtHead,
+    fullCheckSinceGate: fullAtHead,
     runtimeFailures: [{ sha: head, reason: "compose.yaml is not supported: volumes" }],
     runtimeFailuresSinceGate: [{ sha: head, reason: "compose.yaml is not supported: volumes" }],
   };
