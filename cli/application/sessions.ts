@@ -42,7 +42,7 @@ interface SessionEnsureInput extends SessionStartInput {
   enabled: boolean;
 }
 
-export const sessions = { ensure, start, attach, stop };
+export const sessions = { ensure, start, attach, stop, anyRunning };
 
 async function ensure(input: SessionEnsureInput): Promise<SessionStartInfo> {
   const { target, enabled } = input;
@@ -55,7 +55,14 @@ async function ensure(input: SessionEnsureInput): Promise<SessionStartInfo> {
   return await start(input);
 }
 
+async function anyRunning(targets: SessionTarget[]): Promise<boolean> {
+  const found = await Promise.all(targets.map(findBackground));
+  return found.some((running) => running.length > 0);
+}
+
 async function findBackground(target: SessionTarget): Promise<BackgroundSession[]> {
+  const exists = await files.isDir(target.taskWorktree);
+  if (!exists) return [];
   const claudeRun = await findRun(target);
   if (claudeRun === null) return [];
   return await claude.listBackground(claudeRun);

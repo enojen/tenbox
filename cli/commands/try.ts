@@ -11,7 +11,7 @@ import { taskDirLink } from "../../domain/taskDirs.ts";
 import { events } from "../application/events.ts";
 import { type TryTarget, tries } from "../application/tries.ts";
 import { git } from "../infra/git.ts";
-import { startNextStep } from "./next.ts";
+import { startStepOfTask } from "./next.ts";
 import { getWorktreeTask, saveRecord, type WorktreeTask } from "./record.ts";
 import type { NextResult, RecordResult, TryShowResult } from "./results.ts";
 
@@ -70,7 +70,7 @@ export async function finishTry(input: TryDoneInput): Promise<NextResult> {
   const body = tryFinished({ ...task, sha: target.sha, ok: errors.length === 0, errors });
   if (!ran) await events.save({ taskDir: taskDirLink(taskWorktree), body });
   await tries.stopRuntime(target);
-  const next = await startNextStep(id);
+  const next = await startStepOfTask(id);
   await tries.removeDir(task);
   return next;
 }

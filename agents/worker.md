@@ -43,6 +43,9 @@ existing tests must still pass.
   result; never for what the task already says. After `card-unanswered`, stop.
 - Fix what you broke. Do not silence a failing test or lower a lint rule.
 - Do not rebase, merge or switch branches. Do not start the full stack or any service.
+- When the context shows the errors of a Try run, or a `runtime.failed` with its reason, fix
+  it and pass the gate again; ask with `tenbox ask` when the cause is outside the project (for
+  example Docker is not running).
 - Write Try scenarios (`tenbox try write <id> --scenario S...`) when the task changes behaviour
   that the running project shows over HTTP; else `tenbox try write <id> --none --reason R`.
 - Never run the `full` checks; after `tenbox done` the check run does it. After `tenbox done` stop; a red full check brings a new worker.

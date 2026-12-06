@@ -177,7 +177,7 @@ test("try done with --error writes try.finished red with every error", async () 
     claude.env,
   );
 
-  expect(run.json).toMatchObject({ ok: true, step: "pr-worker" });
+  expect(run.json).toMatchObject({ ok: true, step: "worker", claude: { state: "started" } });
   const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
   expect(logged.filter((event) => event?.type === "try.finished")).toMatchObject([
     { sha, ok: false, errors: ["POST /items gives 500", "GET /items is empty"] },
@@ -228,24 +228,64 @@ test("next on the step try starts the project from the compose.yaml with the ima
   expect(start?.args.at(-1)).toContain("tenbox try show T-1");
 });
 
-test("next on the step try refuses a compose.yaml with a key outside the subset and starts nothing", async () => {
+async function setupWithBadCompose(): Promise<string> {
   project = await makeTempProject({
     "tenbox.yaml": MANIFEST,
     "compose.yaml": `${COMPOSE}    volumes:\n      - ./data:/data\n`,
   });
   await tenbox(["start", "T-1", "--no-claude", "--no-setup"], project.mainDir);
   taskWorktree = path.join(project.wtRoot, "demo", "T-1");
-  await writeTryState();
+  return await writeTryState();
+}
+
+test("next on the step try with a compose.yaml outside the subset writes runtime.failed, runs down and starts a worker", async () => {
+  const sha = await setupWithBadCompose();
   const calls = fakeDocker();
   const claude = await makeFakeClaude(project.root);
 
   const run = await tenbox(["next", "T-1"], taskWorktree, claude.env);
 
-  expect(run.exitCode).toBe(1);
-  expect(run.json).toMatchObject({ ok: false, code: "compose-unsupported" });
-  expect(calls).toEqual([]);
+  expect(run.exitCode).toBe(0);
+  expect(run.json).toMatchObject({ ok: true, step: "worker", claude: { state: "started" } });
+  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
+  const failed = logged.filter((event) => event?.type === "runtime.failed");
+  expect(failed).toMatchObject([
+    { sha, reason: expect.stringContaining("compose.yaml is not supported") },
+  ]);
+  expect(logged.some((event) => event?.type === "try.finished")).toBe(false);
+  expect(calls).toEqual([["compose", "-p", "tenbox-demo-t-1", "down"]]);
   const starts = await backgroundStarts(claude);
-  expect(starts).toEqual([]);
+  expect(starts).toHaveLength(1);
+  expect(starts[0]?.args).toContain("tenbox:worker");
+  expect(starts[0]?.args).not.toContain("tenbox:try");
+});
+
+test("next on the step try when docker fails writes runtime.failed with its reason and still starts a worker", async () => {
+  await setup();
+  const sha = await writeTryState();
+  fakeDocker(() => ({ exitCode: 1, stderr: "Cannot connect to the Docker daemon" }));
+  const claude = await makeFakeClaude(project.root);
+
+  const run = await tenbox(["next", "T-1"], taskWorktree, claude.env);
+
+  expect(run.json).toMatchObject({ ok: true, step: "worker", claude: { state: "started" } });
+  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
+  expect(logged.filter((event) => event?.type === "runtime.failed")).toMatchObject([
+    { sha, reason: expect.stringContaining("Cannot connect to the Docker daemon") },
+  ]);
+});
+
+test("next on the step try twice after a runtime.failed starts a worker again and writes no second one", async () => {
+  await setupWithBadCompose();
+  fakeDocker();
+  const claude = await makeFakeClaude(project.root);
+
+  await tenbox(["next", "T-1"], taskWorktree, claude.env);
+  const again = await tenbox(["next", "T-1"], taskWorktree, claude.env);
+
+  expect(again.json).toMatchObject({ step: "worker" });
+  const types = await eventTypes();
+  expect(types.filter((type) => type === "runtime.failed")).toHaveLength(1);
 });
 
 test("next on the step try twice keeps one try directory under the Tenbox home", async () => {
@@ -295,4 +335,20 @@ test("try done run from the try directory starts the next step and removes the d
   expect(starts).toHaveLength(2);
   const tryDirExists = await files.isDir(tryDir);
   expect(tryDirExists).toBe(false);
+});
+
+test("try done starts the next step while its own try agent session still runs", async () => {
+  await setup();
+  await writeTryState();
+  fakeDocker();
+  const claude = await makeFakeClaude(project.root);
+  await tenbox(["next", "T-1"], taskWorktree, claude.env);
+  const [tryStart] = await backgroundStarts(claude);
+  const tryDir = tryStart?.cwd ?? "";
+  const real = await files.realPath(tryDir);
+  await claude.setSessions([{ id: "bg2", cwd: real, kind: "background", startedAt: 1, pid: 12 }]);
+
+  const run = await tenbox(["try", "done", "T-1"], tryDir, claude.env);
+
+  expect(run.json).toMatchObject({ ok: true, step: "pr-worker", claude: { state: "started" } });
 });

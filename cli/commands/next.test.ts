@@ -3,6 +3,7 @@ import path from "node:path";
 import { eventLogDir, eventLogFile } from "../../domain/events.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
+import { fakeDocker } from "../test/fakeTools.ts";
 import { type FakeClaude, makeFakeClaude, tenbox } from "../test/cli.ts";
 import { readEventLog, waitFor } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
@@ -12,6 +13,7 @@ const USAGE_EXIT = 2;
 const TENBOX_ROOT = path.resolve(import.meta.dir, "..", "..");
 const GATE_ID = "019a0000-0000-7000-8000-00000000ga7e";
 const FULL_CHECK_ID = "019a0000-0000-7000-8000-0000000fc4ec";
+const TRY_WRITTEN_ID = "019a0000-0000-7000-8000-0000000000w1";
 const PULL_REQUEST_ID = "019a0000-0000-7000-8000-0000000000pr";
 
 let project: TempProject;
@@ -67,10 +69,7 @@ const backgroundStarts = async () => {
   return calls.filter((call) => call.args[0] === "--bg").map((call) => call.args);
 };
 
-test("before a gate.passed the step is worker, and a new session starts even when one is listed", async () => {
-  const real = await files.realPath(taskWorktree);
-  await claude.setSessions([{ id: "bg1", cwd: real, kind: "background", startedAt: 1, pid: 11 }]);
-
+test("before a gate.passed the step is worker and a new background session starts", async () => {
   const next = await run(["next", "T-1"]);
 
   const starts = await backgroundStarts();
@@ -89,6 +88,43 @@ test("before a gate.passed the step is worker, and a new session starts even whe
       ...["--permission-mode", "auto", "-n", "tenbox-T-1", "--", "/tenbox:tenbox T-1"],
     ],
   ]);
+});
+
+test("while a worker session of the task runs, next starts nothing and answers exists", async () => {
+  const real = await files.realPath(taskWorktree);
+  await claude.setSessions([{ id: "bg1", cwd: real, kind: "background", startedAt: 1, pid: 11 }]);
+
+  const next = await run(["next", "T-1"]);
+
+  expect(next.json).toEqual({
+    ok: true,
+    task: "T-1",
+    step: "worker",
+    claude: { session: "tenbox-T-1", state: "exists" },
+  });
+  expect(await backgroundStarts()).toEqual([]);
+});
+
+test("while a try agent of the task runs, next starts nothing, not even the project runtime", async () => {
+  await addFullCheck();
+  await writeGate();
+  await writeFullCheck();
+  await writeEvent(TRY_WRITTEN_ID, { type: "try.written", scenarios: ["s"] });
+  await files.write(
+    path.join(taskWorktree, "compose.yaml"),
+    'services:\n  api:\n    build: .\n    ports:\n      - "8080:3000"\n',
+  );
+  const tryDir = path.join(project.tenboxHome, "try", "k7f3qa-T-1");
+  await files.mkdir(tryDir);
+  const real = await files.realPath(tryDir);
+  await claude.setSessions([{ id: "bg2", cwd: real, kind: "background", startedAt: 1, pid: 12 }]);
+  const calls = fakeDocker();
+
+  const next = await run(["next", "T-1"]);
+
+  expect(next.json).toMatchObject({ ok: true, step: "try", claude: { state: "exists" } });
+  expect(await backgroundStarts()).toEqual([]);
+  expect(calls).toEqual([]);
 });
 
 test("after a gate.passed on a project without a full check the step is pr-worker", async () => {

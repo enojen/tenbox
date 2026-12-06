@@ -195,25 +195,30 @@ Example:
 
   next: `Starts the next step of the task, decided from its events, and prints it.
 
-  worker          no gate.passed yet, or the full check of the last gate.passed is red: a worker agent
+  worker          no gate.passed yet, the full check of the last gate.passed is red, its first Try run
+                  is red, or a runtime.failed exists for it: a worker agent
   check           a gate.passed with no full check.finished for its sha: the check run; only
                   when the manifest has a full check, else the gate leads to pr-worker
   try             the full check of the last gate.passed is green, the last try.written has
-                  scenarios, fewer than two try.finished exist and none for this sha: the project
-                  and the try agent
+                  scenarios, fewer than two try.finished exist and no try.finished or
+                  runtime.failed for this sha: the project and the try agent
   pr-worker       the full check of the last gate.passed is green (and no Try is due) and no
                   pr.opened came after it: the worker agent that opens the PR
   none            the PR is open; no session starts
 
-A worker or pr-worker step always starts a new background session (claude --bg with
-/tenbox:tenbox <id>, as tenbox start), also when one is listed. A check step starts
+A worker or pr-worker step starts a new background session (claude --bg with
+/tenbox:tenbox <id>, as tenbox start). With a background session of the task running (a worker
+in the task worktree or the try agent) a worker, pr-worker or try step starts nothing and
+answers state exists. A check step starts
 tenbox check-run <id> --sha <sha> as a background process that outlives this command, with its
 output in <task dir>/check-run-<sha>.log, and returns at once. A try step starts the project
 (docker compose up) and the try agent (claude --bg, agent tenbox:try, session <session name>-try)
-and returns at once; see tenbox help try.
+and returns at once; see tenbox help try. When the project or the try agent cannot start
+(compose-unsupported, docker, claude), it writes runtime.failed { sha, reason }, runs
+docker compose down and starts a worker.
 
-Output: { ok, task, step, claude: { session, state } }; claude.state is started, skipped (step
-none or check) or unavailable.
+Output: { ok, task, step, claude: { session, state } }; claude.state is started, exists, skipped
+(step none or check) or unavailable.
 
 Example:
   tenbox next TEN-301`,
