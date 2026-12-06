@@ -51,6 +51,7 @@ async function startRuntime(target: TryTarget): Promise<string> {
   const compose = await readCompose(target);
   const address = composeAddress(compose);
   const file = tryComposeFile(taskDirLink(taskWorktree), sha);
+  await stopRuntime(target);
   await files.writeJson(file, composeWithImage(compose, tryImage({ project: project.name, sha })));
   await docker.composeUp({
     project: composeProjectName({ project: project.name, task: id }),

@@ -34,7 +34,7 @@ async function composeUp(input: ComposeUpInput): Promise<void> {
 }
 
 async function composeDown(project: string): Promise<void> {
-  const result = await processes.run(["docker", "compose", "-p", project, "down"]);
+  const result = await processes.run(["docker", "compose", "-p", project, "down", "-v"]);
   assertSucceeded("compose down", result);
 }
 
