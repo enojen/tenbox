@@ -222,7 +222,7 @@ test("next on the step try starts the project from the compose.yaml with the ima
   expect(start?.cwd).not.toContain(taskWorktree);
   const startDirExists = await files.isDir(start?.cwd ?? "");
   expect(startDirExists).toBe(true);
-  expect(path.dirname(start?.cwd ?? "")).toBe(path.join(project.tenboxHome, "try"));
+  expect(start?.cwd).toBe(path.join(project.tenboxHome, "try", "k7f3qa-T-1"));
   expect(start?.args).toContain("tenbox:try");
   expect(start?.args.at(-1)).toContain("http://localhost:8080");
   expect(start?.args.at(-1)).toContain("tenbox try show T-1");

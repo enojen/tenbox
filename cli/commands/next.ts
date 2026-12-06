@@ -53,7 +53,7 @@ async function startTry(input: StepInput): Promise<SessionStartInfo> {
   const { task, state, taskWorktree, manifest } = input;
   const sha = state.gates.at(-1) ?? "";
   const address = await tries.startRuntime({ id: task.task, sha, taskWorktree });
-  const tryDir = await tries.ensureDir(taskWorktree);
+  const tryDir = await tries.ensureDir(task);
   const start: ClaudeStart = {
     ...workerStart(input),
     addDir: tryDir,

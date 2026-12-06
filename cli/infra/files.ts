@@ -24,7 +24,6 @@ export const files = {
   writeJson,
   mkdir: makeDir,
   makeTempDir,
-  makeUniqueDir,
   remove,
   list,
   realPath,
@@ -101,9 +100,4 @@ async function readLink(p: string): Promise<string | null> {
 
 async function makeTempDir(prefix: string): Promise<string> {
   return await mkdtemp(path.join(os.tmpdir(), prefix));
-}
-
-async function makeUniqueDir(parent: string): Promise<string> {
-  await mkdir(parent, { recursive: true });
-  return await mkdtemp(`${parent}${path.sep}`);
 }
