@@ -16,7 +16,7 @@ export interface BackgroundSession {
   id: string;
   cwd: string;
   startedAt: number;
-  state: string | null;
+  status: string | null;
 }
 
 export interface ClaudeRun {
@@ -39,16 +39,16 @@ const AgentListSchema = z.array(
     kind: z.string(),
     startedAt: z.number(),
     pid: z.number().optional(),
-    state: z.string().nullable().optional(),
+    status: z.string().nullable().optional(),
   }),
 );
 
 const BACKGROUND = "background";
 
-const DONE = "done";
+const RUNNING_STATUSES = ["busy", "waiting"];
 
 export function isBusy(session: BackgroundSession): boolean {
-  return session.state !== DONE;
+  return session.status !== null && RUNNING_STATUSES.includes(session.status);
 }
 
 const PERMISSION_MODE = "auto";
@@ -71,9 +71,9 @@ async function listBackground(run: ClaudeRun): Promise<BackgroundSession[]> {
   const result = jsons.check(AgentListSchema, stdout);
   if (!result.ok) throw claudeError("agents", "output is not a session list");
   const sessions: BackgroundSession[] = [];
-  for (const { id, cwd, kind, startedAt, pid, state } of result.value) {
+  for (const { id, cwd, kind, startedAt, pid, status } of result.value) {
     if (kind === BACKGROUND && id !== undefined && pid !== undefined && cwd === run.cwd) {
-      sessions.push({ id, cwd, startedAt, state: state ?? null });
+      sessions.push({ id, cwd, startedAt, status: status ?? null });
     }
   }
   return sessions;
