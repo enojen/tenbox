@@ -38,12 +38,13 @@ export function idArg(positionals: string[], usage: string): TaskId {
   return taskId(raw);
 }
 
-export function intValue(values: Values, name: string): number | undefined {
+export function positiveIntValue(values: Values, name: string): number | undefined {
   const value = values[name];
   if (value === undefined) return undefined;
   if (typeof value !== "string" || !strings.isWholeNumber(value)) {
     throw usageError(`--${name} must be a whole number`);
   }
+  if (Number(value) === 0) throw usageError(`--${name} must be greater than 0`);
   return Number(value);
 }
 

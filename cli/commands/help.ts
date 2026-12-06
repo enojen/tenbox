@@ -32,7 +32,7 @@ Example:
 
 Flags:
   --tier T        fast or full; default fast
-  --timeout S     seconds per check; default 600
+  --timeout S     seconds per check, more than 0; default 600
 
 Output: { ok, task, task_worktree, sha, checks, summary, tier }
   ok is false when a check failed in both runs; flaky is true when it passed on the rerun.
@@ -211,7 +211,7 @@ the task every 10 seconds (Tenport's too) until a card.answered for the card app
 Flags:
   --question Q    the question; required
   --option O      one answer to offer; repeat it for more
-  --timeout <s>   seconds to wait; default 1800
+  --timeout <s>   seconds to wait, more than 0; default 1800
 
 Output: { ok, task, card, answer }.
   With no answer in time it writes the event note.added ("card <card> had no answer in N s") and
