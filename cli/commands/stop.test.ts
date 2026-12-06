@@ -161,7 +161,8 @@ test("a Stop of the worker that passed the gate still finds another running sess
 
   await runStopHook(stopInput());
 
-  expect(await backgroundStarts()).toEqual([]);
+  const starts = await backgroundStarts();
+  expect(starts).toEqual([]);
 });
 
 test("a Stop with a background task in flight starts nothing", async () => {
@@ -171,7 +172,8 @@ test("a Stop with a background task in flight starts nothing", async () => {
     stopInput({ background_tasks: [{ id: "t1", type: "subagent", status: "running" }] }),
   );
 
-  expect(await backgroundStarts()).toEqual([]);
+  const starts = await backgroundStarts();
+  expect(starts).toEqual([]);
 });
 
 test("a Stop of a worker with no gate.passed after its session.started starts nothing", async () => {
@@ -183,7 +185,8 @@ test("a Stop of a worker with no gate.passed after its session.started starts no
 
   await runStopHook(stopInput());
 
-  expect(await backgroundStarts()).toEqual([]);
+  const starts = await backgroundStarts();
+  expect(starts).toEqual([]);
 });
 
 test("a Stop of a worker that never passed a gate starts nothing", async () => {
@@ -192,7 +195,8 @@ test("a Stop of a worker that never passed a gate starts nothing", async () => {
 
   await runStopHook(stopInput());
 
-  expect(await backgroundStarts()).toEqual([]);
+  const starts = await backgroundStarts();
+  expect(starts).toEqual([]);
 });
 
 test("a Stop while the step is check starts nothing, not even the check run", async () => {
@@ -204,7 +208,8 @@ test("a Stop while the step is check starts nothing, not even the check run", as
   await runStopHook(stopInput());
 
   const taskFiles = await files.list(path.join(taskWorktree, ".tenbox"));
-  expect(await backgroundStarts()).toEqual([]);
+  const starts = await backgroundStarts();
+  expect(starts).toEqual([]);
   expect(taskFiles.filter((name) => name.startsWith("check-run-"))).toEqual([]);
 });
 
@@ -218,7 +223,8 @@ test("a Stop outside a task worktree starts nothing", async () => {
     await runStopHook(stopInput({ cwd: project.mainDir }));
   });
 
-  expect(await backgroundStarts()).toEqual([]);
+  const starts = await backgroundStarts();
+  expect(starts).toEqual([]);
   expect(stopped.stderr).toBe("");
 });
 
@@ -228,5 +234,6 @@ test("a Stop with an input that is not a hook input prints {} and starts nothing
   const output = await runStopHook("not json");
 
   expect(output).toEqual({});
-  expect(await backgroundStarts()).toEqual([]);
+  const starts = await backgroundStarts();
+  expect(starts).toEqual([]);
 });
