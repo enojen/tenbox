@@ -17,6 +17,8 @@ const TENPORT_EVENT = {
   tryWritten: "try.written",
   reviewFinished: "review.finished",
   gatePassed: "gate.passed",
+  cardOpened: "card.opened",
+  cardAnswered: "card.answered",
   pullRequestOpened: "pr.opened",
 } as const;
 
@@ -136,6 +138,21 @@ interface ReviewFinishedBody extends EventTask, Review {
   type: typeof TENPORT_EVENT.reviewFinished;
 }
 
+interface CardQuestion {
+  question: string;
+  options: string[];
+}
+
+interface CardOpenedBody extends EventTask, CardQuestion {
+  type: typeof TENPORT_EVENT.cardOpened;
+}
+
+interface CardAnsweredBody extends EventTask {
+  type: typeof TENPORT_EVENT.cardAnswered;
+  card: string;
+  answer: string;
+}
+
 interface GatePassedBody extends EventTask {
   type: typeof TENPORT_EVENT.gatePassed;
   sha: string;
@@ -158,6 +175,8 @@ export type TenportEventBody =
   | TryWrittenBody
   | ReviewFinishedBody
   | GatePassedBody
+  | CardOpenedBody
+  | CardAnsweredBody
   | PullRequestOpenedBody;
 
 interface Stamp {
@@ -186,6 +205,10 @@ export type RecordedProof = Omit<ProofRecordedBody, "type">;
 export type WrittenTry = Omit<TryWrittenBody, "type">;
 
 export type PassedGate = Omit<GatePassedBody, "type">;
+
+export type OpenedCard = Omit<CardOpenedBody, "type">;
+
+export type AnsweredCard = Omit<CardAnsweredBody, "type">;
 
 export type FinishedReview = Omit<ReviewFinishedBody, "type">;
 
@@ -247,6 +270,16 @@ export function reviewFinished(finished: FinishedReview): TenportEventBody {
 export function gatePassed(passed: PassedGate): TenportEventBody {
   const { project, task, sha } = passed;
   return { type: TENPORT_EVENT.gatePassed, project, task, sha };
+}
+
+export function cardOpened(opened: OpenedCard): TenportEventBody {
+  const { project, task, question, options } = opened;
+  return { type: TENPORT_EVENT.cardOpened, project, task, question, options };
+}
+
+export function cardAnswered(answered: AnsweredCard): TenportEventBody {
+  const { project, task, card, answer } = answered;
+  return { type: TENPORT_EVENT.cardAnswered, project, task, card, answer };
 }
 
 const ReviewItemSchema = z.object({
@@ -354,6 +387,18 @@ const TenportEventSchema: z.ZodType<TenportEvent> = z.discriminatedUnion("type",
     agent: z.string().exactOptional(),
   }),
   z.object({ ...TaskEventFields, type: z.literal(TENPORT_EVENT.gatePassed), sha: z.string() }),
+  z.object({
+    ...TaskEventFields,
+    type: z.literal(TENPORT_EVENT.cardOpened),
+    question: z.string(),
+    options: z.array(z.string()),
+  }),
+  z.object({
+    ...TaskEventFields,
+    type: z.literal(TENPORT_EVENT.cardAnswered),
+    card: z.string(),
+    answer: z.string(),
+  }),
   z.looseObject({ ...TaskEventFields, type: z.literal(TENPORT_EVENT.pullRequestOpened) }),
 ]);
 
@@ -404,6 +449,11 @@ export interface LastCheck {
   summary: string;
 }
 
+export interface Card extends CardQuestion {
+  card: string;
+  answer: string | null;
+}
+
 export interface FoldedState {
   intent: Intent | null;
   decisions: string[];
@@ -414,6 +464,7 @@ export interface FoldedState {
   tryRecord: TryRecord | null;
   reviews: Review[];
   gates: string[];
+  cards: Card[];
   runningSessions: string[];
   reviewSinceGate: boolean;
   pullRequestSinceGate: boolean;
@@ -429,6 +480,7 @@ const EMPTY_STATE: FoldedState = {
   tryRecord: null,
   reviews: [],
   gates: [],
+  cards: [],
   runningSessions: [],
   reviewSinceGate: false,
   pullRequestSinceGate: false,
@@ -467,6 +519,10 @@ function foldEvent(state: FoldedState, event: TenportEvent): FoldedState {
       };
     case TENPORT_EVENT.gatePassed:
       return { ...state, gates: [...state.gates, event.sha], ...SINCE_GATE_CLEARED };
+    case TENPORT_EVENT.cardOpened:
+      return { ...state, cards: [...state.cards, { ...cardOf(event), answer: null }] };
+    case TENPORT_EVENT.cardAnswered:
+      return { ...state, cards: withAnswer(state.cards, event) };
     case TENPORT_EVENT.pullRequestOpened:
       return { ...state, pullRequestSinceGate: true };
     default:
@@ -478,6 +534,17 @@ const SINCE_GATE_CLEARED = { reviewSinceGate: false, pullRequestSinceGate: false
 
 function withSession(sessions: string[], session: string): string[] {
   return sessions.includes(session) ? sessions : [...sessions, session];
+}
+
+function cardOf(event: TenportEvent & CardOpenedBody): CardQuestion & { card: string } {
+  const { id, question, options } = event;
+  return { card: id, question, options };
+}
+
+function withAnswer(cards: Card[], answered: AnsweredCard): Card[] {
+  return cards.map((card) =>
+    card.card === answered.card ? { ...card, answer: answered.answer } : card,
+  );
 }
 
 function foldCheck(state: FoldedState, check: LastCheck): FoldedState {
@@ -519,6 +586,19 @@ function hasReport(review: Review): boolean {
 function lastCheckOf(finished: FinishedCheck): LastCheck {
   const { sha, tier, ok, summary } = finished;
   return { sha, tier, ok, summary };
+}
+
+export type OpenCard = Omit<Card, "answer">;
+
+export function openCard(state: FoldedState): OpenCard | null {
+  const open = state.cards.findLast((card) => card.answer === null);
+  if (open === undefined) return null;
+  const { card, question, options } = open;
+  return { card, question, options };
+}
+
+export function cardAnswer(state: FoldedState, card: string): string | null {
+  return state.cards.find((candidate) => candidate.card === card)?.answer ?? null;
 }
 
 export function newWords(state: FoldedState): NewWord[] {
@@ -584,6 +664,7 @@ export const NEXT_STEP = {
 export type NextStep = (typeof NEXT_STEP)[keyof typeof NEXT_STEP];
 
 export function nextStep(state: FoldedState): NextStep {
+  if (openCard(state) !== null) return NEXT_STEP.none;
   if (state.gates.length === 0) return NEXT_STEP.worker;
   return state.pullRequestSinceGate ? NEXT_STEP.none : NEXT_STEP.pullRequestWorker;
 }

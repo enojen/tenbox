@@ -21,6 +21,8 @@ describe("tenbox help", () => {
     const names = Object.keys(z.record(z.string(), z.string()).parse(list.json.commands));
     expect(names.toSorted()).toEqual([
       "agent",
+      "answer",
+      "ask",
       "attach",
       "check",
       "close",

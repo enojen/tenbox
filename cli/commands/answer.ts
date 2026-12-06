@@ -1,0 +1,33 @@
+import { noCardError } from "../../domain/errors/cards.ts";
+import { cardAnswered, foldEvents, NEXT_STEP, nextStep, openCard } from "../../domain/events.ts";
+import type { TaskId } from "../../domain/ids.ts";
+import { taskDirLink } from "../../domain/taskDirs.ts";
+import { events } from "../application/events.ts";
+import { sessions } from "../application/sessions.ts";
+import { workerStart } from "./next.ts";
+import { getWorktreeTask } from "./record.ts";
+import type { AnswerResult } from "./results.ts";
+
+export interface AnswerInput {
+  id: TaskId;
+  text: string;
+}
+
+export async function answerCard(input: AnswerInput): Promise<AnswerResult> {
+  const { id, text } = input;
+  const worktreeTask = await getWorktreeTask(id);
+  const { taskWorktree, task } = worktreeTask;
+  const taskDir = taskDirLink(taskWorktree);
+  const logged = await events.list({ taskDir, task });
+  const open = openCard(foldEvents(logged));
+  if (open === null) throw noCardError(id);
+  const body = cardAnswered({ ...task, card: open.card, answer: text });
+  const answered = await events.save({ taskDir, body });
+  const step = nextStep(foldEvents([...logged, answered]));
+  const claude = await sessions.ensure({
+    target: { id, taskWorktree },
+    start: workerStart(worktreeTask),
+    enabled: step !== NEXT_STEP.none,
+  });
+  return { ok: true, task: id, card: open.card, claude };
+}

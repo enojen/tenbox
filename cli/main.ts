@@ -23,6 +23,8 @@ import {
   type Values,
 } from "./args.ts";
 import { addAgent, loginAgent } from "./commands/agent.ts";
+import { answerCard } from "./commands/answer.ts";
+import { askCard } from "./commands/ask.ts";
 import { attachTask } from "./commands/attach.ts";
 import { runChecks } from "./commands/check.ts";
 import { closeTask } from "./commands/close.ts";
@@ -70,6 +72,9 @@ const PR_USAGE = "tenbox pr <id> [--ready]";
 const DONE_USAGE = "tenbox done <id>";
 const NEXT_USAGE = "tenbox next <id>";
 const STATUS_USAGE = "tenbox status <id>";
+const ASK_USAGE = "tenbox ask <id> --question Q [--option O]... [--timeout <seconds>]";
+const ANSWER_USAGE = "tenbox answer <id> --text A";
+const DEFAULT_CARD_TIMEOUT_SECONDS = 1800;
 const DEFAULT_TIMEOUT_SECONDS = 600;
 const SUCCESS_EXIT_CODE = 0;
 const USAGE_EXIT_CODE = 2;
@@ -226,6 +231,32 @@ const COMMANDS: Record<CommandName, Command> = {
     usage: STATUS_USAGE,
     options: {},
     run: (positionals) => showStatus(idArg(positionals, STATUS_USAGE)),
+  },
+  ask: {
+    usage: ASK_USAGE,
+    options: {
+      question: { type: "string" },
+      option: { type: "string", multiple: true },
+      timeout: { type: "string", default: String(DEFAULT_CARD_TIMEOUT_SECONDS) },
+    },
+    run: (positionals, values) => {
+      const flag = (name: string) => ({ values, name, usage: ASK_USAGE });
+      return askCard({
+        id: idArg(positionals, ASK_USAGE),
+        question: textValue(flag("question")),
+        options: textListValue(flag("option")),
+        timeoutSeconds: intValue(values, "timeout") ?? DEFAULT_CARD_TIMEOUT_SECONDS,
+      });
+    },
+  },
+  answer: {
+    usage: ANSWER_USAGE,
+    options: { text: { type: "string" } },
+    run: (positionals, values) =>
+      answerCard({
+        id: idArg(positionals, ANSWER_USAGE),
+        text: textValue({ values, name: "text", usage: ANSWER_USAGE }),
+      }),
   },
   hook: {
     usage: HOOK_USAGE,

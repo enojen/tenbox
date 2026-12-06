@@ -10,6 +10,8 @@ import {
   type LastCheck,
   NEXT_STEP,
   nextStep,
+  type OpenCard,
+  openCard,
   type Review,
   reviewItemLine,
   unprovedBehaviours,
@@ -128,6 +130,7 @@ export function sessionStartContext(taskState: TaskState): string {
     `Last note: ${state.lastNote ?? "none"}`,
     `Try: ${state.tryRecord === null ? "not written" : `no Try: ${state.tryRecord.reason}`}`,
     ...reviewLines(state.reviews),
+    ...cardLines(state),
     `Next step: ${workerNextStep(taskState)}`,
   ].join("\n");
 }
@@ -163,6 +166,16 @@ function reviewLines(reviews: Review[]): string[] {
   ];
 }
 
+function cardLines(state: FoldedState): string[] {
+  const open = openCard(state);
+  if (open === null) return [];
+  return [`Open card ${open.card}: ${open.question}${optionsText(open)}`];
+}
+
+function optionsText(open: OpenCard): string {
+  return open.options.length === 0 ? "" : ` (options: ${open.options.join(" | ")})`;
+}
+
 function listLines(title: string, items: string[]): string[] {
   if (items.length === 0) return [`${title}: none`];
   return [`${title}:`, ...items.map((item) => `- ${item}`)];
@@ -176,6 +189,7 @@ function checkLine(check: LastCheck | null): string {
 
 function workerNextStep(taskState: TaskState): string {
   const { task, state } = taskState;
+  if (openCard(state) !== null) return "none: a decision card is open and waits for an answer";
   const step = nextStep(state);
   if (step === NEXT_STEP.pullRequestWorker) return `open the PR: tenbox pr ${task}`;
   if (step === NEXT_STEP.none) return "none: the PR is open and waits for the user";

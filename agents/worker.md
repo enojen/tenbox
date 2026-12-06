@@ -39,6 +39,8 @@ existing tests must still pass.
   name. A new name goes into the PR as a new word.
 - Make the smallest change that does the task. No refactor or improvement the task does not
   ask for. Never edit a path in `locked` of `tenbox.yaml`.
+- Ask the user with `tenbox ask` only when the task leaves a choice open that changes the
+  result; never for what the task already says. After `card-unanswered`, stop.
 - Fix what you broke. Do not silence a failing test or lower a lint rule.
 - Do not rebase, merge or switch branches. Do not start the full stack or any service.
 - Never run the `full` checks; a later step runs them.

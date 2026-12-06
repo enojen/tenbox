@@ -1,6 +1,6 @@
 import type { Agent } from "../../domain/agents.ts";
 import type { FailedState } from "../../domain/errors/index.ts";
-import type { GateGap, NextStep, TenportEvent } from "../../domain/events.ts";
+import type { GateGap, NextStep, OpenCard, TenportEvent } from "../../domain/events.ts";
 import type { SessionStartInfo, SessionStopState } from "../application/sessions.ts";
 import type { SetupResult } from "../application/setups.ts";
 import type { BranchDeleteState, WorktreeRemoveState } from "../application/worktrees/index.ts";
@@ -152,8 +152,22 @@ export interface StatusResult {
   task: string;
   step: NextStep;
   missing: GateGap[];
-  card: null;
+  card: OpenCard | null;
   context: string;
+}
+
+export interface AskResult {
+  ok: true;
+  task: string;
+  card: string;
+  answer: string;
+}
+
+export interface AnswerResult {
+  ok: true;
+  task: string;
+  card: string;
+  claude: SessionStartInfo;
 }
 
 export interface TaskResult {

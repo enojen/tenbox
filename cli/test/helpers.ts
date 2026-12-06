@@ -1,7 +1,12 @@
 import { spyOn } from "bun:test";
 import { stat } from "node:fs/promises";
 import path from "node:path";
-import { eventLogDir, type LoggedEvent, readLoggedEvent } from "../../domain/events.ts";
+import {
+  eventLogDir,
+  eventLogFile,
+  type LoggedEvent,
+  readLoggedEvent,
+} from "../../domain/events.ts";
 import { files } from "../infra/files.ts";
 import { hasErrorCode } from "../infra/nodeErrors.ts";
 
@@ -41,4 +46,14 @@ export async function readEventLog(taskDir: string): Promise<(LoggedEvent | unde
     names.sort().map((name) => files.read(path.join(eventLog, name))),
   );
   return texts.map((text) => readLoggedEvent(text ?? ""));
+}
+
+export async function writeTaskEvent(
+  taskWorktree: string,
+  event: Record<string, unknown> & { id: string },
+): Promise<void> {
+  const eventLog = eventLogDir(path.join(taskWorktree, ".tenbox"));
+  const at = new Date().toISOString();
+  const task = { at, project: "k7f3qa", task: "T-1" };
+  await files.writeJson(eventLogFile(eventLog, event.id), { ...task, ...event });
 }

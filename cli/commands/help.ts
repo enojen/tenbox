@@ -197,11 +197,41 @@ task worktree. It writes nothing.
 
 Output: { ok, task, step, missing, card, context }; step is worker, pr-worker or none (as
 tenbox next); missing lists the gaps of the gate (intent, proof, clean-worktree, fast-check,
-review, try, note; see tenbox done); card is null (decision cards do not exist yet); context
+review, try, note; see tenbox done); card is the open decision card { card, question, options } or null; context
 is the same text as the additionalContext of tenbox hook session-start.
 
 Example:
   tenbox status TEN-301`,
+
+  ask: `Asks the user a decision card and waits for the answer. Use it only when the task leaves
+a choice open that changes the result, never for what the task already says. Writes the event
+card.opened { card, question, options } (card is the id of that event), then reads the events of
+the task every 10 seconds (Tenport's too) until a card.answered for the card appears.
+
+Flags:
+  --question Q    the question; required
+  --option O      one answer to offer; repeat it for more
+  --timeout <s>   seconds to wait; default 1800
+
+Output: { ok, task, card, answer }.
+  With no answer in time it writes the event note.added ("card <card> had no answer in N s") and
+  fails with card-unanswered; then stop.
+
+Example:
+  tenbox ask TEN-301 --question "Keep the old flag?" --option keep --option remove`,
+
+  answer: `Answers the open decision card of the task. Writes the event card.answered { card, answer }
+for the card that has no answer yet. When no worker session of the task runs (claude agents, as
+tenbox start), it starts one as tenbox next does; a worker that waits in tenbox ask goes on by itself.
+
+Flags:
+  --text A        the answer; required
+
+Output: { ok, task, card, claude: { session, state } }; claude.state is started, exists, skipped
+(the step is none) or unavailable. With no open card it fails with no-card.
+
+Example:
+  tenbox answer TEN-301 --text keep`,
 
   hook: `The Claude Code hooks of Tenbox. Each reads the hook input as JSON on stdin.
 
