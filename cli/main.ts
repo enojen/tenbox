@@ -13,7 +13,7 @@ import {
   type ArgSpec,
   flagValue,
   idArg,
-  intValue,
+  positiveIntValue,
   parseCommandArgs,
   stringListValue,
   stringValue,
@@ -115,7 +115,8 @@ const COMMANDS: Record<CommandName, Command> = {
         id: idArg(positionals, CHECK_USAGE),
         tier: tierValue(values),
         timeoutMs:
-          (intValue(values, "timeout") ?? DEFAULT_TIMEOUT_SECONDS) * durations.MS_PER_SECOND,
+          (positiveIntValue(values, "timeout") ?? DEFAULT_TIMEOUT_SECONDS) *
+          durations.MS_PER_SECOND,
       }),
   },
   close: {
@@ -245,7 +246,7 @@ const COMMANDS: Record<CommandName, Command> = {
         id: idArg(positionals, ASK_USAGE),
         question: textValue(flag("question")),
         options: textListValue(flag("option")),
-        timeoutSeconds: intValue(values, "timeout") ?? DEFAULT_CARD_TIMEOUT_SECONDS,
+        timeoutSeconds: positiveIntValue(values, "timeout") ?? DEFAULT_CARD_TIMEOUT_SECONDS,
       });
     },
   },

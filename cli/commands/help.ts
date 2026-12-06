@@ -32,7 +32,7 @@ Example:
 
 Flags:
   --tier T        fast or full; default fast
-  --timeout S     seconds per check; default 600
+  --timeout S     seconds per check, more than 0; default 600
 
 Output: { ok, task, task_worktree, sha, checks, summary, tier }
   ok is false when a check failed in both runs; flaky is true when it passed on the rerun.
