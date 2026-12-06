@@ -64,6 +64,7 @@ test("session-start writes session.started and prints the folded state with the 
         "Last note: none",
         "Try: not written",
         "Reviews: none",
+        "Running sessions: s-1",
         'Next step: prove "b", a red test first: tenbox proof T-1 --behaviour B --file F --test T --failure X',
       ].join("\n"),
     },

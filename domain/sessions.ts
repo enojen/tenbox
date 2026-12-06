@@ -130,6 +130,7 @@ export function sessionStartContext(taskState: TaskState): string {
     `Last note: ${state.lastNote ?? "none"}`,
     `Try: ${state.tryRecord === null ? "not written" : `no Try: ${state.tryRecord.reason}`}`,
     ...reviewLines(state.reviews),
+    runningSessionsLine(state.runningSessions),
     ...cardLines(state),
     `Next step: ${workerNextStep(taskState)}`,
   ].join("\n");
@@ -164,6 +165,10 @@ function reviewLines(reviews: Review[]): string[] {
     `Reviews: ${reviews.length}`,
     ...listLines("Open items of the last review", last.items.map(reviewItemLine)),
   ];
+}
+
+function runningSessionsLine(sessions: string[]): string {
+  return `Running sessions: ${sessions.length === 0 ? "none" : sessions.join(", ")}`;
 }
 
 function cardLines(state: FoldedState): string[] {

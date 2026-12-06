@@ -53,6 +53,30 @@ test("status shows the open card and a next step of none", async () => {
   expect(run.json.context).toContain("Open card 019a0000-0000-7000-8000-00000000ca7d: Which one?");
 });
 
+test("status shows the running sessions: started and not stopped", async () => {
+  await writeTaskEvent(taskWorktree, {
+    id: "019a0000-0000-7000-8000-000000000001",
+    type: "session.started",
+    session: "s-1",
+    source: "startup",
+  });
+  await writeTaskEvent(taskWorktree, {
+    id: "019a0000-0000-7000-8000-000000000002",
+    type: "session.started",
+    session: "s-2",
+    source: "startup",
+  });
+  await writeTaskEvent(taskWorktree, {
+    id: "019a0000-0000-7000-8000-000000000003",
+    type: "session.stopped",
+    session: "s-1",
+    reason: "other",
+  });
+  const run = await tenbox(["status", "T-1"], taskWorktree);
+  expect(run.json.context).toContain("Running sessions: s-2");
+  expect(run.json.context).not.toContain("s-1");
+});
+
 test("status without an id is a usage error", async () => {
   const run = await tenbox(["status"], taskWorktree);
   expect(run.exitCode).toBe(USAGE_EXIT);

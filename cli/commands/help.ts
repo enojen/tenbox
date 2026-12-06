@@ -198,7 +198,9 @@ task worktree. It writes nothing.
 Output: { ok, task, step, missing, card, context }; step is worker, pr-worker or none (as
 tenbox next); missing lists the gaps of the gate (intent, proof, clean-worktree, fast-check,
 review, try, note; see tenbox done); card is the open decision card { card, question, options } or null; context
-is the same text as the additionalContext of tenbox hook session-start.
+is the same text as the additionalContext of tenbox hook session-start. It has a line
+"Running sessions" with the sessions that started and did not stop; an idle background session
+never stops, so the line can name a session that is idle.
 
 Example:
   tenbox status TEN-301`,
