@@ -17,7 +17,12 @@ import { checkRuns } from "../application/checkRuns.ts";
 import { events } from "../application/events.ts";
 import { manifests } from "../application/manifests.ts";
 import { projects } from "../application/projects.ts";
-import { SESSION_START_STATE, type SessionStartInfo, sessions } from "../application/sessions.ts";
+import {
+  SESSION_START_STATE,
+  type SessionStartInfo,
+  type SessionTarget,
+  sessions,
+} from "../application/sessions.ts";
 import { type TryTarget, tries } from "../application/tries.ts";
 import type { ClaudeStart } from "../infra/claude/background.ts";
 import { env } from "../infra/env.ts";
@@ -59,12 +64,16 @@ interface AgentRunsInput {
 async function agentRuns(runsInput: AgentRunsInput): Promise<boolean> {
   const { input, step } = runsInput;
   if (!startsAgent(step)) return false;
-  const { task, taskWorktree } = input;
+  return await sessions.anyRunning(sessionTargets(input));
+}
+
+export function sessionTargets(worktreeTask: WorktreeTask): SessionTarget[] {
+  const { task, taskWorktree } = worktreeTask;
   const tryWorktree = tryDir(env().tenboxHome, task.project, task.task);
-  return await sessions.anyRunning([
+  return [
     { id: task.task, taskWorktree },
     { id: task.task, taskWorktree: tryWorktree },
-  ]);
+  ];
 }
 
 async function stepOf(input: StepInput): Promise<NextStep> {

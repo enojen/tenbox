@@ -179,3 +179,54 @@ describe("tenbox check-run", () => {
     });
   });
 });
+
+describe("a worker that is still ending its turn", () => {
+  const WAIT_ENV = (limitMs: number) => ({
+    ...claude.env,
+    TENBOX_SESSION_WAIT_MS: String(limitMs),
+  });
+  const LIMIT_MS = 400;
+  const GENEROUS_LIMIT_MS = 20_000;
+  const DONE_AFTER_MS = 300;
+
+  const setWorker = async (state: string) => {
+    const real = await files.realPath(taskWorktree);
+    await claude.setSessions([
+      { id: "bg1", cwd: real, kind: "background", startedAt: 1, pid: 11, state },
+    ]);
+  };
+
+  const backgroundStarts = async () => {
+    const calls = await claude.calls();
+    return calls.filter((call) => call.args[0] === "--bg");
+  };
+
+  test("the check run waits until the worker is done and then starts the next step", async () => {
+    await setup({ checks: { full: { unit: "true" } } });
+    await setWorker("working");
+    setTimeout(() => void setWorker("done"), DONE_AFTER_MS);
+
+    const run = await tenbox(
+      ["check-run", "T-1", "--sha", sha],
+      taskWorktree,
+      WAIT_ENV(GENEROUS_LIMIT_MS),
+    );
+
+    expect(run.json).toMatchObject({ ok: true, step: "pr-worker", claude: { state: "started" } });
+    const starts = await backgroundStarts();
+    expect(starts).toHaveLength(1);
+  });
+
+  test("a worker that stays busy past the limit starts nothing and the log says so", async () => {
+    await setup({ checks: { full: { unit: "true" } } });
+    await setWorker("working");
+
+    const run = await tenbox(["check-run", "T-1", "--sha", sha], taskWorktree, WAIT_ENV(LIMIT_MS));
+
+    expect(run.json).toMatchObject({ ok: true, step: "pr-worker", claude: { state: "exists" } });
+    expect(run.err).toContain("a session of the task is still busy");
+    expect(run.err).toContain("tenbox next T-1");
+    const starts = await backgroundStarts();
+    expect(starts).toEqual([]);
+  });
+});

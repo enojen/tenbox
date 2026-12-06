@@ -8,6 +8,7 @@ import {
   claude,
   isBusy,
 } from "../infra/claude/background.ts";
+import { elapsedMs, sleepMs } from "../infra/clock.ts";
 import { files } from "../infra/files.ts";
 import { log } from "../infra/log.ts";
 
@@ -43,7 +44,7 @@ interface SessionEnsureInput extends SessionStartInput {
   enabled: boolean;
 }
 
-export const sessions = { ensure, start, attach, stop, anyRunning };
+export const sessions = { ensure, start, attach, stop, anyRunning, waitUntilIdle };
 
 async function ensure(input: SessionEnsureInput): Promise<SessionStartInfo> {
   const { target, enabled } = input;
@@ -59,6 +60,25 @@ async function ensure(input: SessionEnsureInput): Promise<SessionStartInfo> {
 async function anyRunning(targets: SessionTarget[]): Promise<boolean> {
   const found = await Promise.all(targets.map(findBackground));
   return found.some((listed) => listed.some(isBusy));
+}
+
+interface IdleWait {
+  targets: SessionTarget[];
+  limitMs: number;
+}
+
+const POLLS_PER_LIMIT = 40;
+const MIN_POLL_MS = 10;
+
+async function waitUntilIdle(wait: IdleWait): Promise<boolean> {
+  const { targets, limitMs } = wait;
+  const pollMs = Math.max(MIN_POLL_MS, limitMs / POLLS_PER_LIMIT);
+  const started = performance.now();
+  while (await anyRunning(targets)) {
+    if (elapsedMs(started) >= limitMs) return false;
+    await sleepMs(pollMs);
+  }
+  return true;
 }
 
 async function findBackground(target: SessionTarget): Promise<BackgroundSession[]> {

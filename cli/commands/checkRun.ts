@@ -6,12 +6,16 @@ import { taskDirLink } from "../../domain/taskDirs.ts";
 import { durations } from "../../domain/utils.ts";
 import { events } from "../application/events.ts";
 import { projects } from "../application/projects.ts";
+import { sessions } from "../application/sessions.ts";
 import { setups } from "../application/setups.ts";
 import { tries } from "../application/tries.ts";
+import { env } from "../infra/env.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
+import { log } from "../infra/log.ts";
 import { collectTier, prepareRun, saveCheckFinished, type TierRun } from "./check.ts";
-import { startNextStep } from "./next.ts";
+import { sessionTargets, startNextStep } from "./next.ts";
+import { getWorktreeTask } from "./record.ts";
 import type { NextResult } from "./results.ts";
 
 export interface CheckRunInput {
@@ -28,7 +32,17 @@ export async function runCheckRun(input: CheckRunInput): Promise<NextResult> {
   const prepared = await prepareRun({ id, tier: CHECK_TIER.full, timeoutMs: CHECK_TIMEOUT_MS });
   const run = { ...prepared, head: sha };
   await checkOnCleanClone(run);
+  await waitForIdleSessions(id);
   return await startNextStep(id);
+}
+
+async function waitForIdleSessions(id: TaskId): Promise<void> {
+  const limitMs = env().sessionWaitMs;
+  const targets = sessionTargets(await getWorktreeTask(id));
+  const idle = await sessions.waitUntilIdle({ targets, limitMs });
+  if (idle) return;
+  const seconds = Math.round(limitMs / durations.MS_PER_SECOND);
+  log(`tenbox: a session of the task is still busy after ${seconds} s; run tenbox next ${id}`);
 }
 
 async function checkOnCleanClone(run: TierRun): Promise<void> {
