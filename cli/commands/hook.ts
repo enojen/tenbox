@@ -153,14 +153,14 @@ function hasBackgroundTask(input: StopInput): boolean {
   return (input.background_tasks ?? []).length > 0;
 }
 
-export async function findTaskWorktree(cwd: string): Promise<string | null> {
+async function findTaskWorktree(cwd: string): Promise<string | null> {
   const top = await git.findTopLevel(cwd);
   if (top === null) return null;
   const started = await files.isDir(taskDirLink(top));
   return started ? top : null;
 }
 
-export async function findEventTask(taskWorktree: string, id: TaskId): Promise<EventTask | null> {
+async function findEventTask(taskWorktree: string, id: TaskId): Promise<EventTask | null> {
   const { manifest } = await projects.get(taskWorktree);
   return manifest.id === undefined ? null : { project: manifest.id, task: id };
 }
