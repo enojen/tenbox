@@ -61,6 +61,7 @@ export interface CloseResult {
   forced: boolean;
   pull: PullInfo;
   session: SessionStopInfo;
+  try_session: SessionStopInfo;
   worktree: WorktreeRemoveInfo;
   branch: BranchRemoveInfo;
   remote_branch: RemoteBranchInfo;
