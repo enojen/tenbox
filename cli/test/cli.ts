@@ -42,6 +42,7 @@ interface FakeSession {
   kind: FakeSessionKind;
   startedAt: number;
   state?: string;
+  status?: string;
   pid?: number;
 }
 
