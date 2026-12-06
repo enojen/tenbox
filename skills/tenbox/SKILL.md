@@ -77,6 +77,11 @@ opens a draft PR through Tenport, with a description built from the events. Answ
 
 - Ask the user only when a decision is costly to undo or belongs to the product. Take every
   other choice alone, and record it with `tenbox record decision`.
+- To ask, run `tenbox ask <id> --question Q [--option O]...` in one Bash call with
+  `timeout: 600000`: it waits for the answer, up to 1800 seconds by default. Ask only when the
+  task leaves a choice open that changes the result; never ask for what the task already says.
+  It prints the `answer`: go on with it. When it fails with `card-unanswered`, stop and end
+  your turn; when the user answers later, `tenbox answer` starts a new session.
 - Change a task only with tenbox commands, never by editing its `.tenbox/` files.
 - A bug or a gap outside the task that you see on the way: do not fix it. Write it in the
   note; the reviewer returns such items as findings, and they go into the PR.

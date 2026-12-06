@@ -1,4 +1,4 @@
-import { foldEvents, gateGaps, nextStep } from "../../domain/events.ts";
+import { foldEvents, gateGaps, nextStep, openCard } from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
 import { sessionStartContext } from "../../domain/sessions.ts";
 import { taskDirLink } from "../../domain/taskDirs.ts";
@@ -20,7 +20,7 @@ export async function showStatus(id: TaskId): Promise<StatusResult> {
     task: id,
     step: nextStep(state),
     missing: gateGaps(taskState),
-    card: null,
+    card: openCard(state),
     context: sessionStartContext(taskState),
   };
 }

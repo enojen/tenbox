@@ -3,6 +3,7 @@ import type { TaskId } from "../../domain/ids.ts";
 import { taskDir, taskDirLink } from "../../domain/taskDirs.ts";
 import { events } from "../application/events.ts";
 import { SESSION_START_STATE, type SessionStartInfo, sessions } from "../application/sessions.ts";
+import type { ClaudeStart } from "../infra/claude/background.ts";
 import { env } from "../infra/env.ts";
 import { getWorktreeTask, type WorktreeTask } from "./record.ts";
 import type { NextResult } from "./results.ts";
@@ -26,10 +27,15 @@ export async function startStep(input: StepInput): Promise<NextResult> {
   return { ok: true, task: task.task, step, claude };
 }
 
-async function startSession(input: StepInput, skipped: boolean): Promise<SessionStartInfo> {
-  const { taskWorktree, task, manifest } = input;
+export function workerStart(input: WorktreeTask): ClaudeStart {
+  const { task, manifest } = input;
   const dir = taskDir(env().tenboxHome, task.project, task.task);
-  const start = claudeStart({ manifest, taskDir: dir, id: task.task });
+  return claudeStart({ manifest, taskDir: dir, id: task.task });
+}
+
+async function startSession(input: StepInput, skipped: boolean): Promise<SessionStartInfo> {
+  const { taskWorktree, task } = input;
+  const start = workerStart(input);
   if (skipped) return { session: start.name, state: SESSION_START_STATE.skipped };
   return await sessions.start({ target: { id: task.task, taskWorktree }, start });
 }

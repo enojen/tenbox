@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import path from "node:path";
 import { tenbox } from "../test/cli.ts";
+import { writeTaskEvent } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
 
 const USAGE_EXIT = 2;
@@ -31,6 +32,25 @@ test("status of a task with an intent and a missing proof prints the step, the g
   });
   expect(run.json.context).toContain("Intent: g");
   expect(run.json.context).toContain('Next step: prove "b"');
+});
+
+test("status shows the open card and a next step of none", async () => {
+  await writeTaskEvent(taskWorktree, {
+    id: "019a0000-0000-7000-8000-00000000ca7d",
+    type: "card.opened",
+    question: "Which one?",
+    options: ["a", "b"],
+  });
+  const run = await tenbox(["status", "T-1"], taskWorktree);
+  expect(run.json).toMatchObject({
+    step: "none",
+    card: {
+      card: "019a0000-0000-7000-8000-00000000ca7d",
+      question: "Which one?",
+      options: ["a", "b"],
+    },
+  });
+  expect(run.json.context).toContain("Open card 019a0000-0000-7000-8000-00000000ca7d: Which one?");
 });
 
 test("status without an id is a usage error", async () => {

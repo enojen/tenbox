@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 import {
+  cardAnswered,
+  cardOpened,
   checkFinished,
   decisionMade,
   eventLogDir,
@@ -17,6 +19,7 @@ import {
   newWords,
   nextStep,
   noteAdded,
+  openCard,
   outboxDir,
   outboxEventFile,
   proofRecorded,
@@ -77,7 +80,7 @@ test("an event log file of a known type with a wrong field is undefined", () => 
 });
 
 test("an event log file of an unknown type is kept as it is", () => {
-  const recorded = { ...stamp, type: "card.opened", items: [], extra: [1] };
+  const recorded = { ...stamp, type: "task.paused", items: [], extra: [1] };
   expect(readLoggedEvent(JSON.stringify(recorded))).toEqual(recorded);
   expect(readLoggedEvent("{not json")).toBeUndefined();
 });
@@ -136,6 +139,7 @@ test("the fold of no events is empty", () => {
     tryRecord: null,
     reviews: [],
     gates: [],
+    cards: [],
     runningSessions: [],
     reviewSinceGate: false,
     pullRequestSinceGate: false,
@@ -168,6 +172,7 @@ test("the fold keeps the last intent, every decision and proof, the last check a
     tryRecord: { none: true, reason: "a CLI" },
     reviews: [{ items: [], new_words: [], findings: [] }],
     gates: ["a1", sha],
+    cards: [],
     runningSessions: [],
     reviewSinceGate: false,
     pullRequestSinceGate: false,
@@ -320,6 +325,41 @@ test("the next step is the worker before a gate, pr-worker after it, none after 
   expect(nextStep(foldEvents([gate, pullRequest, { ...gate, id: "019a-gate-2" }]))).toBe(
     "pr-worker",
   );
+});
+
+const cardOpenedEvent: LoggedEvent = {
+  ...stamp,
+  id: "019a-card-1",
+  ...cardOpened({ ...task, question: "q?", options: ["a", "b"] }),
+};
+const cardAnsweredEvent: LoggedEvent = {
+  ...stamp,
+  id: "019a-card-2",
+  ...cardAnswered({ ...task, card: "019a-card-1", answer: "a" }),
+};
+
+test("the next step is none while a decision card is open, and the worker again after its answer", () => {
+  expect(nextStep(foldEvents([cardOpenedEvent]))).toBe("none");
+  expect(nextStep(foldEvents([cardOpenedEvent, cardAnsweredEvent]))).toBe("worker");
+  expect(nextStep(foldEvents([gate, cardOpenedEvent]))).toBe("none");
+  expect(nextStep(foldEvents([gate, cardOpenedEvent, cardAnsweredEvent]))).toBe("pr-worker");
+});
+
+test("the open card is the last card.opened without a card.answered", () => {
+  expect(openCard(foldEvents([]))).toBeNull();
+  expect(openCard(foldEvents([cardOpenedEvent]))).toEqual({
+    card: "019a-card-1",
+    question: "q?",
+    options: ["a", "b"],
+  });
+  expect(openCard(foldEvents([cardOpenedEvent, cardAnsweredEvent]))).toBeNull();
+});
+
+test("a card.answered is kept as the answer of its card", () => {
+  const state = foldEvents([cardOpenedEvent, cardAnsweredEvent]);
+  expect(state.cards).toEqual([
+    { card: "019a-card-1", question: "q?", options: ["a", "b"], answer: "a" },
+  ]);
 });
 
 test("a behaviour of the intent without a proof is unproved", () => {
