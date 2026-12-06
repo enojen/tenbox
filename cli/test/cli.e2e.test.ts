@@ -125,6 +125,22 @@ describe("errors and debug", () => {
     expect(r.exitCode).toBe(2);
     expect(r.json).toMatchObject({ ok: false, code: "usage" });
   });
+  test("tenbox check with timeout 0 is a usage error with exit 2", async () => {
+    const r = await tenbox(["check", "T-3", "--timeout", "0"], main);
+    expect(r.exitCode).toBe(2);
+    expect(r.json).toMatchObject({ ok: false, code: "usage" });
+    expect(String(r.json.error)).toContain("greater than 0");
+  });
+  test("tenbox ask with timeout 0 is a usage error with exit 2", async () => {
+    const r = await tenbox(["ask", "T-3", "--question", "Q", "--timeout", "0"], main);
+    expect(r.exitCode).toBe(2);
+    expect(r.json).toMatchObject({ ok: false, code: "usage" });
+    expect(String(r.json.error)).toContain("greater than 0");
+  });
+  test("a timeout of 1 is accepted by tenbox check", async () => {
+    const r = await tenbox(["check", "T-3", "--timeout", "1"], main);
+    expect(r.json.code).not.toBe("usage");
+  });
   test("a missing git binary is no-command", async () => {
     const empty = path.join(project.root, "empty-path");
     await files.write(path.join(empty, ".keep"), "");
