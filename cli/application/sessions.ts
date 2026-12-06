@@ -74,11 +74,12 @@ async function waitUntilIdle(wait: IdleWait): Promise<boolean> {
   const { targets, limitMs } = wait;
   const pollMs = Math.max(MIN_POLL_MS, limitMs / POLLS_PER_LIMIT);
   const started = performance.now();
-  while (await anyRunning(targets)) {
-    if (elapsedMs(started) >= limitMs) return false;
+  let busy = await anyRunning(targets);
+  while (busy && elapsedMs(started) < limitMs) {
     await sleepMs(pollMs);
+    busy = await anyRunning(targets);
   }
-  return true;
+  return !busy;
 }
 
 async function findBackground(target: SessionTarget): Promise<BackgroundSession[]> {

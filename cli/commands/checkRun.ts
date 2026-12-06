@@ -38,7 +38,8 @@ export async function runCheckRun(input: CheckRunInput): Promise<NextResult> {
 
 async function waitForIdleSessions(id: TaskId): Promise<void> {
   const limitMs = env().sessionWaitMs;
-  const targets = sessionTargets(await getWorktreeTask(id));
+  const worktreeTask = await getWorktreeTask(id);
+  const targets = sessionTargets(worktreeTask);
   const idle = await sessions.waitUntilIdle({ targets, limitMs });
   if (idle) return;
   const seconds = Math.round(limitMs / durations.MS_PER_SECOND);
