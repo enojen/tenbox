@@ -15,6 +15,7 @@ const TENPORT_EVENT = {
   noteAdded: "note.added",
   proofRecorded: "proof.recorded",
   tryWritten: "try.written",
+  tryFinished: "try.finished",
   reviewFinished: "review.finished",
   gatePassed: "gate.passed",
   cardOpened: "card.opened",
@@ -98,13 +99,27 @@ interface ProofRecordedBody extends EventTask, Proof {
   type: typeof TENPORT_EVENT.proofRecorded;
 }
 
-interface TryRecord {
+interface NoTry {
   none: true;
   reason: string;
 }
 
-interface TryWrittenBody extends EventTask, TryRecord {
-  type: typeof TENPORT_EVENT.tryWritten;
+interface TryScenarios {
+  scenarios: string[];
+}
+
+type TryRecord = NoTry | TryScenarios;
+
+type TryWrittenBody = EventTask & TryRecord & { type: typeof TENPORT_EVENT.tryWritten };
+
+export interface TryRun {
+  sha: string;
+  ok: boolean;
+  errors: string[];
+}
+
+interface TryFinishedBody extends EventTask, TryRun {
+  type: typeof TENPORT_EVENT.tryFinished;
 }
 
 export interface ReviewItem {
@@ -173,6 +188,7 @@ export type TenportEventBody =
   | NoteAddedBody
   | ProofRecordedBody
   | TryWrittenBody
+  | TryFinishedBody
   | ReviewFinishedBody
   | GatePassedBody
   | CardOpenedBody
@@ -202,7 +218,9 @@ export type RecordedText = Omit<NoteAddedBody, "type">;
 
 export type RecordedProof = Omit<ProofRecordedBody, "type">;
 
-export type WrittenTry = Omit<TryWrittenBody, "type">;
+export type WrittenTry = EventTask & TryRecord;
+
+export type FinishedTry = Omit<TryFinishedBody, "type">;
 
 export type PassedGate = Omit<GatePassedBody, "type">;
 
@@ -258,8 +276,18 @@ export function proofRecorded(recorded: RecordedProof): TenportEventBody {
 }
 
 export function tryWritten(written: WrittenTry): TenportEventBody {
-  const { project, task, none, reason } = written;
-  return { type: TENPORT_EVENT.tryWritten, project, task, none, reason };
+  const { project, task } = written;
+  return { type: TENPORT_EVENT.tryWritten, project, task, ...tryRecordOf(written) };
+}
+
+function tryRecordOf(record: TryRecord): TryRecord {
+  if ("scenarios" in record) return { scenarios: record.scenarios };
+  return { none: true, reason: record.reason };
+}
+
+export function tryFinished(finished: FinishedTry): TenportEventBody {
+  const { project, task, sha, ok, errors } = finished;
+  return { type: TENPORT_EVENT.tryFinished, project, task, sha, ok, errors };
 }
 
 export function reviewFinished(finished: FinishedReview): TenportEventBody {
@@ -327,7 +355,7 @@ const TaskEventFields = {
   task: z.string().refine(isSafeName).transform(taskId),
 };
 
-const TenportEventSchema: z.ZodType<TenportEvent> = z.discriminatedUnion("type", [
+const SingleShapeEventSchema = z.discriminatedUnion("type", [
   z.object({
     ...TaskEventFields,
     type: z.literal(TENPORT_EVENT.taskStarted),
@@ -380,6 +408,13 @@ const TenportEventSchema: z.ZodType<TenportEvent> = z.discriminatedUnion("type",
   }),
   z.object({
     ...TaskEventFields,
+    type: z.literal(TENPORT_EVENT.tryFinished),
+    sha: z.string(),
+    ok: z.boolean(),
+    errors: z.array(z.string()),
+  }),
+  z.object({
+    ...TaskEventFields,
     type: z.literal(TENPORT_EVENT.reviewFinished),
     ...ReviewFields,
     text: z.string().exactOptional(),
@@ -400,6 +435,17 @@ const TenportEventSchema: z.ZodType<TenportEvent> = z.discriminatedUnion("type",
     answer: z.string(),
   }),
   z.looseObject({ ...TaskEventFields, type: z.literal(TENPORT_EVENT.pullRequestOpened) }),
+]);
+
+const ScenariosWrittenSchema = z.object({
+  ...TaskEventFields,
+  type: z.literal(TENPORT_EVENT.tryWritten),
+  scenarios: z.array(z.string()),
+});
+
+const TenportEventSchema: z.ZodType<TenportEvent> = z.union([
+  SingleShapeEventSchema,
+  ScenariosWrittenSchema,
 ]);
 
 const UnknownEventSchema = z.looseObject({
@@ -463,6 +509,7 @@ export interface FoldedState {
   lastFullCheck: LastCheck | null;
   lastNote: string | null;
   tryRecord: TryRecord | null;
+  tryRuns: TryRun[];
   reviews: Review[];
   gates: string[];
   cards: Card[];
@@ -480,6 +527,7 @@ const EMPTY_STATE: FoldedState = {
   lastFullCheck: null,
   lastNote: null,
   tryRecord: null,
+  tryRuns: [],
   reviews: [],
   gates: [],
   cards: [],
@@ -512,7 +560,9 @@ function foldEvent(state: FoldedState, event: TenportEvent): FoldedState {
     case TENPORT_EVENT.checkFinished:
       return foldCheck(state, lastCheckOf(event));
     case TENPORT_EVENT.tryWritten:
-      return { ...state, tryRecord: { none: event.none, reason: event.reason } };
+      return { ...state, tryRecord: tryRecordOf(event) };
+    case TENPORT_EVENT.tryFinished:
+      return { ...state, tryRuns: [...state.tryRuns, tryRunOf(event)] };
     case TENPORT_EVENT.reviewFinished:
       return {
         ...state,
@@ -563,6 +613,16 @@ function intentOf(written: WrittenIntent): Intent {
 function proofOf(recorded: RecordedProof): Proof {
   const { behaviour, file, test, failure } = recorded;
   return { behaviour, file, test, failure };
+}
+
+function tryRunOf(finished: FinishedTry): TryRun {
+  const { sha, ok, errors } = finished;
+  return { sha, ok, errors };
+}
+
+export function tryScenarios(state: FoldedState): string[] {
+  const { tryRecord } = state;
+  return tryRecord !== null && "scenarios" in tryRecord ? tryRecord.scenarios : [];
 }
 
 function reviewOf(review: Review): Review {
@@ -661,6 +721,7 @@ export function isWarningGap(gap: GateGap): boolean {
 export const NEXT_STEP = {
   worker: "worker",
   check: "check",
+  try: "try",
   pullRequestWorker: "pr-worker",
   none: "none",
 } as const;
@@ -679,12 +740,22 @@ export function nextStep(input: NextStepInput): NextStep {
   if (gateSha === undefined) return NEXT_STEP.worker;
   if (state.pullRequestSinceGate) return NEXT_STEP.none;
   if (!input.hasFullChecks) return NEXT_STEP.pullRequestWorker;
-  return fullCheckStep(state.lastFullCheck, gateSha);
+  return fullCheckStep(state, gateSha);
 }
 
-function fullCheckStep(full: LastCheck | null, gateSha: string): NextStep {
+function fullCheckStep(state: FoldedState, gateSha: string): NextStep {
+  const full = state.lastFullCheck;
   if (full === null || full.sha !== gateSha) return NEXT_STEP.check;
-  return full.ok ? NEXT_STEP.pullRequestWorker : NEXT_STEP.worker;
+  if (!full.ok) return NEXT_STEP.worker;
+  return needsTry(state, gateSha) ? NEXT_STEP.try : NEXT_STEP.pullRequestWorker;
+}
+
+const MAX_TRY_RUNS = 2;
+
+function needsTry(state: FoldedState, gateSha: string): boolean {
+  if (tryScenarios(state).length === 0) return false;
+  if (state.tryRuns.length >= MAX_TRY_RUNS) return false;
+  return !state.tryRuns.some((run) => run.sha === gateSha);
 }
 
 export function failedFullCheckAtGate(input: GateInput): LastCheck | null {

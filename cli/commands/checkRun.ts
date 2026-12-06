@@ -1,12 +1,16 @@
 import { CHECK_TIER } from "../../domain/checks.ts";
 import { TenboxError } from "../../domain/errors/index.ts";
+import { foldEvents, tryScenarios } from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
+import { taskDirLink } from "../../domain/taskDirs.ts";
 import { durations } from "../../domain/utils.ts";
+import { events } from "../application/events.ts";
 import { projects } from "../application/projects.ts";
 import { setups } from "../application/setups.ts";
+import { tries } from "../application/tries.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
-import { prepareRun, runTier, saveCheckFinished, type TierRun } from "./check.ts";
+import { collectTier, prepareRun, saveCheckFinished, type TierRun } from "./check.ts";
 import { startNextStep } from "./next.ts";
 import type { NextResult } from "./results.ts";
 
@@ -43,5 +47,16 @@ async function runInClone(run: TierRun): Promise<void> {
   const { project, manifest } = await projects.get(run.taskWorktree);
   await git.cloneAt({ source: project.mainDir, dir: run.cwd, sha: run.head });
   await setups.run({ taskWorktree: run.cwd, command: manifest.setup, wanted: true });
-  await runTier(run);
+  const result = await collectTier(run);
+  if (result.ok) await buildTryImage(run);
+  await saveCheckFinished(run, result);
+}
+
+async function buildTryImage(run: TierRun): Promise<void> {
+  const { project, manifest } = await projects.get(run.taskWorktree);
+  if (manifest.id === undefined) return;
+  const task = { project: manifest.id, task: run.id };
+  const logged = await events.list({ taskDir: taskDirLink(run.taskWorktree), task });
+  if (tryScenarios(foldEvents(logged)).length === 0) return;
+  await tries.buildImage({ cwd: run.cwd, project: project.name, sha: run.head });
 }

@@ -5,6 +5,7 @@ import path from "node:path";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
 import { type FakeClaude, makeFakeClaude, tenbox } from "../test/cli.ts";
+import { fakeDocker } from "../test/fakeTools.ts";
 import { readEventLog, writeTaskEvent } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
 
@@ -19,6 +20,7 @@ let sha: string;
 async function setup(manifest: Record<string, unknown>): Promise<void> {
   project = await makeTempProject({
     "tenbox.yaml": JSON.stringify({ project: "demo", id: "k7f3qa", ...manifest }),
+    "compose.yaml": 'services:\n  api:\n    build: .\n    ports:\n      - "8080:3000"\n',
   });
   await tenbox(["start", "T-1", "--no-claude", "--no-setup"], project.mainDir);
   taskWorktree = path.join(project.wtRoot, "demo", "T-1");
@@ -114,5 +116,66 @@ describe("tenbox check-run", () => {
     expect(finished).toMatchObject([{ tier: "full", sha, ok: false }]);
     const leftover = await cloneDirs();
     expect(leftover).toEqual([]);
+  });
+
+  describe("the Try image", () => {
+    const writeScenarios = () =>
+      writeTaskEvent(taskWorktree, { id: "019a-try-1", type: "try.written", scenarios: ["s"] });
+
+    test("a green full tier with scenarios builds the image project:sha in the clean clone", async () => {
+      await setup({ checks: { full: { unit: "true" } } });
+      await writeScenarios();
+      const calls = fakeDocker();
+
+      const run = await checkRun();
+
+      expect(run.json).toMatchObject({ ok: true, step: "try" });
+      expect(calls[0]).toEqual(["build", "-t", `demo:${sha}`, "."]);
+      expect(calls[1]?.slice(0, 2)).toEqual(["compose", "-p"]);
+      const finished = await finishedChecks();
+      expect(finished).toMatchObject([{ tier: "full", sha, ok: true }]);
+    });
+
+    test("without scenarios or after a no Try record no image is built", async () => {
+      await setup({ checks: { full: { unit: "true" } } });
+      await writeTaskEvent(taskWorktree, {
+        id: "019a-try-1",
+        type: "try.written",
+        none: true,
+        reason: "r",
+      });
+      const calls = fakeDocker();
+
+      const run = await checkRun();
+
+      expect(run.json).toMatchObject({ ok: true, step: "pr-worker" });
+      expect(calls).toEqual([]);
+    });
+
+    test("a red full tier builds no image", async () => {
+      await setup({ checks: { full: { e2e: "exit 3" } } });
+      await writeScenarios();
+      const calls = fakeDocker();
+
+      await checkRun();
+
+      expect(calls).toEqual([]);
+    });
+
+    test("a failed build makes the full check red with the reason in the summary", async () => {
+      await setup({ checks: { full: { unit: "true" } } });
+      await writeScenarios();
+      fakeDocker(() => ({ exitCode: 1, stderr: "no such Dockerfile" }));
+
+      const run = await checkRun();
+
+      expect(run.json).toMatchObject({ ok: true, step: "worker" });
+      const finished = await finishedChecks();
+      expect(finished).toMatchObject([
+        { tier: "full", sha, ok: false, summary: expect.stringContaining("no such Dockerfile") },
+      ]);
+      const leftover = await cloneDirs();
+      expect(leftover).toEqual([]);
+    });
   });
 });

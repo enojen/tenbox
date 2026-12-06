@@ -17,10 +17,10 @@ is being built; read its "Log" first.
 
 What exists now: the commands `start` (worktree, task dir, setup, `claude --bg` with the Tenbox
 plugin, the agent `tenbox:worker` and the prompt `/tenbox:tenbox <id>`), `check`, `check-run`, `close` (the
-cleanup), `attach`, `record`, `proof`, `try write`, `hook session-start`, `hook session-end`, `hook subagent-stop`, `hook pre-tool-use`, `status`,
+cleanup), `attach`, `record`, `proof`, `try write`, `try show`, `try done`, `hook session-start`, `hook session-end`, `hook subagent-stop`, `hook pre-tool-use`, `status`,
 `ask`, `answer`, `task show`, `pr`, `done`, `next`, `agent add`, `agent login` and `report`; the Tenport events
 `task.started`, `check.finished`, `task.closed`, `session.started`, `session.stopped`, `intent.written`,
-`decision.made`, `note.added`, `proof.recorded`, `try.written`, `card.opened`, `card.answered`, `review.finished` and
+`decision.made`, `note.added`, `proof.recorded`, `try.written`, `try.finished`, `card.opened`, `card.answered`, `review.finished` and
 `gate.passed`, in the event log and sent to Tenport; reading the events of a task (the event
 log joined with Tenport's) and their fold, which also reads `pr.opened` (Tenport writes it);
 the Claude Code plugin (the repo root: `.claude-plugin/`, `skills/`, `agents/`, `hooks/`); and
@@ -74,18 +74,19 @@ One name per concept, in code, docs, prompts and JSON. Code names in brackets.
 | failed | A check whose command exits with a code other than 0 in its first run and in its rerun; the only thing that makes a check result not `ok` (`hasFailed`). |
 | flaky | A check that failed in its first run and passed in its rerun; `flaky: true`, it does not fail. |
 | PR | The GitHub pull request of one task, found by its branch; Tenport opens it when `tenbox pr` asks (`POST /pull-requests`), `tenbox close` asks `gh` whether it is merged (`PullRequestView`, `PullRequest`). |
-| role | A Tenbox agent file in `agents/`, an agent of the plugin: worker (`tenbox:worker`, the main session of a task), reviewer (`tenbox:reviewer`, a subagent that ends with a JSON block) (`PLUGIN_AGENT`). |
+| role | A Tenbox agent file in `agents/`, an agent of the plugin: worker (`tenbox:worker`, the main session of a task), reviewer (`tenbox:reviewer`, a subagent that ends with a JSON block), try (`tenbox:try`, the agent that calls the running project over HTTP) (`PLUGIN_AGENT`). |
 | review | What the reviewer returns and `review.finished` keeps: `items` to fix (`file`, `lines` when known, `reason`), `new_words` (`word`, `meaning`) and `findings` outside the task (`title`, `why`, `what`, `done`); `sha` is the `HEAD` of the task worktree when the hook wrote it; `agent` is the `agent_id` of the reviewer, and the fold keeps one review per `agent`; `text` holds the reviewer's message when it has no JSON block of that shape (`Review`, `reviewOfMessage`). |
 | check run | The full tier on a clean clone of one pushed sha, after `gate.passed`: `tenbox check-run <id> --sha <sha>` clones the project at that sha into a temporary directory, runs the manifest setup and the full checks there, writes `check.finished { tier: full, sha, ok, summary }`, removes the clone and then does what `tenbox next` does. `tenbox done` and `tenbox next` start it in the background for the step `check`, with its output in `check-run-<sha>.log` in the task dir (`checkRuns`, `runCheckRun`). |
+| Try | The check of the running project over HTTP, after a green full check. The worker writes scenarios (`tenbox try write --scenario S`, `try.written { scenarios }`); the check run builds the image `<project>:<sha>`; `tenbox next`, for the step `try`, starts the project runtime (`docker compose -p tenbox-<project>-<id> up -d --wait` from `compose.yaml`, which may only have the service keys `image`, `build`, `environment`, `ports`, `healthcheck` and `depends_on`, else `compose-unsupported`) and the try agent (`tenbox:try`, in an empty temporary directory); the agent reads `tenbox try show` and ends with `tenbox try done`, which writes `try.finished { sha, ok, errors }`, one Try run for a sha (`tryScenarios`, `TryRun`, `tries`, `Compose`). |
 | command | One tenbox CLI command, the first word after `tenbox`: `start`, `check`, `close` ...; its name is its key in the command table of `cli/main.ts` (`COMMANDS`). |
 | agent | A coding agent of the user and its account in Tenport: kind `claude-code`, a name, and the claude.ai login that its runs use. `tenbox agent add <name>` adds one, the first is the default; `tenbox agent login [<name>]` sends `~/.claude/.credentials.json` to it, and Tenport writes it to the Secret `agent-<agent id>` and never gives it back (`agents`). |
 | session | A background Claude Code session of one task (`claude --bg` in the task worktree, with `--plugin-dir` the tenbox checkout, `--agent tenbox:worker` and the prompt `/tenbox:tenbox <id>`), named by `names.session`; `tenbox start` and `tenbox next` start it, `attach` opens the newest, `close` stops them (`sessions`). |
-| Tenport event | `task.started` (`tenbox start`), `check.finished` (`tenbox check`), `task.closed` (`tenbox close`), `session.started` (`tenbox hook session-start`), `session.stopped` (`tenbox hook session-end`), `review.finished` (`tenbox hook subagent-stop`), `intent.written`, `decision.made`, `note.added` (`tenbox record`), `proof.recorded` (`tenbox proof`), `try.written` (`tenbox try write`), `card.opened` (`tenbox ask`), `card.answered` (`tenbox answer`) or `gate.passed` (`tenbox done`); saved to the event log, and with `TENPORT_URL` and `TENPORT_TOKEN` to the outbox and `POST <TENPORT_URL>/events`; nothing is sent without both (`TenportEvent`, `events.save`). Its names and fields are checked against `cli/test/tenport-openapi.json`, a copy of Tenport's `openapi.json`. |
+| Tenport event | `task.started` (`tenbox start`), `check.finished` (`tenbox check`), `task.closed` (`tenbox close`), `session.started` (`tenbox hook session-start`), `session.stopped` (`tenbox hook session-end`), `review.finished` (`tenbox hook subagent-stop`), `intent.written`, `decision.made`, `note.added` (`tenbox record`), `proof.recorded` (`tenbox proof`), `try.written` (`tenbox try write`), `try.finished` (`tenbox try done`), `card.opened` (`tenbox ask`), `card.answered` (`tenbox answer`) or `gate.passed` (`tenbox done`); saved to the event log, and with `TENPORT_URL` and `TENPORT_TOKEN` to the outbox and `POST <TENPORT_URL>/events`; nothing is sent without both (`TenportEvent`, `events.save`). Its names and fields are checked against `cli/test/tenport-openapi.json`, a copy of Tenport's `openapi.json`. |
 | card | A decision the worker asks the user: `tenbox ask` writes `card.opened { question, options }` and waits; its `card` is the id of that event. `tenbox answer` writes `card.answered { card, answer }` for the open card (the last `card.opened` with no answer). Errors: `card-unanswered` (no answer in `--timeout`, default 1800 s), `no-card` (`Card`, `openCard`). |
 | report | A bug or a missing piece of Tenbox or Tenyard, with its evidence; `tenbox report` sends it to `POST <TENPORT_URL>/reports`, and it waits in Tenport until a person opens it as a GitHub issue or dismisses it (`ReportDraft`, `NewReport`, `Report`). |
 | tenport-busy | The error of a Tenport request that Tenport answers with 503 and a `Retry-After` because GitHub limits it: after three tries more, or at once when `Retry-After` is over 300 seconds (`tenportBusyError`). |
 | event log | `events/<event id>.json` in the task dir (`.tenbox/events/` from the task worktree): one file per Tenport event of the task, written first, with or without Tenport; a 400 from Tenport does not remove it (`eventLogDir`, `readLoggedEvent`). |
-| folded state | What the events of a task say now: the last intent, every decision and proof, the last check, the last fast check, the last note, the last Try record, the cards (the open one is the last without an answer), the reviews (one per `agent`), the sha of every `gate.passed`, the running sessions (a `session.started` with no later `session.stopped`), and whether a `review.finished` and a `pr.opened` came after the last one; `tenbox hook session-start` prints it, `tenbox pr` builds the PR description from it (`FoldedState`, `foldEvents`). |
+| folded state | What the events of a task say now: the last intent, every decision and proof, the last check, the last fast check, the last note, the last Try record, the Try runs (one `try.finished` each, with its `sha`), the cards (the open one is the last without an answer), the reviews (one per `agent`), the sha of every `gate.passed`, the running sessions (a `session.started` with no later `session.stopped`), and whether a `review.finished` and a `pr.opened` came after the last one; `tenbox hook session-start` prints it, `tenbox pr` builds the PR description from it (`FoldedState`, `foldEvents`). |
 | outbox | `outbox/<event id>.json` in the project home: one file per Tenport event, written before the send and removed when Tenport takes it; each send sends every file oldest first and stops at the first that fails; a 409 counts as sent, and a 400 or a file that is not JSON is dropped (`outboxDir`). |
 
 ## Code rules
@@ -148,7 +149,7 @@ The roles carry the general code shape rules (`agents/worker.md`). For this repo
 
 ```
 domain/     pure code: ids, manifest schema, agents, checks, projects, Tenport events
-            (events.ts), reports, worktrees.ts (names of task worktrees and their
+            (events.ts), reports, compose.ts (the Try compose file, the image and the compose project names), worktrees.ts (names of task worktrees and their
             branches), sessions.ts (session names, the input and the text of the SessionStart hook), taskDirs.ts (the paths of a task dir), utils.ts, errors/ (`index.ts`:
             `TenboxError`; one file per concept: agents, checks, events, git, manifests, reports,
             sessions, tasks, tools, usage, worktrees)
@@ -156,15 +157,15 @@ cli/        tenbox CLI, entry cli/main.ts; cli/args.ts reads the command line
   commands/     one file per CLI command, named after it; results.ts is their JSON output;
                 help.ts holds the text of `tenbox help <command>`
   application/  use cases, and one module per glossary concept
-    manifests  projects  worktrees/  setups  sessions  checks  agents  events
+    manifests  projects  worktrees/  setups  sessions  checks  agents  events  tries
   infra/        the outside world: files, git, gh, shell, processes, env, log, clock, nodeErrors,
                 http, tenport (POST /events, GET /tasks/{task}, the agents, POST /reports,
                 POST /pull-requests);
-                claude/ (background sessions, credentials)
+                docker (build, compose up and down), claude/ (background sessions, credentials)
   test/         tempProject.ts, cli.ts (runs the CLI in the test process, inProcess.ts), hermetic.ts (no real claude, gh or docker in PATH), fakeTools.ts (a tool such as gh answered in the test process), the end-to-end test and the
                 layers test
 .claude-plugin/  plugin.json and marketplace.json: the repo root is the Claude Code plugin `tenbox`
-agents/     worker.md, reviewer.md: the agents of the plugin
+agents/     worker.md, reviewer.md, try.md: the agents of the plugin
 skills/     tenbox/SKILL.md: when and how a session in any project uses tenbox
 hooks/      hooks.json: SessionStart, SessionEnd, SubagentStop of tenbox:reviewer and PreToolUse of Bash, each `tenbox hook <name>`
 rules/      Biome GritQL plugins of the lint check: rule.grit, bad.ts, good.ts, rule.md;

@@ -170,6 +170,13 @@ export interface AnswerResult {
   claude: SessionStartInfo;
 }
 
+export interface TryShowResult {
+  ok: true;
+  task: string;
+  scenarios: string[];
+  address: string;
+}
+
 export interface TaskResult {
   ok: true;
   task: string;

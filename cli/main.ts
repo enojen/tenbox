@@ -42,11 +42,11 @@ import { openPullRequest } from "./commands/pr.ts";
 import { recordProof } from "./commands/proof.ts";
 import { recordDecision, recordIntent, recordNote } from "./commands/record.ts";
 import { fileReport, type ReportDraftInput } from "./commands/report.ts";
-import type { Failure, RecordResult } from "./commands/results.ts";
+import type { Failure, NextResult, RecordResult } from "./commands/results.ts";
 import { startTask } from "./commands/start.ts";
 import { showStatus } from "./commands/status.ts";
 import { showTask } from "./commands/task.ts";
-import { writeNoTry } from "./commands/try.ts";
+import { finishTry, showTry, writeNoTry, writeScenarios } from "./commands/try.ts";
 import { env } from "./infra/env.ts";
 import { httpFailureMessage } from "./infra/http.ts";
 import { log } from "./infra/log.ts";
@@ -67,7 +67,8 @@ const REPORT_USAGE =
 const RECORD_USAGE =
   "tenbox record intent <id> --goal G [--behaviour B]... [--new-file P]... | tenbox record decision <id> --text T | tenbox record note <id> --text T";
 const PROOF_USAGE = "tenbox proof <id> --behaviour B --file F --test T --failure X";
-const TRY_USAGE = "tenbox try write <id> --none --reason R";
+const TRY_USAGE =
+  "tenbox try write <id> --scenario S [--scenario S]... | tenbox try write <id> --none --reason R | tenbox try show <id> | tenbox try done <id> [--error E]...";
 const TASK_USAGE = "tenbox task show <id>";
 const HOOK_USAGE = "tenbox hook session-start|session-end|subagent-stop|pre-tool-use";
 const PR_USAGE = "tenbox pr <id> [--ready]";
@@ -200,17 +201,19 @@ const COMMANDS: Record<CommandName, Command> = {
   },
   try: {
     usage: TRY_USAGE,
-    options: { none: { type: "boolean", default: false }, reason: { type: "string" } },
+    options: {
+      none: { type: "boolean", default: false },
+      reason: { type: "string" },
+      scenario: { type: "string", multiple: true },
+      error: { type: "string", multiple: true },
+    },
     run: (positionals, values) => {
       const [action, id, ...rest] = positionals;
-      if (action !== "write" || id === undefined || rest.length > 0)
-        throw usageError(`usage: ${TRY_USAGE}`);
-      if (!flagValue(values, "none"))
-        throw usageError(`try write takes --none; usage: ${TRY_USAGE}`);
-      return writeNoTry({
-        id: taskId(id),
-        reason: textValue({ values, name: "reason", usage: TRY_USAGE }),
-      });
+      if (id === undefined || rest.length > 0) throw usageError(`usage: ${TRY_USAGE}`);
+      if (action === "write") return runTryWrite(taskId(id), values);
+      if (action === "show") return showTry(taskId(id));
+      if (action === "done") return runTryDone(taskId(id), values);
+      throw usageError(`usage: ${TRY_USAGE}`);
     },
   },
   task: {
@@ -289,6 +292,23 @@ const HOOKS = [
   ["subagent-stop", runSubagentStopHook],
   ["pre-tool-use", runPreToolUseHook],
 ] as const;
+
+function runTryWrite(id: TaskId, values: Values): Promise<RecordResult> {
+  const flag = (name: string) => ({ values, name, usage: TRY_USAGE });
+  const none = flagValue(values, "none");
+  const reason = stringValue(values, "reason");
+  if (stringListValue(values, "scenario").length === 0) {
+    if (!none) throw usageError(`try write takes --scenario or --none; usage: ${TRY_USAGE}`);
+    return writeNoTry({ id, reason: textValue(flag("reason")) });
+  }
+  if (none || reason !== undefined)
+    throw usageError(`try write takes --scenario or --none, not both; usage: ${TRY_USAGE}`);
+  return writeScenarios({ id, scenarios: textListValue(flag("scenario")) });
+}
+
+function runTryDone(id: TaskId, values: Values): Promise<NextResult> {
+  return finishTry({ id, errors: textListValue({ values, name: "error", usage: TRY_USAGE }) });
+}
 
 const RECORD_KINDS = ["intent", "decision", "note"] as const;
 

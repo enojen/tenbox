@@ -1,14 +1,25 @@
 import { afterEach, expect, test } from "bun:test";
+import { mkdtemp } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
-import { failureCodes, tenbox } from "../test/cli.ts";
-import { readEventLog } from "../test/helpers.ts";
+import { files } from "../infra/files.ts";
+import { git } from "../infra/git.ts";
+import { type FakeClaude, failureCodes, makeFakeClaude, tenbox } from "../test/cli.ts";
+import { fakeDocker } from "../test/fakeTools.ts";
+import { readEventLog, writeTaskEvent } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
 
 let project: TempProject;
 let taskWorktree: string;
 
+const MANIFEST = 'project: demo\nchecks:\n  fast:\n    unit: "true"\n  full:\n    e2e: "true"\n';
+const COMPOSE = 'services:\n  api:\n    build: .\n    ports:\n      - "8080:3000"\n';
+
 async function setup(): Promise<void> {
-  project = await makeTempProject({ "tenbox.yaml": "project: demo\n" });
+  project = await makeTempProject({
+    "tenbox.yaml": MANIFEST,
+    "compose.yaml": COMPOSE,
+  });
   await tenbox(["start", "T-1", "--no-claude", "--no-setup"], project.mainDir);
   taskWorktree = path.join(project.wtRoot, "demo", "T-1");
 }
@@ -32,11 +43,206 @@ test("try write without --none or a reason, or another action, is a usage error"
   const argsList = [
     ["try", "write", "T-1", "--reason", "r"],
     ["try", "write", "T-1", "--none"],
-    ["try", "show", "T-1", "--none", "--reason", "r"],
+    ["try", "list", "T-1", "--none", "--reason", "r"],
     ["try", "write", "--none", "--reason", "r"],
   ];
   const codes = await failureCodes(argsList, taskWorktree);
   expect(codes).toEqual(argsList.map(() => [2, "usage"]));
   const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
   expect(logged.map((event) => event?.type)).toEqual(["task.started"]);
+});
+
+const eventTypes = async () => {
+  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
+  return logged.map((event) => event?.type);
+};
+
+test("try write --scenario writes try.written with the scenarios, in order", async () => {
+  await setup();
+  const run = await tenbox(
+    ["try", "write", "T-1", "--scenario", "list the items", "--scenario", "add an item"],
+    taskWorktree,
+  );
+  const written = {
+    type: "try.written",
+    task: "T-1",
+    scenarios: ["list the items", "add an item"],
+  };
+  expect(run.exitCode).toBe(0);
+  expect(run.json).toMatchObject({ ok: true, task: "T-1", event: written });
+  expect(run.json.event).not.toHaveProperty("none");
+  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
+  expect(run.json.event).toEqual(logged.at(-1));
+});
+
+test("try write refuses --scenario together with --none or --reason, and neither form", async () => {
+  await setup();
+  const argsList = [
+    ["try", "write", "T-1", "--scenario", "s", "--none", "--reason", "r"],
+    ["try", "write", "T-1", "--scenario", "s", "--none"],
+    ["try", "write", "T-1", "--scenario", "s", "--reason", "r"],
+    ["try", "write", "T-1"],
+  ];
+  const codes = await failureCodes(argsList, taskWorktree);
+  expect(codes).toEqual(argsList.map(() => [2, "usage"]));
+  const types = await eventTypes();
+  expect(types).toEqual(["task.started"]);
+});
+
+const GATE_ID = "019a0000-0000-7000-8000-00000000ga7e";
+const WRITTEN_ID = "019a0000-0000-7000-8000-0000000000w1";
+const FULL_ID = "019a0000-0000-7000-8000-0000000fc4ec";
+
+async function writeTryState(): Promise<string> {
+  const sha = await git.run(["rev-parse", "HEAD"], taskWorktree);
+  await writeTaskEvent(taskWorktree, {
+    id: WRITTEN_ID,
+    type: "try.written",
+    scenarios: ["s1", "s2"],
+  });
+  await writeTaskEvent(taskWorktree, { id: GATE_ID, type: "gate.passed", sha });
+  const full = { id: FULL_ID, type: "check.finished", tier: "full", sha, ok: true, summary: "g" };
+  await writeTaskEvent(taskWorktree, full);
+  return sha;
+}
+
+async function backgroundStarts(claude: FakeClaude) {
+  const calls = await claude.calls();
+  return calls.filter((call) => call.args[0] === "--bg");
+}
+
+async function emptyDir(): Promise<string> {
+  return await mkdtemp(path.join(os.tmpdir(), "tenbox-try-test-"));
+}
+
+test("try show prints the scenarios and the address, also from a directory outside the project", async () => {
+  await setup();
+  await writeTryState();
+  const outside = await emptyDir();
+  try {
+    const run = await tenbox(["try", "show", "T-1"], outside);
+    expect(run.json).toEqual({
+      ok: true,
+      task: "T-1",
+      scenarios: ["s1", "s2"],
+      address: "http://localhost:8080",
+    });
+  } finally {
+    await files.remove(outside);
+  }
+});
+
+test("try show and try done without a gate.passed are no-gate", async () => {
+  await setup();
+  const codes = await failureCodes(
+    [
+      ["try", "show", "T-1"],
+      ["try", "done", "T-1"],
+    ],
+    taskWorktree,
+  );
+  expect(codes).toEqual([
+    [1, "no-gate"],
+    [1, "no-gate"],
+  ]);
+});
+
+test("try done writes try.finished green, runs compose down and starts the next step", async () => {
+  await setup();
+  const sha = await writeTryState();
+  const calls = fakeDocker();
+  const claude = await makeFakeClaude(project.root);
+
+  const run = await tenbox(["try", "done", "T-1"], taskWorktree, claude.env);
+
+  expect(run.json).toMatchObject({ ok: true, step: "pr-worker", claude: { state: "started" } });
+  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
+  expect(logged.filter((event) => event?.type === "try.finished")).toMatchObject([
+    { sha, ok: true, errors: [] },
+  ]);
+  expect(calls).toEqual([["compose", "-p", "tenbox-demo-t-1", "down"]]);
+  const starts = await backgroundStarts(claude);
+  expect(starts).toHaveLength(1);
+});
+
+test("try done with --error writes try.finished red with every error", async () => {
+  await setup();
+  const sha = await writeTryState();
+  fakeDocker();
+  const claude = await makeFakeClaude(project.root);
+
+  const run = await tenbox(
+    ["try", "done", "T-1", "--error", "POST /items gives 500", "--error", "GET /items is empty"],
+    taskWorktree,
+    claude.env,
+  );
+
+  expect(run.json).toMatchObject({ ok: true, step: "pr-worker" });
+  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
+  expect(logged.filter((event) => event?.type === "try.finished")).toMatchObject([
+    { sha, ok: false, errors: ["POST /items gives 500", "GET /items is empty"] },
+  ]);
+});
+
+test("try done twice writes one try.finished for the sha", async () => {
+  await setup();
+  await writeTryState();
+  fakeDocker();
+  const claude = await makeFakeClaude(project.root);
+
+  await tenbox(["try", "done", "T-1", "--error", "e"], taskWorktree, claude.env);
+  await tenbox(["try", "done", "T-1"], taskWorktree, claude.env);
+
+  const types = await eventTypes();
+  expect(types.filter((type) => type === "try.finished")).toHaveLength(1);
+});
+
+test("next on the step try starts the project from the compose.yaml with the image, then the try agent", async () => {
+  await setup();
+  const sha = await writeTryState();
+  const calls = fakeDocker();
+  const claude = await makeFakeClaude(project.root);
+
+  const run = await tenbox(["next", "T-1"], taskWorktree, claude.env);
+
+  expect(run.json).toMatchObject({ ok: true, step: "try", claude: { state: "started" } });
+  expect(calls).toHaveLength(1);
+  const [call] = calls;
+  expect(call?.slice(0, 3)).toEqual(["compose", "-p", "tenbox-demo-t-1"]);
+  expect(call?.slice(3, 4)).toEqual(["-f"]);
+  expect(call?.slice(5)).toEqual(["up", "-d", "--wait"]);
+  const composeFile = call?.[4] ?? "";
+  const written = await files.read(composeFile);
+  expect(JSON.parse(written ?? "")).toEqual({
+    services: { api: { image: `demo:${sha}`, ports: ["8080:3000"] } },
+  });
+  const starts = await backgroundStarts(claude);
+  expect(starts).toHaveLength(1);
+  const [start] = starts;
+  expect(start?.cwd).not.toContain(taskWorktree);
+  const startDirExists = await files.isDir(start?.cwd ?? "");
+  expect(startDirExists).toBe(true);
+  expect(start?.args).toContain("tenbox:try");
+  expect(start?.args.at(-1)).toContain("http://localhost:8080");
+  expect(start?.args.at(-1)).toContain("tenbox try show T-1");
+});
+
+test("next on the step try refuses a compose.yaml with a key outside the subset and starts nothing", async () => {
+  project = await makeTempProject({
+    "tenbox.yaml": MANIFEST,
+    "compose.yaml": `${COMPOSE}    volumes:\n      - ./data:/data\n`,
+  });
+  await tenbox(["start", "T-1", "--no-claude", "--no-setup"], project.mainDir);
+  taskWorktree = path.join(project.wtRoot, "demo", "T-1");
+  await writeTryState();
+  const calls = fakeDocker();
+  const claude = await makeFakeClaude(project.root);
+
+  const run = await tenbox(["next", "T-1"], taskWorktree, claude.env);
+
+  expect(run.exitCode).toBe(1);
+  expect(run.json).toMatchObject({ ok: false, code: "compose-unsupported" });
+  expect(calls).toEqual([]);
+  const starts = await backgroundStarts(claude);
+  expect(starts).toEqual([]);
 });

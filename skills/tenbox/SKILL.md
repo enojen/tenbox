@@ -57,14 +57,18 @@ Else work in this order:
    reads only the fix commits. Never call it a third time. New words and findings are not
    items: do not fix them; they go into the PR. A hook writes `review.finished` from the
    reviewer's answer: do not write it yourself.
-6. **Try.** `tenbox try write <id> --none --reason R`. Try scenarios do not exist yet.
+6. **Try.** When the task changes behaviour that the running project shows over HTTP, write the
+   scenarios, one sentence each, in plain words: `tenbox try write <id> --scenario S...`. The
+   project must have a `compose.yaml` (only `image`, `build`, `environment`, `ports`,
+   `healthcheck`, `depends_on`, and a published host port). Else:
+   `tenbox try write <id> --none --reason R`. Never both.
 7. **Note.** `tenbox record note <id> --text T`: what is done, what is left open, and what
    the user should read first.
 8. **The gate.** Commit everything, then `tenbox done <id>`. When it refuses with
    `gate-refused`, `details.missing` lists what is missing: do that and run it again. When it
    passes, it pushes the branch and starts the check run in the background: the full tier on
    a clean clone of the pushed sha (`tenbox check-run`, log `check-run-<sha>.log` in the task
-   dir); with no full check in the manifest it starts the session that opens the PR. **Then stop:** end your turn at once. Run no other command, change no file, and do
+   dir; with scenarios it also builds the image and a try agent calls the running project); with no full check in the manifest it starts the session that opens the PR. **Then stop:** end your turn at once. Run no other command, change no file, and do
    not open the PR yourself. When the full check is green, a new session opens the PR; when it
    is red, a new worker starts, and its context shows the failed check: fix it, then pass the
    gate again.

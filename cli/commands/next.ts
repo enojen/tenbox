@@ -7,14 +7,17 @@ import {
 } from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
 import { hasFullChecks } from "../../domain/manifests.ts";
+import { PLUGIN_AGENT, tryPrompt, trySessionName } from "../../domain/sessions.ts";
 import { taskDir, taskDirLink } from "../../domain/taskDirs.ts";
 import { checkRuns } from "../application/checkRuns.ts";
 import { events } from "../application/events.ts";
 import { manifests } from "../application/manifests.ts";
 import { projects } from "../application/projects.ts";
 import { SESSION_START_STATE, type SessionStartInfo, sessions } from "../application/sessions.ts";
+import { tries } from "../application/tries.ts";
 import type { ClaudeStart } from "../infra/claude/background.ts";
 import { env } from "../infra/env.ts";
+import { files } from "../infra/files.ts";
 import { getWorktreeTask, type WorktreeTask } from "./record.ts";
 import type { NextResult } from "./results.ts";
 import { claudeStart } from "./start.ts";
@@ -39,11 +42,29 @@ export async function startStep(input: StepInput): Promise<NextResult> {
 }
 
 async function startStepWork(input: StepInput, step: NextStep): Promise<SessionStartInfo> {
+  if (step === NEXT_STEP.try) return await startTry(input);
   if (step !== NEXT_STEP.check) return await startSession(input, step === NEXT_STEP.none);
   const { taskWorktree, task, state } = input;
   const sha = state.gates.at(-1);
   if (sha !== undefined) await checkRuns.start({ id: task.task, sha, taskWorktree });
   return { session: workerStart(input).name, state: SESSION_START_STATE.skipped };
+}
+
+const TRY_DIR_PREFIX = "tenbox-try-";
+
+async function startTry(input: StepInput): Promise<SessionStartInfo> {
+  const { task, state, taskWorktree, manifest } = input;
+  const sha = state.gates.at(-1) ?? "";
+  const address = await tries.startRuntime({ id: task.task, sha, taskWorktree });
+  const tryDir = await files.makeTempDir(TRY_DIR_PREFIX);
+  const start: ClaudeStart = {
+    ...workerStart(input),
+    addDir: tryDir,
+    agent: PLUGIN_AGENT.try,
+    name: trySessionName(manifest.names, task.task),
+    prompt: tryPrompt({ task: task.task, address }),
+  };
+  return await sessions.start({ target: { id: task.task, taskWorktree: tryDir }, start });
 }
 
 export async function worktreeHasFullChecks(taskWorktree: string): Promise<boolean> {

@@ -33,6 +33,7 @@ import {
   sessionStopped,
   type TenportEventBody,
   taskStarted,
+  tryFinished,
   tryWritten,
   unprovedBehaviours,
 } from "./events.ts";
@@ -138,6 +139,7 @@ test("the fold of no events is empty", () => {
     lastFullCheck: null,
     lastNote: null,
     tryRecord: null,
+    tryRuns: [],
     reviews: [],
     gates: [],
     cards: [],
@@ -172,6 +174,7 @@ test("the fold keeps the last intent, every decision and proof, the last check a
     lastFullCheck: null,
     lastNote: "n2",
     tryRecord: { none: true, reason: "a CLI" },
+    tryRuns: [],
     reviews: [{ items: [], new_words: [], findings: [] }],
     gates: ["a1", sha],
     cards: [],
@@ -440,4 +443,61 @@ test("the fold keeps the sessions that started and did not stop", () => {
 test("a session.stopped is read from the event log", () => {
   const stopped = { ...stamp, type: "session.stopped", ...task, session: "s-1", reason: "other" };
   expect(readLoggedEvent(JSON.stringify(stopped))).toEqual(stopped);
+});
+
+const scenarioRecord = (scenarios: string[]) => logged(tryWritten({ ...task, scenarios }));
+
+const tryRun = (at: string, ok: boolean, errors: string[] = []) =>
+  logged(tryFinished({ ...task, sha: at, ok, errors }));
+
+test("the fold keeps the scenarios of the last try.written and the Try runs per sha", () => {
+  const state = foldEvents([
+    logged(tryWritten({ ...task, none: true, reason: "r" })),
+    scenarioRecord(["list the items", "add an item"]),
+    tryRun("a1", false, ["POST /items gives 500"]),
+    tryRun("b2", true),
+  ]);
+  expect(state.tryRecord).toEqual({ scenarios: ["list the items", "add an item"] });
+  expect(state.tryRuns).toEqual([
+    { sha: "a1", ok: false, errors: ["POST /items gives 500"] },
+    { sha: "b2", ok: true, errors: [] },
+  ]);
+});
+
+test("a try.written with scenarios and a try.finished are read from the event log", () => {
+  const written = { ...stamp, ...tryWritten({ ...task, scenarios: ["s"] }) };
+  const finishedRun = {
+    ...stamp,
+    id: "019a-try",
+    ...tryFinished({ ...task, sha, ok: true, errors: [] }),
+  };
+  expect(readLoggedEvent(JSON.stringify(written))).toEqual(written);
+  expect(readLoggedEvent(JSON.stringify(finishedRun))).toEqual(finishedRun);
+});
+
+test("the next step is try after a green full check with scenarios, until a Try run of this sha or two runs", () => {
+  const green = fullCheck(true);
+  const scenarios = scenarioRecord(["s"]);
+  expect(stepOf([gate, green, scenarios])).toBe("try");
+  expect(stepOf([scenarios, gate, green])).toBe("try");
+  expect(stepOf([gate, green, scenarios], false)).toBe("pr-worker");
+  expect(stepOf([gate, green, logged(tryWritten({ ...task, none: true, reason: "r" }))])).toBe(
+    "pr-worker",
+  );
+  expect(stepOf([gate, fullCheck(false), scenarios])).toBe("worker");
+  expect(stepOf([gate, scenarios])).toBe("check");
+  expect(stepOf([gate, green, scenarios, tryRun(sha, true)])).toBe("pr-worker");
+  expect(stepOf([gate, green, scenarios, tryRun(sha, false, ["e"])])).toBe("pr-worker");
+});
+
+test("a second gate gets a second Try run, and a third never starts", () => {
+  const other = { ...gate, id: "019a-gate-2", sha: "other" };
+  const scenarios = scenarioRecord(["s"]);
+  const first = [gate, fullCheck(true), scenarios, tryRun(sha, false, ["e"])];
+  const second = [...first, other, fullCheck(true, "other")];
+  expect(stepOf(second)).toBe("try");
+  expect(stepOf([...second, tryRun("other", false, ["e"])])).toBe("pr-worker");
+  const third = { ...gate, id: "019a-gate-3", sha: "third" };
+  const secondRun = [...second, tryRun("other", false, ["e"]), third, fullCheck(true, "third")];
+  expect(stepOf(secondRun)).toBe("pr-worker");
 });
