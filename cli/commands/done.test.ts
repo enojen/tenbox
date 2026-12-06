@@ -227,7 +227,7 @@ test("a full check after the green fast check at HEAD does not hide it from the 
   const done = await run(["done", "T-1"]);
 
   expect(full.json).toMatchObject({ ok: false, tier: "full" });
-  expect(done.json).toMatchObject({ ok: true, step: "worker" });
+  expect(done.json).toMatchObject({ ok: true, step: "check" });
 });
 
 test("a review before the last gate.passed does not count for the next gate", async () => {

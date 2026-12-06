@@ -531,6 +531,7 @@ export interface FoldedState {
   lastCheck: LastCheck | null;
   lastFastCheck: LastCheck | null;
   lastFullCheck: LastCheck | null;
+  fullCheckSinceGate: LastCheck | null;
   lastNote: string | null;
   tryRecord: TryRecord | null;
   tryRuns: TryRun[];
@@ -552,6 +553,7 @@ const EMPTY_STATE: FoldedState = {
   lastCheck: null,
   lastFastCheck: null,
   lastFullCheck: null,
+  fullCheckSinceGate: null,
   lastNote: null,
   tryRecord: null,
   tryRuns: [],
@@ -625,7 +627,11 @@ function foldEvent(state: FoldedState, event: TenportEvent): FoldedState {
 
 type SinceGate = Pick<
   FoldedState,
-  "reviewSinceGate" | "pullRequestSinceGate" | "tryRunsSinceGate" | "runtimeFailuresSinceGate"
+  | "reviewSinceGate"
+  | "pullRequestSinceGate"
+  | "tryRunsSinceGate"
+  | "runtimeFailuresSinceGate"
+  | "fullCheckSinceGate"
 >;
 
 function sinceGateCleared(): SinceGate {
@@ -634,6 +640,7 @@ function sinceGateCleared(): SinceGate {
     pullRequestSinceGate: false,
     tryRunsSinceGate: [],
     runtimeFailuresSinceGate: [],
+    fullCheckSinceGate: null,
   };
 }
 
@@ -668,8 +675,10 @@ function withAnswer(cards: Card[], answered: AnsweredCard): Card[] {
 
 function foldCheck(state: FoldedState, check: LastCheck): FoldedState {
   const lastFastCheck = check.tier === CHECK_TIER.fast ? check : state.lastFastCheck;
-  const lastFullCheck = check.tier === CHECK_TIER.full ? check : state.lastFullCheck;
-  return { ...state, lastCheck: check, lastFastCheck, lastFullCheck };
+  const isFull = check.tier === CHECK_TIER.full;
+  const lastFullCheck = isFull ? check : state.lastFullCheck;
+  const fullCheckSinceGate = isFull ? check : state.fullCheckSinceGate;
+  return { ...state, lastCheck: check, lastFastCheck, lastFullCheck, fullCheckSinceGate };
 }
 
 function intentOf(written: WrittenIntent): Intent {
@@ -828,7 +837,7 @@ export function nextStep(input: NextStepInput): NextStep {
 function fullCheckStep(state: FoldedState, gateSha: string): NextStep {
   const full = state.lastFullCheck;
   if (full === null || full.sha !== gateSha) return NEXT_STEP.check;
-  if (!full.ok) return NEXT_STEP.worker;
+  if (!full.ok) return state.fullCheckSinceGate === null ? NEXT_STEP.check : NEXT_STEP.worker;
   if (tryFailureAtGate(state) !== null) return NEXT_STEP.worker;
   return needsTry(state, gateSha) ? NEXT_STEP.try : NEXT_STEP.pullRequestWorker;
 }
@@ -862,7 +871,7 @@ function needsTry(state: FoldedState, gateSha: string): boolean {
 
 export function failedFullCheckAtGate(input: GateInput): LastCheck | null {
   const { state, head, clean } = input;
-  const full = state.lastFullCheck;
+  const full = state.fullCheckSinceGate;
   const gateSha = state.gates.at(-1);
   if (full === null || full.ok || full.sha !== gateSha) return null;
   return clean && head === gateSha ? full : null;

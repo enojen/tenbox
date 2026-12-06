@@ -17,6 +17,7 @@ import {
   type LoggedEvent,
   loggedEventOf,
   newWords,
+  failedFullCheckAtGate,
   nextStep,
   noteAdded,
   openCard,
@@ -138,6 +139,7 @@ test("the fold of no events is empty", () => {
     lastCheck: null,
     lastFastCheck: null,
     lastFullCheck: null,
+    fullCheckSinceGate: null,
     lastNote: null,
     tryRecord: null,
     tryRuns: [],
@@ -176,6 +178,7 @@ test("the fold keeps the last intent, every decision and proof, the last check a
     lastCheck: { sha, tier: "fast", ok: true, summary: "green" },
     lastFastCheck: { sha, tier: "fast", ok: true, summary: "green" },
     lastFullCheck: null,
+    fullCheckSinceGate: null,
     lastNote: "n2",
     tryRecord: { none: true, reason: "a CLI" },
     tryRuns: [],
@@ -348,6 +351,32 @@ test("the next step is the worker before a gate, check after it, then pr-worker 
   expect(stepOf([gate, green, pullRequest, { ...gate, id: "019a-gate-2", sha: "other" }])).toBe(
     "check",
   );
+});
+
+const gateAgain = { ...gate, id: "019a-gate-again" };
+
+test("a gate at the same sha after a red full check gives check, then the step after a green one", () => {
+  const red = fullCheck(false);
+  expect(stepOf([gate, red])).toBe("worker");
+  expect(stepOf([gate, red, gateAgain])).toBe("check");
+  expect(stepOf([gate, red, gateAgain, fullCheck(true)])).toBe("pr-worker");
+  expect(stepOf([gate, red, gateAgain, fullCheck(false)])).toBe("worker");
+  expect(stepOf([gate, red, gateAgain, fullCheck(true), pullRequest])).toBe("none");
+});
+
+test("a green full check before the gate still skips check, a red one before the gate does not", () => {
+  expect(stepOf([fullCheck(true), gate])).toBe("pr-worker");
+  expect(stepOf([fullCheck(false), gate])).toBe("check");
+});
+
+test("a red full check counts for the failed full check text only after the last gate", () => {
+  const input = (events: LoggedEvent[]) => ({
+    state: foldEvents(events),
+    head: sha,
+    clean: true,
+  });
+  expect(failedFullCheckAtGate(input([gate, fullCheck(false)]))).toMatchObject({ ok: false });
+  expect(failedFullCheckAtGate(input([gate, fullCheck(false), gateAgain]))).toBeNull();
 });
 
 const cardOpenedEvent: LoggedEvent = {
