@@ -186,7 +186,7 @@ test("subagent-stop of another subagent, or outside a task worktree, prints {} a
 
 test("an unknown hook is a usage error", async () => {
   await setup();
-  const run = await tenbox(["hook", "stop"], taskWorktree);
+  const run = await tenbox(["hook", "pre-compact"], taskWorktree);
   expect([run.exitCode, run.json.code]).toEqual([2, "usage"]);
 });
 
