@@ -1,8 +1,9 @@
 import path from "node:path";
-import { failedState } from "../../domain/errors/index.ts";
+import { errorMessage, failedState } from "../../domain/errors/index.ts";
 import {
   type EventTask,
   foldEvents,
+  gatePassedInSession,
   reviewFinished,
   reviewOfMessage,
   sessionStarted,
@@ -15,9 +16,11 @@ import {
   readPreToolUseInput,
   readSessionEndInput,
   readSessionStartInput,
+  readStopInput,
   readSubagentStopInput,
   runsGitStash,
   type SessionStartInput,
+  type StopInput,
   type SubagentStopInput,
   sessionStartContext,
   type TaskTextState,
@@ -29,9 +32,10 @@ import { claudeTranscripts } from "../infra/claude/transcripts.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
 import { httpFailureMessage } from "../infra/http.ts";
+import { log } from "../infra/log.ts";
 import { tenport } from "../infra/tenport.ts";
 import { getWorktreeHead } from "./done.ts";
-import { worktreeHasFullChecks } from "./next.ts";
+import { continueAfterStop, worktreeHasFullChecks } from "./next.ts";
 import type { NoHookOutput, PreToolUseHookResult, SessionStartHookResult } from "./results.ts";
 
 const SESSION_START_EVENT = "SessionStart";
@@ -122,6 +126,31 @@ async function denyGitStash(text: string): Promise<PreToolUseHookResult | NoHook
     permissionDecisionReason: GIT_STASH_DENIED,
   };
   return { hookSpecificOutput };
+}
+
+export async function runStopHook(text: string): Promise<NoHookOutput> {
+  try {
+    await continueChain(text);
+  } catch (e) {
+    log(`tenbox: stop hook: ${errorMessage(e)}`);
+  }
+  return {};
+}
+
+async function continueChain(text: string): Promise<void> {
+  const input = readStopInput(text);
+  if (hasBackgroundTask(input)) return;
+  const taskWorktree = await findTaskWorktree(input.cwd);
+  if (taskWorktree === null) return;
+  const id = taskId(path.basename(taskWorktree));
+  const task = await findEventTask(taskWorktree, id);
+  const logged = await events.list({ taskDir: taskDirLink(taskWorktree), task });
+  if (!gatePassedInSession(logged, input.session_id)) return;
+  await continueAfterStop({ id, session: input.session_id });
+}
+
+function hasBackgroundTask(input: StopInput): boolean {
+  return (input.background_tasks ?? []).length > 0;
 }
 
 export async function findTaskWorktree(cwd: string): Promise<string | null> {
