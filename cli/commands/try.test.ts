@@ -112,7 +112,7 @@ async function backgroundStarts(claude: FakeClaude) {
 }
 
 async function emptyDir(): Promise<string> {
-  return await mkdtemp(path.join(os.tmpdir(), "tenbox-try-test-"));
+  return await mkdtemp(path.join(os.tmpdir(), "tenbox-outside-"));
 }
 
 test("try show prints the scenarios and the address, also from a directory outside the project", async () => {
@@ -222,6 +222,7 @@ test("next on the step try starts the project from the compose.yaml with the ima
   expect(start?.cwd).not.toContain(taskWorktree);
   const startDirExists = await files.isDir(start?.cwd ?? "");
   expect(startDirExists).toBe(true);
+  expect(path.dirname(start?.cwd ?? "")).toBe(path.join(project.tenboxHome, "try"));
   expect(start?.args).toContain("tenbox:try");
   expect(start?.args.at(-1)).toContain("http://localhost:8080");
   expect(start?.args.at(-1)).toContain("tenbox try show T-1");
@@ -245,4 +246,35 @@ test("next on the step try refuses a compose.yaml with a key outside the subset 
   expect(calls).toEqual([]);
   const starts = await backgroundStarts(claude);
   expect(starts).toEqual([]);
+});
+
+test("next on the step try twice keeps one try directory under the Tenbox home", async () => {
+  await setup();
+  await writeTryState();
+  fakeDocker();
+  const claude = await makeFakeClaude(project.root);
+
+  await tenbox(["next", "T-1"], taskWorktree, claude.env);
+  await tenbox(["next", "T-1"], taskWorktree, claude.env);
+
+  const tryDirs = await files.list(path.join(project.tenboxHome, "try"));
+  expect(tryDirs).toHaveLength(1);
+});
+
+test("try done removes the try directory, also when it runs twice", async () => {
+  await setup();
+  await writeTryState();
+  fakeDocker();
+  const claude = await makeFakeClaude(project.root);
+  await tenbox(["next", "T-1"], taskWorktree, claude.env);
+  const [start] = await backgroundStarts(claude);
+  const tryDir = start?.cwd ?? "";
+
+  await tenbox(["try", "done", "T-1"], taskWorktree, claude.env);
+  await tenbox(["try", "done", "T-1"], taskWorktree, claude.env);
+
+  const tryDirExists = await files.isDir(tryDir);
+  expect(tryDirExists).toBe(false);
+  const left = await files.list(path.join(project.tenboxHome, "try"));
+  expect(left).toEqual([]);
 });

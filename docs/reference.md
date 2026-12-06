@@ -153,13 +153,15 @@ exist, the step is `try` and `tenbox next` (also at the end of the check run) do
    `environment`, `ports`, `healthcheck` and `depends_on` (`ports` as strings or numbers); a service
    must publish a host port. Anything else, or a missing `compose.yaml`, is
    `compose-unsupported` (exit 1) and nothing starts. A failed `docker` is `docker` (exit 1).
-2. It starts the try agent with `claude --bg`, in a new empty temporary directory
-   (`tenbox-try-*`), with the agent `tenbox:try`, the session name `<session name>-try`, and a
-   prompt with the task id and the address.
+2. It starts the try agent with `claude --bg`, in a new empty directory with a random name under
+   `<TENBOX_HOME>/try/` (`~/.tenbox/try/`; the task dir links it as `try-dir`, and a second `tenbox next`
+   reuses it), with the agent `tenbox:try`, the session name `<session name>-try`, and a
+   prompt with the task id and the address. Claude Code trusts the children of a trusted directory, so
+   the Tenbox home must be trusted once: run `claude` in `~/.tenbox` and accept the prompt.
 
 The try agent (`agents/try.md`, tools: Bash) runs `tenbox try show <id>`, reads
 `<address>/openapi.json`, follows the scenarios with HTTP calls only, never reads the code,
-collects every error and ends with `tenbox try done <id> [--error E]...`. The step after
+collects every error and ends with `tenbox try done <id> [--error E]...`, which also removes the try directory after `docker compose down`. The step after
 `try.finished` is `pr-worker`, green or red. The PR's `## Try` shows the scenarios and the last
 Try run (green, or its errors).
 

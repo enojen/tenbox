@@ -17,7 +17,6 @@ import { SESSION_START_STATE, type SessionStartInfo, sessions } from "../applica
 import { tries } from "../application/tries.ts";
 import type { ClaudeStart } from "../infra/claude/background.ts";
 import { env } from "../infra/env.ts";
-import { files } from "../infra/files.ts";
 import { getWorktreeTask, type WorktreeTask } from "./record.ts";
 import type { NextResult } from "./results.ts";
 import { claudeStart } from "./start.ts";
@@ -50,13 +49,11 @@ async function startStepWork(input: StepInput, step: NextStep): Promise<SessionS
   return { session: workerStart(input).name, state: SESSION_START_STATE.skipped };
 }
 
-const TRY_DIR_PREFIX = "tenbox-try-";
-
 async function startTry(input: StepInput): Promise<SessionStartInfo> {
   const { task, state, taskWorktree, manifest } = input;
   const sha = state.gates.at(-1) ?? "";
   const address = await tries.startRuntime({ id: task.task, sha, taskWorktree });
-  const tryDir = await files.makeTempDir(TRY_DIR_PREFIX);
+  const tryDir = await tries.ensureDir(taskWorktree);
   const start: ClaudeStart = {
     ...workerStart(input),
     addDir: tryDir,

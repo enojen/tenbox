@@ -31,3 +31,11 @@ export function tryComposeFile(dir: string, sha: string): string {
 export function checkRunLogFile(dir: string, sha: string): string {
   return path.join(dir, `check-run-${sha}.log`);
 }
+
+export function tryDirsRoot(tenboxHome: string): string {
+  return path.join(tenboxHome, "try");
+}
+
+export function tryDirLink(dir: string): string {
+  return path.join(dir, "try-dir");
+}
