@@ -33,6 +33,8 @@ const empty: FoldedState = {
   tryRecord: null,
   tryRuns: [],
   runtimeFailures: [],
+  tryRunsSinceGate: [],
+  runtimeFailuresSinceGate: [],
   reviews: [],
   gates: [],
   cards: [],
@@ -252,7 +254,8 @@ test("with scenarios the context lists them and the Try runs, and after a green 
     `Next step: wait for the Try on ${head}: tenbox next TEN-1 starts it again`,
   );
   expect(context(gated)).toContain("Try: 2 scenarios, no Try run yet");
-  const ran: FoldedState = { ...gated, tryRuns: [{ sha: head, ok: false, errors: ["e1", "e2"] }] };
+  const failedRun = { sha: head, ok: false, errors: ["e1", "e2"] };
+  const ran: FoldedState = { ...gated, tryRuns: [failedRun], tryRunsSinceGate: [failedRun] };
   expect(context(ran)).toContain("Try: 2 scenarios, last run failed with 2 errors");
   expect(lastLine(ran)).toBe(
     "Next step: fix the errors of the Try run first, then pass the gate again: e1; e2",
@@ -288,6 +291,7 @@ test("after a runtime.failed at the gate the next step names the reason and says
     gates: [head],
     lastFullCheck: fullAtHead,
     runtimeFailures: [{ sha: head, reason: "compose.yaml is not supported: volumes" }],
+    runtimeFailuresSinceGate: [{ sha: head, reason: "compose.yaml is not supported: volumes" }],
   };
   const step = lastLine(failed);
   expect(step).toContain("compose.yaml is not supported: volumes");

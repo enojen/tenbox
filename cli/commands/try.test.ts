@@ -352,3 +352,24 @@ test("try done starts the next step while its own try agent session still runs",
 
   expect(run.json).toMatchObject({ ok: true, step: "pr-worker", claude: { state: "started" } });
 });
+
+test("try done after a new gate at the same sha writes a second try.finished", async () => {
+  await setup();
+  const sha = await writeTryState();
+  fakeDocker();
+  const claude = await makeFakeClaude(project.root);
+
+  await tenbox(["try", "done", "T-1", "--error", "e1"], taskWorktree, claude.env);
+  await writeTaskEvent(taskWorktree, {
+    id: "019a0000-0000-7000-8000-0000000gate2",
+    type: "gate.passed",
+    sha,
+  });
+  await tenbox(["try", "done", "T-1", "--error", "e2"], taskWorktree, claude.env);
+
+  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
+  expect(logged.filter((event) => event?.type === "try.finished")).toMatchObject([
+    { sha, ok: false, errors: ["e1"] },
+    { sha, ok: false, errors: ["e2"] },
+  ]);
+});

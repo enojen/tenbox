@@ -142,6 +142,8 @@ test("the fold of no events is empty", () => {
     tryRecord: null,
     tryRuns: [],
     runtimeFailures: [],
+    tryRunsSinceGate: [],
+    runtimeFailuresSinceGate: [],
     reviews: [],
     gates: [],
     cards: [],
@@ -178,6 +180,8 @@ test("the fold keeps the last intent, every decision and proof, the last check a
     tryRecord: { none: true, reason: "a CLI" },
     tryRuns: [],
     runtimeFailures: [],
+    tryRunsSinceGate: [],
+    runtimeFailuresSinceGate: [],
     reviews: [{ items: [], new_words: [], findings: [] }],
     gates: ["a1", sha],
     cards: [],
@@ -544,4 +548,20 @@ test("the next step is worker after a runtime.failed at the gate sha, and try af
   expect(stepOf(failed)).toBe("worker");
   expect(stepOf([...failed, other, fullCheck(true, "other")])).toBe("try");
   expect(stepOf([...failed, runtimeFailure("another")])).toBe("worker");
+});
+
+test("a gate at the same sha after a red Try run gives a second Try, and a second red run gives pr-worker", () => {
+  const again = { ...gate, id: "019a-gate-again" };
+  const first = [gate, fullCheck(true), scenarioRecord(["s"]), tryRun(sha, false, ["e1"])];
+  expect(stepOf(first)).toBe("worker");
+  expect(stepOf([...first, again])).toBe("try");
+  expect(stepOf([...first, again, tryRun(sha, false, ["e2"])])).toBe("pr-worker");
+  expect(stepOf([...first, again, tryRun(sha, true)])).toBe("pr-worker");
+});
+
+test("a gate at the same sha after a runtime.failed gives try", () => {
+  const again = { ...gate, id: "019a-gate-again" };
+  const failed = [gate, fullCheck(true), scenarioRecord(["s"]), runtimeFailure(sha)];
+  expect(stepOf(failed)).toBe("worker");
+  expect(stepOf([...failed, again])).toBe("try");
 });
