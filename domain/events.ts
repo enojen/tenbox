@@ -9,6 +9,7 @@ const TENPORT_EVENT = {
   taskClosed: "task.closed",
   checkFinished: "check.finished",
   sessionStarted: "session.started",
+  sessionStopped: "session.stopped",
   intentWritten: "intent.written",
   decisionMade: "decision.made",
   noteAdded: "note.added",
@@ -56,6 +57,12 @@ interface SessionStartedBody extends EventTask {
   type: typeof TENPORT_EVENT.sessionStarted;
   session: string;
   source: string;
+}
+
+interface SessionStoppedBody extends EventTask {
+  type: typeof TENPORT_EVENT.sessionStopped;
+  session: string;
+  reason: string;
 }
 
 interface Intent {
@@ -143,6 +150,7 @@ export type TenportEventBody =
   | TaskClosedBody
   | CheckFinishedBody
   | SessionStartedBody
+  | SessionStoppedBody
   | IntentWrittenBody
   | DecisionMadeBody
   | NoteAddedBody
@@ -166,6 +174,8 @@ export type ClosedTask = Omit<TaskClosedBody, "type">;
 export type FinishedCheck = Omit<CheckFinishedBody, "type">;
 
 export type StartedSession = Omit<SessionStartedBody, "type">;
+
+export type StoppedSession = Omit<SessionStoppedBody, "type">;
 
 export type WrittenIntent = Omit<IntentWrittenBody, "type">;
 
@@ -197,6 +207,11 @@ export function checkFinished(finished: FinishedCheck): TenportEventBody {
 export function sessionStarted(started: StartedSession): TenportEventBody {
   const { project, task, session, source } = started;
   return { type: TENPORT_EVENT.sessionStarted, project, task, session, source };
+}
+
+export function sessionStopped(stopped: StoppedSession): TenportEventBody {
+  const { project, task, session, reason } = stopped;
+  return { type: TENPORT_EVENT.sessionStopped, project, task, session, reason };
 }
 
 export function intentWritten(written: WrittenIntent): TenportEventBody {
@@ -303,6 +318,12 @@ const TenportEventSchema: z.ZodType<TenportEvent> = z.discriminatedUnion("type",
   }),
   z.object({
     ...TaskEventFields,
+    type: z.literal(TENPORT_EVENT.sessionStopped),
+    session: z.string(),
+    reason: z.string(),
+  }),
+  z.object({
+    ...TaskEventFields,
     type: z.literal(TENPORT_EVENT.intentWritten),
     goal: z.string(),
     behaviours: z.array(z.string()),
@@ -393,6 +414,7 @@ export interface FoldedState {
   tryRecord: TryRecord | null;
   reviews: Review[];
   gates: string[];
+  runningSessions: string[];
   reviewSinceGate: boolean;
   pullRequestSinceGate: boolean;
 }
@@ -407,6 +429,7 @@ const EMPTY_STATE: FoldedState = {
   tryRecord: null,
   reviews: [],
   gates: [],
+  runningSessions: [],
   reviewSinceGate: false,
   pullRequestSinceGate: false,
 };
@@ -417,6 +440,13 @@ export function foldEvents(events: LoggedEvent[]): FoldedState {
 
 function foldEvent(state: FoldedState, event: TenportEvent): FoldedState {
   switch (event.type) {
+    case TENPORT_EVENT.sessionStarted:
+      return { ...state, runningSessions: withSession(state.runningSessions, event.session) };
+    case TENPORT_EVENT.sessionStopped:
+      return {
+        ...state,
+        runningSessions: state.runningSessions.filter((session) => session !== event.session),
+      };
     case TENPORT_EVENT.intentWritten:
       return { ...state, intent: intentOf(event) };
     case TENPORT_EVENT.decisionMade:
@@ -445,6 +475,10 @@ function foldEvent(state: FoldedState, event: TenportEvent): FoldedState {
 }
 
 const SINCE_GATE_CLEARED = { reviewSinceGate: false, pullRequestSinceGate: false } as const;
+
+function withSession(sessions: string[], session: string): string[] {
+  return sessions.includes(session) ? sessions : [...sessions, session];
+}
 
 function foldCheck(state: FoldedState, check: LastCheck): FoldedState {
   const lastFastCheck = check.tier === CHECK_TIER.fast ? check : state.lastFastCheck;

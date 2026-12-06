@@ -6,12 +6,14 @@ import {
   reviewFinished,
   reviewOfMessage,
   sessionStarted,
+  sessionStopped,
 } from "../../domain/events.ts";
 import { type TaskId, taskId } from "../../domain/ids.ts";
 import {
   GIT_STASH_DENIED,
   PLUGIN_AGENT,
   readPreToolUseInput,
+  readSessionEndInput,
   readSessionStartInput,
   readSubagentStopInput,
   runsGitStash,
@@ -51,6 +53,25 @@ export async function runSessionStartHook(
   const taskText = await findTaskText(task);
   const additionalContext = sessionStartContext({ ...worktreeHead, task: id, state, taskText });
   return { hookSpecificOutput: { hookEventName: SESSION_START_EVENT, additionalContext } };
+}
+
+export async function runSessionEndHook(text: string): Promise<NoHookOutput> {
+  try {
+    return await saveStopped(text);
+  } catch {
+    return {};
+  }
+}
+
+async function saveStopped(text: string): Promise<NoHookOutput> {
+  const input = readSessionEndInput(text);
+  const taskWorktree = await findTaskWorktree(input.cwd);
+  if (taskWorktree === null) return {};
+  const task = await findEventTask(taskWorktree, taskId(path.basename(taskWorktree)));
+  if (task === null) return {};
+  const body = sessionStopped({ ...task, session: input.session_id, reason: input.reason });
+  await events.save({ taskDir: taskDirLink(taskWorktree), body });
+  return {};
 }
 
 export async function runSubagentStopHook(text: string): Promise<NoHookOutput> {
@@ -117,7 +138,7 @@ async function saveStarted(taskDir: string, task: EventTask, input: SessionStart
   await events.save({ taskDir, body });
 }
 
-async function findTaskText(task: EventTask | null): Promise<TaskTextState> {
+export async function findTaskText(task: EventTask | null): Promise<TaskTextState> {
   if (task === null) return failedState("tenbox.yaml has no id");
   try {
     const { title, description } = await tenport.getTask(task);

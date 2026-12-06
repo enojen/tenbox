@@ -8,7 +8,12 @@ import { tenbox } from "../test/cli.ts";
 import { readEventLog } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
 import { startFakeTenport, TASK_DESCRIPTION, TASK_TITLE, TENPORT_TOKEN } from "../test/tenport.ts";
-import { runPreToolUseHook, runSessionStartHook, runSubagentStopHook } from "./hook.ts";
+import {
+  runPreToolUseHook,
+  runSessionEndHook,
+  runSessionStartHook,
+  runSubagentStopHook,
+} from "./hook.ts";
 
 const HTTP_OK = 200;
 const HTTP_SERVER_ERROR = 500;
@@ -344,4 +349,30 @@ test("the undo way of the deny reason saves, undoes and puts back a changed and 
   expect(GIT_STASH_DENIED).toContain(
     "`git add -A && git diff --cached > <file>`, undo it with `git apply -R --index <file>`, then put it back with `git apply --index <file>`",
   );
+});
+
+const sessionEndInput = (cwd: string) =>
+  JSON.stringify({ session_id: "s-1", reason: "other", cwd, hook_event_name: "SessionEnd" });
+
+test("session-end writes session.stopped with the session and the reason", async () => {
+  await setup();
+  const output = await runSessionEndHook(sessionEndInput(taskWorktree));
+  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
+  expect(output).toEqual({});
+  expect(logged.at(-1)).toMatchObject({
+    type: "session.stopped",
+    project: "k7f3qa",
+    task: "T-1",
+    session: "s-1",
+    reason: "other",
+  });
+});
+
+test("session-end outside a task worktree, or on a broken input, prints {} and writes nothing", async () => {
+  await setup();
+  const inMain = await runSessionEndHook(sessionEndInput(project.mainDir));
+  const broken = await runSessionEndHook('{"reason":"other"}');
+  expect([inMain, broken]).toEqual([{}, {}]);
+  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
+  expect(logged.map((event) => event?.type)).toEqual(["task.started"]);
 });
