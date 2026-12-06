@@ -535,6 +535,8 @@ export interface FoldedState {
   tryRecord: TryRecord | null;
   tryRuns: TryRun[];
   runtimeFailures: RuntimeFailure[];
+  tryRunsSinceGate: TryRun[];
+  runtimeFailuresSinceGate: RuntimeFailure[];
   reviews: Review[];
   gates: string[];
   cards: Card[];
@@ -554,6 +556,8 @@ const EMPTY_STATE: FoldedState = {
   tryRecord: null,
   tryRuns: [],
   runtimeFailures: [],
+  tryRunsSinceGate: [],
+  runtimeFailuresSinceGate: [],
   reviews: [],
   gates: [],
   cards: [],
@@ -588,9 +592,9 @@ function foldEvent(state: FoldedState, event: TenportEvent): FoldedState {
     case TENPORT_EVENT.tryWritten:
       return { ...state, tryRecord: tryRecordOf(event) };
     case TENPORT_EVENT.tryFinished:
-      return { ...state, tryRuns: [...state.tryRuns, tryRunOf(event)] };
+      return withTryRun(state, tryRunOf(event));
     case TENPORT_EVENT.runtimeFailed:
-      return { ...state, runtimeFailures: [...state.runtimeFailures, runtimeFailureOf(event)] };
+      return withRuntimeFailure(state, runtimeFailureOf(event));
     case TENPORT_EVENT.reviewFinished:
       return {
         ...state,
@@ -610,7 +614,26 @@ function foldEvent(state: FoldedState, event: TenportEvent): FoldedState {
   }
 }
 
-const SINCE_GATE_CLEARED = { reviewSinceGate: false, pullRequestSinceGate: false } as const;
+const SINCE_GATE_CLEARED = {
+  reviewSinceGate: false,
+  pullRequestSinceGate: false,
+  tryRunsSinceGate: [],
+  runtimeFailuresSinceGate: [],
+} as const;
+
+function withTryRun(state: FoldedState, run: TryRun): FoldedState {
+  const { tryRuns, tryRunsSinceGate } = state;
+  return { ...state, tryRuns: [...tryRuns, run], tryRunsSinceGate: [...tryRunsSinceGate, run] };
+}
+
+function withRuntimeFailure(state: FoldedState, failure: RuntimeFailure): FoldedState {
+  const { runtimeFailures, runtimeFailuresSinceGate } = state;
+  return {
+    ...state,
+    runtimeFailures: [...runtimeFailures, failure],
+    runtimeFailuresSinceGate: [...runtimeFailuresSinceGate, failure],
+  };
+}
 
 function withSession(sessions: string[], session: string): string[] {
   return sessions.includes(session) ? sessions : [...sessions, session];
@@ -806,9 +829,9 @@ export type TryFailure = TryRunFailure | RuntimeFailureReason;
 
 export function tryFailureAtGate(state: FoldedState): TryFailure | null {
   const gateSha = state.gates.at(-1);
-  const failed = state.runtimeFailures.find((failure) => failure.sha === gateSha);
+  const failed = state.runtimeFailuresSinceGate.find((failure) => failure.sha === gateSha);
   if (failed !== undefined) return { reason: failed.reason };
-  const run = state.tryRuns.find((candidate) => candidate.sha === gateSha);
+  const run = state.tryRunsSinceGate.find((candidate) => candidate.sha === gateSha);
   if (run === undefined || run.ok || state.tryRuns.length >= MAX_TRY_RUNS) return null;
   return { errors: run.errors };
 }
@@ -818,7 +841,7 @@ const MAX_TRY_RUNS = 2;
 function needsTry(state: FoldedState, gateSha: string): boolean {
   if (tryScenarios(state).length === 0) return false;
   if (state.tryRuns.length >= MAX_TRY_RUNS) return false;
-  return !state.tryRuns.some((run) => run.sha === gateSha);
+  return !state.tryRunsSinceGate.some((run) => run.sha === gateSha);
 }
 
 export function failedFullCheckAtGate(input: GateInput): LastCheck | null {

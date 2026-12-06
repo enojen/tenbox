@@ -66,7 +66,7 @@ export async function finishTry(input: TryDoneInput): Promise<NextResult> {
   const { id, errors } = input;
   const gated = await getGatedTask(id);
   const { task, taskWorktree, state, target } = gated;
-  const ran = state.tryRuns.some((run) => run.sha === target.sha);
+  const ran = state.tryRunsSinceGate.some((run) => run.sha === target.sha);
   const body = tryFinished({ ...task, sha: target.sha, ok: errors.length === 0, errors });
   if (!ran) await events.save({ taskDir: taskDirLink(taskWorktree), body });
   await tries.stopRuntime(target);
