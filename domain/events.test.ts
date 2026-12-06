@@ -135,6 +135,7 @@ test("the fold of no events is empty", () => {
     proofs: [],
     lastCheck: null,
     lastFastCheck: null,
+    lastFullCheck: null,
     lastNote: null,
     tryRecord: null,
     reviews: [],
@@ -168,6 +169,7 @@ test("the fold keeps the last intent, every decision and proof, the last check a
     proofs: [proof],
     lastCheck: { sha, tier: "fast", ok: true, summary: "green" },
     lastFastCheck: { sha, tier: "fast", ok: true, summary: "green" },
+    lastFullCheck: null,
     lastNote: "n2",
     tryRecord: { none: true, reason: "a CLI" },
     reviews: [{ items: [], new_words: [], findings: [] }],
@@ -317,14 +319,22 @@ test("a gate.passed takes the review away: the next gate needs a new review.fini
   expect(gateGaps({ state: gated, head: sha, clean: true })).toEqual(["review"]);
 });
 
-test("the next step is the worker before a gate, pr-worker after it, none after a later pr.opened", () => {
+const fullCheck = (ok: boolean, at = sha) =>
+  logged(checkFinished({ ...task, sha: at, tier: "full", ok, summary: "s" }));
+
+test("the next step is the worker before a gate, check after it, then pr-worker or none", () => {
+  const green = fullCheck(true);
   expect(nextStep(foldEvents([]))).toBe("worker");
   expect(nextStep(foldEvents([review]))).toBe("worker");
-  expect(nextStep(foldEvents([gate]))).toBe("pr-worker");
-  expect(nextStep(foldEvents([gate, pullRequest]))).toBe("none");
-  expect(nextStep(foldEvents([gate, pullRequest, { ...gate, id: "019a-gate-2" }]))).toBe(
-    "pr-worker",
-  );
+  expect(nextStep(foldEvents([gate]))).toBe("check");
+  expect(nextStep(foldEvents([gate, fullCheck(true, "other")]))).toBe("check");
+  expect(nextStep(foldEvents([gate, green]))).toBe("pr-worker");
+  expect(nextStep(foldEvents([green, gate]))).toBe("pr-worker");
+  expect(nextStep(foldEvents([gate, fullCheck(false)]))).toBe("worker");
+  expect(nextStep(foldEvents([gate, green, pullRequest]))).toBe("none");
+  expect(
+    nextStep(foldEvents([gate, green, pullRequest, { ...gate, id: "019a-gate-2", sha: "other" }])),
+  ).toBe("check");
 });
 
 const cardOpenedEvent: LoggedEvent = {
@@ -342,7 +352,7 @@ test("the next step is none while a decision card is open, and the worker again 
   expect(nextStep(foldEvents([cardOpenedEvent]))).toBe("none");
   expect(nextStep(foldEvents([cardOpenedEvent, cardAnsweredEvent]))).toBe("worker");
   expect(nextStep(foldEvents([gate, cardOpenedEvent]))).toBe("none");
-  expect(nextStep(foldEvents([gate, cardOpenedEvent, cardAnsweredEvent]))).toBe("pr-worker");
+  expect(nextStep(foldEvents([gate, cardOpenedEvent, cardAnsweredEvent]))).toBe("check");
 });
 
 test("the open card is the last card.opened without a card.answered", () => {

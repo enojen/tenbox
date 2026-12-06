@@ -9,6 +9,7 @@ export const checks = { run };
 
 interface CheckRequest {
   cwd: string;
+  logBase: string;
   name: string;
   command: string;
   timeoutMs: number;
@@ -16,7 +17,7 @@ interface CheckRequest {
 }
 
 async function run(request: CheckRequest): Promise<CheckOutcome> {
-  const { name, command, cwd, timeoutMs, logFile } = request;
+  const { name, command, cwd, logBase, timeoutMs, logFile } = request;
   log(`tenbox check: ${name}: ${command}`);
   const started = performance.now();
   const first = await shell.run(command, { cwd, timeoutMs });
@@ -35,7 +36,7 @@ async function run(request: CheckRequest): Promise<CheckOutcome> {
     duration_ms: durationMs,
     timed_out: last.timedOut,
     flaky,
-    log: path.relative(cwd, logFile),
+    log: path.relative(logBase, logFile),
   };
 }
 

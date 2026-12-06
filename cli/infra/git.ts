@@ -35,6 +35,7 @@ export const git = {
   fastForwardBranch,
   ensureExcludes,
   hasFileChanges,
+  cloneAt,
 };
 
 const GIT_LOCALE = "C";
@@ -154,6 +155,18 @@ async function deleteRemoteBranch(dir: string, branch: string): Promise<void> {
 
 async function pushBranch(dir: string, branch: string): Promise<void> {
   await run(["push", "origin", branch], dir);
+}
+
+interface CloneAtInput {
+  source: string;
+  dir: string;
+  sha: string;
+}
+
+async function cloneAt(input: CloneAtInput): Promise<void> {
+  const { source, dir, sha } = input;
+  await run(["clone", "--quiet", "--no-checkout", source, dir], source);
+  await run(["checkout", "--quiet", "--detach", sha], dir);
 }
 
 async function fetch(dir: string): Promise<void> {

@@ -25,6 +25,7 @@ const empty: FoldedState = {
   proofs: [],
   lastCheck: null,
   lastFastCheck: null,
+  lastFullCheck: null,
   lastNote: null,
   tryRecord: null,
   reviews: [],
@@ -165,10 +166,16 @@ test("after the proofs the next step follows the gaps of the gate, then the gate
   expect(context(noted)).toContain("- frees the slot (proved)");
 });
 
-test("after a gate.passed the next step opens the PR, and after a later pr.opened there is none", () => {
+const fullAtHead: LastCheck = { sha: head, tier: "full", ok: true, summary: "green" };
+
+test("after a gate.passed the next step is the check run, then the PR, then none after a pr.opened", () => {
   const gated: FoldedState = { ...empty, gates: [head] };
-  expect(lastLine(gated)).toBe("Next step: open the PR: tenbox pr TEN-1");
-  expect(lastLine({ ...gated, pullRequestSinceGate: true })).toBe(
+  expect(lastLine(gated)).toBe(
+    `Next step: wait for the full check on a clean clone of ${head}: tenbox next TEN-1 starts it again`,
+  );
+  const checked = { ...gated, lastFullCheck: fullAtHead };
+  expect(lastLine(checked)).toBe("Next step: open the PR: tenbox pr TEN-1");
+  expect(lastLine({ ...checked, pullRequestSinceGate: true })).toBe(
     "Next step: none: the PR is open and waits for the user",
   );
 });

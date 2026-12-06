@@ -196,11 +196,16 @@ function workerNextStep(taskState: TaskState): string {
   const { task, state } = taskState;
   if (openCard(state) !== null) return "none: a decision card is open and waits for an answer";
   const step = nextStep(state);
+  if (step === NEXT_STEP.check) return checkRunStep(state, task);
   if (step === NEXT_STEP.pullRequestWorker) return `open the PR: tenbox pr ${task}`;
   if (step === NEXT_STEP.none) return "none: the PR is open and waits for the user";
   const [gap] = gateGaps(taskState);
   if (gap === undefined) return `pass the gate: tenbox done ${task}`;
   return gapStep(taskState, gap);
+}
+
+function checkRunStep(state: FoldedState, task: string): string {
+  return `wait for the full check on a clean clone of ${state.gates.at(-1)}: tenbox next ${task} starts it again`;
 }
 
 function gapStep(taskState: TaskState, gap: GateGap): string {

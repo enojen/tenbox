@@ -25,6 +25,7 @@ describe("tenbox help", () => {
       "ask",
       "attach",
       "check",
+      "check-run",
       "close",
       "done",
       "hook",

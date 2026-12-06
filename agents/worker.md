@@ -43,7 +43,7 @@ existing tests must still pass.
   result; never for what the task already says. After `card-unanswered`, stop.
 - Fix what you broke. Do not silence a failing test or lower a lint rule.
 - Do not rebase, merge or switch branches. Do not start the full stack or any service.
-- Never run the `full` checks; a later step runs them.
+- Never run the `full` checks; after `tenbox done` the check run does it. After `tenbox done` stop; a red full check brings a new worker.
 
 ## Code shape
 

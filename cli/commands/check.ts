@@ -23,12 +23,13 @@ export interface CheckInput {
   timeoutMs: number;
 }
 
-interface TierRun {
+export interface TierRun {
   id: TaskId;
   projectId: ProjectId | undefined;
   dir: string;
   tier: CheckTier;
   taskWorktree: string;
+  cwd: string;
   commands: Record<string, string>;
   head: string;
   timeoutMs: number;
@@ -41,17 +42,21 @@ interface NamedCheck {
 
 export async function runChecks(input: CheckInput): Promise<CheckResult> {
   const run = await prepareRun(input);
+  return await runTier(run);
+}
+
+export async function runTier(run: TierRun): Promise<CheckResult> {
   const results: CheckOutcome[] = [];
   for (const [name, command] of Object.entries(run.commands)) {
     const checked = await runCheck(run, { name, command });
     results.push(checked);
   }
-  const result = buildResult(input, run, results);
-  await saveFinished(run, result);
+  const result = buildResult(run, results);
+  await saveCheckFinished(run, result);
   return result;
 }
 
-async function prepareRun(input: CheckInput): Promise<TierRun> {
+export async function prepareRun(input: CheckInput): Promise<TierRun> {
   const taskWorktree = await worktrees.get(input.id);
   const { project, manifest } = await projects.get(taskWorktree);
   const tierChecks = await getChecks(project.mainDir, taskWorktree, input.tier);
@@ -64,6 +69,7 @@ async function prepareRun(input: CheckInput): Promise<TierRun> {
     dir,
     tier: input.tier,
     taskWorktree,
+    cwd: taskWorktree,
     commands: tierChecks,
     head,
     timeoutMs: input.timeoutMs,
@@ -91,13 +97,14 @@ async function getHead(taskWorktree: string): Promise<string> {
 
 function runCheck(run: TierRun, check: NamedCheck): Promise<CheckOutcome> {
   const logFile = checkLogFile(run.dir, check.name);
-  return checks.run({ ...check, cwd: run.taskWorktree, timeoutMs: run.timeoutMs, logFile });
+  const { cwd, taskWorktree, timeoutMs } = run;
+  return checks.run({ ...check, cwd, logBase: taskWorktree, timeoutMs, logFile });
 }
 
-function buildResult(input: CheckInput, run: TierRun, results: CheckOutcome[]): CheckResult {
+function buildResult(run: TierRun, results: CheckOutcome[]): CheckResult {
   return {
     ok: !results.some(hasFailed),
-    task: input.id,
+    task: run.id,
     task_worktree: run.taskWorktree,
     sha: run.head,
     checks: results,
@@ -106,7 +113,12 @@ function buildResult(input: CheckInput, run: TierRun, results: CheckOutcome[]): 
   };
 }
 
-async function saveFinished(run: TierRun, result: CheckResult): Promise<void> {
+export interface FinishedResult {
+  ok: boolean;
+  summary: string;
+}
+
+export async function saveCheckFinished(run: TierRun, result: FinishedResult): Promise<void> {
   const { id, projectId, dir, head, tier } = run;
   if (projectId === undefined) return;
   const { ok, summary } = result;

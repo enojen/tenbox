@@ -27,6 +27,7 @@ import { answerCard } from "./commands/answer.ts";
 import { askCard } from "./commands/ask.ts";
 import { attachTask } from "./commands/attach.ts";
 import { runChecks } from "./commands/check.ts";
+import { runCheckRun } from "./commands/checkRun.ts";
 import { closeTask } from "./commands/close.ts";
 import { passGate } from "./commands/done.ts";
 import { type CommandName, commandHelp } from "./commands/help.ts";
@@ -57,6 +58,7 @@ interface Command extends ArgSpec {
 
 const START_USAGE = "tenbox start <id> [--base <branch>] [--no-setup] [--no-claude] [--force]";
 const CHECK_USAGE = "tenbox check <id> [--tier fast|full] [--timeout 600]";
+const CHECK_RUN_USAGE = "tenbox check-run <id> --sha <sha>";
 const CLOSE_USAGE = "tenbox close <id> [--force]";
 const ATTACH_USAGE = "tenbox attach <id>";
 const AGENT_USAGE = "tenbox agent add <name> | tenbox agent login [<name>]";
@@ -117,6 +119,15 @@ const COMMANDS: Record<CommandName, Command> = {
         timeoutMs:
           (positiveIntValue(values, "timeout") ?? DEFAULT_TIMEOUT_SECONDS) *
           durations.MS_PER_SECOND,
+      }),
+  },
+  "check-run": {
+    usage: CHECK_RUN_USAGE,
+    options: { sha: { type: "string" } },
+    run: (positionals, values) =>
+      runCheckRun({
+        id: idArg(positionals, CHECK_RUN_USAGE),
+        sha: textValue({ values, name: "sha", usage: CHECK_RUN_USAGE }),
       }),
   },
   close: {

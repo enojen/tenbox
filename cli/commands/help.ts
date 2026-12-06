@@ -178,24 +178,44 @@ Example:
 
   next: `Starts the next step of the task, decided from its events, and prints it.
 
-  worker          no gate.passed yet: a worker agent
-  pr-worker       a gate.passed with no pr.opened after it: the worker agent that opens the PR
+  worker          no gate.passed yet, or the full check of the last gate.passed is red: a worker agent
+  check           a gate.passed with no full check.finished for its sha: the check run
+  pr-worker       the full check of the last gate.passed is green and no pr.opened came after it:
+                  the worker agent that opens the PR
   none            the PR is open; no session starts
 
 A worker or pr-worker step always starts a new background session (claude --bg with
-/tenbox:tenbox <id>, as tenbox start), also when one is listed.
+/tenbox:tenbox <id>, as tenbox start), also when one is listed. A check step starts
+tenbox check-run <id> --sha <sha> as a background process that outlives this command, with its
+output in <task dir>/check-run-<sha>.log, and returns at once.
 
 Output: { ok, task, step, claude: { session, state } }; claude.state is started, skipped (step
-none) or unavailable.
+none or check) or unavailable.
 
 Example:
   tenbox next TEN-301`,
+
+  "check-run": `Runs the full tier on a clean clone of one pushed sha. It clones the project at
+that sha into a new temporary directory (no untracked files, no node_modules of the task
+worktree), runs the manifest setup there, runs the full checks there as tenbox check does,
+writes the event check.finished { tier: full, sha, ok, summary }, removes the clone and then
+does what tenbox next does. A failure of the clone or of the setup writes a red check.finished
+with the reason in summary. tenbox done and tenbox next start it in the background for the
+step check, with its output in <task dir>/check-run-<sha>.log.
+
+Flags:
+  --sha S         the commit to check, the sha of the last gate.passed
+
+Output: the output of tenbox next.
+
+Example:
+  tenbox check-run TEN-301 --sha 4b825dc642cb6eb9a060e54bf8d69288fbee4904`,
 
   status: `Prints where the task stands: the next step, what the gate still misses, the
 open decision card and the text that the session-start hook gives a session. Run it in the
 task worktree. It writes nothing.
 
-Output: { ok, task, step, missing, card, context }; step is worker, pr-worker or none (as
+Output: { ok, task, step, missing, card, context }; step is worker, check, pr-worker or none (as
 tenbox next); missing lists the gaps of the gate (intent, proof, clean-worktree, fast-check,
 review, try, note; see tenbox done); card is the open decision card { card, question, options } or null; context
 is the same text as the additionalContext of tenbox hook session-start. It has a line
