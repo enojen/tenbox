@@ -1,6 +1,7 @@
 import {
   lstat,
   mkdir,
+  mkdtemp,
   readdir,
   readlink,
   realpath,
@@ -9,6 +10,7 @@ import {
   stat,
   symlink,
 } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { hasErrorCode } from "./nodeErrors.ts";
 
@@ -21,6 +23,7 @@ export const files = {
   write,
   writeJson,
   mkdir: makeDir,
+  makeTempDir,
   remove,
   list,
   realPath,
@@ -93,4 +96,8 @@ async function readLink(p: string): Promise<string | null> {
     if (isMissing(e)) return null;
     throw e;
   }
+}
+
+async function makeTempDir(prefix: string): Promise<string> {
+  return await mkdtemp(path.join(os.tmpdir(), prefix));
 }

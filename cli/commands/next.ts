@@ -1,7 +1,17 @@
-import { type FoldedState, foldEvents, NEXT_STEP, nextStep } from "../../domain/events.ts";
+import {
+  type FoldedState,
+  foldEvents,
+  NEXT_STEP,
+  type NextStep,
+  nextStep,
+} from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
+import { hasFullChecks } from "../../domain/manifests.ts";
 import { taskDir, taskDirLink } from "../../domain/taskDirs.ts";
+import { checkRuns } from "../application/checkRuns.ts";
 import { events } from "../application/events.ts";
+import { manifests } from "../application/manifests.ts";
+import { projects } from "../application/projects.ts";
 import { SESSION_START_STATE, type SessionStartInfo, sessions } from "../application/sessions.ts";
 import type { ClaudeStart } from "../infra/claude/background.ts";
 import { env } from "../infra/env.ts";
@@ -21,10 +31,25 @@ export interface StepInput extends WorktreeTask {
 }
 
 export async function startStep(input: StepInput): Promise<NextResult> {
-  const { task, state } = input;
-  const step = nextStep(state);
-  const claude = await startSession(input, step === NEXT_STEP.none);
+  const { task, state, taskWorktree } = input;
+  const fullChecksExist = await worktreeHasFullChecks(taskWorktree);
+  const step = nextStep({ state, hasFullChecks: fullChecksExist });
+  const claude = await startStepWork(input, step);
   return { ok: true, task: task.task, step, claude };
+}
+
+async function startStepWork(input: StepInput, step: NextStep): Promise<SessionStartInfo> {
+  if (step !== NEXT_STEP.check) return await startSession(input, step === NEXT_STEP.none);
+  const { taskWorktree, task, state } = input;
+  const sha = state.gates.at(-1);
+  if (sha !== undefined) await checkRuns.start({ id: task.task, sha, taskWorktree });
+  return { session: workerStart(input).name, state: SESSION_START_STATE.skipped };
+}
+
+export async function worktreeHasFullChecks(taskWorktree: string): Promise<boolean> {
+  const { project } = await projects.get(taskWorktree);
+  const manifest = await manifests.get(project.mainDir, taskWorktree);
+  return hasFullChecks(manifest);
 }
 
 export function workerStart(input: WorktreeTask): ClaudeStart {

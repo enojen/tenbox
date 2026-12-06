@@ -5,6 +5,7 @@ import { taskDirLink } from "../../domain/taskDirs.ts";
 import { events } from "../application/events.ts";
 import { getWorktreeHead } from "./done.ts";
 import { findTaskText } from "./hook.ts";
+import { worktreeHasFullChecks } from "./next.ts";
 import { getWorktreeTask } from "./record.ts";
 import type { StatusResult } from "./results.ts";
 
@@ -14,11 +15,12 @@ export async function showStatus(id: TaskId): Promise<StatusResult> {
   const worktreeHead = await getWorktreeHead(taskWorktree);
   const state = foldEvents(logged);
   const taskText = await findTaskText(task);
-  const taskState = { ...worktreeHead, task: id, state, taskText };
+  const hasFullChecks = await worktreeHasFullChecks(taskWorktree);
+  const taskState = { ...worktreeHead, task: id, state, taskText, hasFullChecks };
   return {
     ok: true,
     task: id,
-    step: nextStep(state),
+    step: nextStep(taskState),
     missing: gateGaps(taskState),
     card: openCard(state),
     context: sessionStartContext(taskState),

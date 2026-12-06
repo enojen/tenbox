@@ -4,7 +4,7 @@ import { eventLogDir, eventLogFile } from "../../domain/events.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
 import { type FakeClaude, makeFakeClaude, tenbox } from "../test/cli.ts";
-import { readEventLog } from "../test/helpers.ts";
+import { readEventLog, waitFor } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
 
 const USAGE_EXIT = 2;
@@ -71,12 +71,31 @@ async function writeEveryRecord(): Promise<void> {
   await run(["record", "note", "T-1", "--text", "ready"]);
 }
 
+async function addFullCheck(): Promise<void> {
+  await files.write(
+    path.join(taskWorktree, ".tenbox", "override.yaml"),
+    'checks:\n  fast:\n    unit: "true"\n  full:\n    e2e: "true"\n',
+  );
+}
+
+const fullChecks = async () => {
+  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
+  return logged.filter((event) => event?.type === "check.finished" && event.tier === "full");
+};
+
+const settledFullCheck = () =>
+  waitFor(async () => {
+    const [finished] = await fullChecks();
+    return finished;
+  });
+
 const gateEvents = async () => {
   const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
   return logged.filter((event) => event?.type === "gate.passed");
 };
 
-test("with every record it pushes the branch, writes gate.passed at HEAD and starts the pr-worker", async () => {
+test("with every record it pushes the branch, writes gate.passed at HEAD and starts the check run in the background", async () => {
+  await addFullCheck();
   await writeEveryRecord();
   const sha = await head();
 
@@ -84,18 +103,46 @@ test("with every record it pushes the branch, writes gate.passed at HEAD and sta
 
   const pushed = await pushedHead();
   const gates = await gateEvents();
-  const calls = await claude.calls();
   expect(done.exitCode).toBe(0);
+  expect(done.json).toEqual({
+    ok: true,
+    task: "T-1",
+    step: "check",
+    claude: { session: "tenbox-T-1", state: "skipped" },
+  });
+  expect(pushed).toBe(sha);
+  expect(gates).toEqual([expect.objectContaining({ sha, task: "T-1" })]);
+  expect(done.err).not.toContain("warning");
+  const settled = await settledFullCheck();
+  expect(settled).toMatchObject({ tier: "full", sha, ok: true });
+  const log = path.join(taskWorktree, ".tenbox", `check-run-${sha}.log`);
+  const logged = await waitFor(async () => {
+    const text = await files.read(log);
+    return text?.includes("pr-worker") ? text : undefined;
+  });
+  expect(logged).toContain('"step": "pr-worker"');
+  const calls = await waitFor(async () => {
+    const found = await claude.calls();
+    return found.some((call) => call.args[0] === "--bg") ? found : undefined;
+  });
+  expect(calls.at(-1)?.args).toEqual(expect.arrayContaining(["--bg", "--", "/tenbox:tenbox T-1"]));
+});
+
+test("on a project without a full check it starts the pr-worker and no check run", async () => {
+  await writeEveryRecord();
+
+  const done = await run(["done", "T-1"]);
+
+  const calls = await claude.calls();
   expect(done.json).toEqual({
     ok: true,
     task: "T-1",
     step: "pr-worker",
     claude: { session: "tenbox-T-1", state: "started" },
   });
-  expect(pushed).toBe(sha);
-  expect(gates).toEqual([expect.objectContaining({ sha, task: "T-1" })]);
   expect(calls.at(-1)?.args).toEqual(expect.arrayContaining(["--bg", "--", "/tenbox:tenbox T-1"]));
-  expect(done.err).not.toContain("warning");
+  const finished = await fullChecks();
+  expect(finished).toEqual([]);
 });
 
 test("without records and with a dirty worktree it is gate-refused with the missing list", async () => {
@@ -180,7 +227,7 @@ test("a full check after the green fast check at HEAD does not hide it from the 
   const done = await run(["done", "T-1"]);
 
   expect(full.json).toMatchObject({ ok: false, tier: "full" });
-  expect(done.json).toMatchObject({ ok: true, step: "pr-worker" });
+  expect(done.json).toMatchObject({ ok: true, step: "worker" });
 });
 
 test("a review before the last gate.passed does not count for the next gate", async () => {
@@ -195,14 +242,16 @@ test("a review before the last gate.passed does not count for the next gate", as
 });
 
 test("without an intent and a note it passes with a warning on stderr", async () => {
+  await addFullCheck();
   await run(["check", "T-1"]);
   await writeReview();
   await run(["try", "write", "T-1", "--none", "--reason", "no HTTP change"]);
 
   const done = await run(["done", "T-1"]);
 
-  expect(done.json).toMatchObject({ ok: true, step: "pr-worker" });
+  expect(done.json).toMatchObject({ ok: true, step: "check" });
   expect(done.err).toContain("tenbox done: warning: missing intent, note");
+  await settledFullCheck();
 });
 
 test("a failed push stops the gate before gate.passed", async () => {

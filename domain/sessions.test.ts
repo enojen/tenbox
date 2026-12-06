@@ -25,6 +25,7 @@ const empty: FoldedState = {
   proofs: [],
   lastCheck: null,
   lastFastCheck: null,
+  lastFullCheck: null,
   lastNote: null,
   tryRecord: null,
   reviews: [],
@@ -37,7 +38,7 @@ const empty: FoldedState = {
 const head = "abc";
 const taskText = { title: "Cancel a booking", description: "A cancelled booking frees its slot." };
 const context = (state: FoldedState, clean = true) =>
-  sessionStartContext({ task: id, state, head, clean, taskText });
+  sessionStartContext({ task: id, state, head, clean, taskText, hasFullChecks: true });
 const intent = { goal: "Cancel a booking", behaviours: ["frees the slot"], new_files: ["a.ts"] };
 const proof = { behaviour: "frees the slot", file: "a.test.ts", test: "t", failure: "f" };
 
@@ -127,7 +128,14 @@ test("the context shows each record, and the next step follows the first gap", (
 
 test("the context says when the task has no description, or could not be read", () => {
   const firstLines = (text: TaskTextState) =>
-    sessionStartContext({ task: id, state: empty, head, clean: true, taskText: text })
+    sessionStartContext({
+      task: id,
+      state: empty,
+      head,
+      clean: true,
+      taskText: text,
+      hasFullChecks: true,
+    })
       .split("\n")
       .slice(0, 2);
   expect(firstLines({ title: "Cancel a booking", description: null })).toEqual([
@@ -165,10 +173,62 @@ test("after the proofs the next step follows the gaps of the gate, then the gate
   expect(context(noted)).toContain("- frees the slot (proved)");
 });
 
-test("after a gate.passed the next step opens the PR, and after a later pr.opened there is none", () => {
+const fullAtHead: LastCheck = { sha: head, tier: "full", ok: true, summary: "green" };
+
+test("after a gate.passed the next step is the check run, then the PR, then none after a pr.opened", () => {
   const gated: FoldedState = { ...empty, gates: [head] };
-  expect(lastLine(gated)).toBe("Next step: open the PR: tenbox pr TEN-1");
-  expect(lastLine({ ...gated, pullRequestSinceGate: true })).toBe(
+  expect(lastLine(gated)).toBe(
+    `Next step: wait for the full check on a clean clone of ${head}: tenbox next TEN-1 starts it again`,
+  );
+  const checked = { ...gated, lastFullCheck: fullAtHead };
+  expect(lastLine(checked)).toBe("Next step: open the PR: tenbox pr TEN-1");
+  expect(lastLine({ ...checked, pullRequestSinceGate: true })).toBe(
     "Next step: none: the PR is open and waits for the user",
   );
+});
+
+test("after a red full check at the sha of the last gate the next step is to fix it, then the gaps of the gate", () => {
+  const green: LastCheck = { sha: head, tier: "fast", ok: true, summary: "all pass" };
+  const red: LastCheck = { sha: head, tier: "full", ok: false, summary: "e2e: failed with exit 1" };
+  const gated: FoldedState = {
+    ...empty,
+    intent,
+    proofs: [proof],
+    lastCheck: red,
+    lastFastCheck: green,
+    lastFullCheck: red,
+    tryRecord: { none: true, reason: "a CLI" },
+    lastNote: "done",
+    gates: [head],
+  };
+  expect(lastLine(gated)).toBe(
+    `Next step: fix the failed full check at ${head} first: e2e: failed with exit 1`,
+  );
+  expect(lastLine(gated, false)).toBe(
+    "Next step: commit the changes: the gate needs a clean task worktree",
+  );
+  const fixed = sessionStartContext({
+    task: id,
+    state: gated,
+    head: "def",
+    clean: true,
+    taskText,
+    hasFullChecks: true,
+  });
+  expect(fixed.split("\n").at(-1)).toBe(
+    "Next step: run the fast checks at HEAD until they pass: tenbox check TEN-1",
+  );
+});
+
+test("after a gate.passed on a project without a full check the next step opens the PR", () => {
+  const gated: FoldedState = { ...empty, gates: [head] };
+  const text = sessionStartContext({
+    task: id,
+    state: gated,
+    head,
+    clean: true,
+    taskText,
+    hasFullChecks: false,
+  });
+  expect(text.split("\n").at(-1)).toBe("Next step: open the PR: tenbox pr TEN-1");
 });

@@ -16,7 +16,7 @@ server (it is the separate repo Tenport now). The new flow of `tenbox-new-flow-2
 is being built; read its "Log" first.
 
 What exists now: the commands `start` (worktree, task dir, setup, `claude --bg` with the Tenbox
-plugin, the agent `tenbox:worker` and the prompt `/tenbox:tenbox <id>`), `check`, `close` (the
+plugin, the agent `tenbox:worker` and the prompt `/tenbox:tenbox <id>`), `check`, `check-run`, `close` (the
 cleanup), `attach`, `record`, `proof`, `try write`, `hook session-start`, `hook session-end`, `hook subagent-stop`, `hook pre-tool-use`, `status`,
 `ask`, `answer`, `task show`, `pr`, `done`, `next`, `agent add`, `agent login` and `report`; the Tenport events
 `task.started`, `check.finished`, `task.closed`, `session.started`, `session.stopped`, `intent.written`,
@@ -76,6 +76,7 @@ One name per concept, in code, docs, prompts and JSON. Code names in brackets.
 | PR | The GitHub pull request of one task, found by its branch; Tenport opens it when `tenbox pr` asks (`POST /pull-requests`), `tenbox close` asks `gh` whether it is merged (`PullRequestView`, `PullRequest`). |
 | role | A Tenbox agent file in `agents/`, an agent of the plugin: worker (`tenbox:worker`, the main session of a task), reviewer (`tenbox:reviewer`, a subagent that ends with a JSON block) (`PLUGIN_AGENT`). |
 | review | What the reviewer returns and `review.finished` keeps: `items` to fix (`file`, `lines` when known, `reason`), `new_words` (`word`, `meaning`) and `findings` outside the task (`title`, `why`, `what`, `done`); `sha` is the `HEAD` of the task worktree when the hook wrote it; `agent` is the `agent_id` of the reviewer, and the fold keeps one review per `agent`; `text` holds the reviewer's message when it has no JSON block of that shape (`Review`, `reviewOfMessage`). |
+| check run | The full tier on a clean clone of one pushed sha, after `gate.passed`: `tenbox check-run <id> --sha <sha>` clones the project at that sha into a temporary directory, runs the manifest setup and the full checks there, writes `check.finished { tier: full, sha, ok, summary }`, removes the clone and then does what `tenbox next` does. `tenbox done` and `tenbox next` start it in the background for the step `check`, with its output in `check-run-<sha>.log` in the task dir (`checkRuns`, `runCheckRun`). |
 | command | One tenbox CLI command, the first word after `tenbox`: `start`, `check`, `close` ...; its name is its key in the command table of `cli/main.ts` (`COMMANDS`). |
 | agent | A coding agent of the user and its account in Tenport: kind `claude-code`, a name, and the claude.ai login that its runs use. `tenbox agent add <name>` adds one, the first is the default; `tenbox agent login [<name>]` sends `~/.claude/.credentials.json` to it, and Tenport writes it to the Secret `agent-<agent id>` and never gives it back (`agents`). |
 | session | A background Claude Code session of one task (`claude --bg` in the task worktree, with `--plugin-dir` the tenbox checkout, `--agent tenbox:worker` and the prompt `/tenbox:tenbox <id>`), named by `names.session`; `tenbox start` and `tenbox next` start it, `attach` opens the newest, `close` stops them (`sessions`). |
