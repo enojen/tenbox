@@ -201,7 +201,9 @@ session in the app.
 **CI runners.** The self-hosted CI runner shares the cluster's node for now. A CI job can
 become a Job on the cluster later, so that nothing runs all day.
 
-**What a project needs:** `tenbox.yaml` and its origin on GitHub. The secrets live in the
+**What a project needs:** `tenbox.yaml`, its origin on GitHub, and the GitHub App installed on
+that repository (GitHub, Settings, Applications, the App, Repository access); without it the
+tracker answers `HTTP 409: the GitHub App is not installed on <owner>/<repo>`. The secrets live in the
 cluster: the login, one GitHub token that reads every project, the tracker key.
 
 **Limits.** Compute scales with the number of tasks; the subscription does not. Four
