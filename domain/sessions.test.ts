@@ -32,6 +32,7 @@ const empty: FoldedState = {
   lastNote: null,
   tryRecord: null,
   tryRuns: [],
+  runtimeFailures: [],
   reviews: [],
   gates: [],
   cards: [],
@@ -253,9 +254,45 @@ test("with scenarios the context lists them and the Try runs, and after a green 
   expect(context(gated)).toContain("Try: 2 scenarios, no Try run yet");
   const ran: FoldedState = { ...gated, tryRuns: [{ sha: head, ok: false, errors: ["e1", "e2"] }] };
   expect(context(ran)).toContain("Try: 2 scenarios, last run failed with 2 errors");
-  expect(lastLine(ran)).toBe("Next step: open the PR: tenbox pr TEN-1");
+  expect(lastLine(ran)).toBe(
+    "Next step: fix the errors of the Try run first, then pass the gate again: e1; e2",
+  );
   const green: FoldedState = { ...gated, tryRuns: [{ sha: head, ok: true, errors: [] }] };
   expect(context(green)).toContain("Try: 2 scenarios, last run green");
+});
+
+test("the context lists each Try run with its errors and each runtime.failed with its reason", () => {
+  const gated: FoldedState = {
+    ...empty,
+    tryRecord: { scenarios: ["s"] },
+    gates: [head],
+    lastFullCheck: fullAtHead,
+    tryRuns: [
+      { sha: "old", ok: false, errors: ["e1", "e2"] },
+      { sha: head, ok: true, errors: [] },
+    ],
+    runtimeFailures: [{ sha: "older", reason: "Docker is not running" }],
+  };
+  const lines = context(gated).split("\n");
+  expect(lines).toContain("Try run at old: failed");
+  expect(lines).toContain("- e1");
+  expect(lines).toContain("- e2");
+  expect(lines).toContain(`Try run at ${head}: green`);
+  expect(lines).toContain("Runtime failed at older: Docker is not running");
+});
+
+test("after a runtime.failed at the gate the next step names the reason and says to fix it or ask", () => {
+  const failed: FoldedState = {
+    ...empty,
+    tryRecord: { scenarios: ["s"] },
+    gates: [head],
+    lastFullCheck: fullAtHead,
+    runtimeFailures: [{ sha: head, reason: "compose.yaml is not supported: volumes" }],
+  };
+  const step = lastLine(failed);
+  expect(step).toContain("compose.yaml is not supported: volumes");
+  expect(step).toContain("tenbox ask TEN-1");
+  expect(step).toContain("fix it when the cause is in the project");
 });
 
 test("the try agent has a name and a prompt with the task id and the address", () => {

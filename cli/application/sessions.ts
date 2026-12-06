@@ -6,6 +6,7 @@ import {
   type ClaudeRun,
   type ClaudeStart,
   claude,
+  isBusy,
 } from "../infra/claude/background.ts";
 import { files } from "../infra/files.ts";
 import { log } from "../infra/log.ts";
@@ -42,7 +43,7 @@ interface SessionEnsureInput extends SessionStartInput {
   enabled: boolean;
 }
 
-export const sessions = { ensure, start, attach, stop };
+export const sessions = { ensure, start, attach, stop, anyRunning };
 
 async function ensure(input: SessionEnsureInput): Promise<SessionStartInfo> {
   const { target, enabled } = input;
@@ -55,7 +56,14 @@ async function ensure(input: SessionEnsureInput): Promise<SessionStartInfo> {
   return await start(input);
 }
 
+async function anyRunning(targets: SessionTarget[]): Promise<boolean> {
+  const found = await Promise.all(targets.map(findBackground));
+  return found.some((listed) => listed.some(isBusy));
+}
+
 async function findBackground(target: SessionTarget): Promise<BackgroundSession[]> {
+  const exists = await files.isDir(target.taskWorktree);
+  if (!exists) return [];
   const claudeRun = await findRun(target);
   if (claudeRun === null) return [];
   return await claude.listBackground(claudeRun);

@@ -29,6 +29,7 @@ import {
   reviewFinished,
   reviewItemLine,
   reviewOfMessage,
+  runtimeFailed,
   sessionStarted,
   sessionStopped,
   type TenportEventBody,
@@ -140,6 +141,7 @@ test("the fold of no events is empty", () => {
     lastNote: null,
     tryRecord: null,
     tryRuns: [],
+    runtimeFailures: [],
     reviews: [],
     gates: [],
     cards: [],
@@ -175,6 +177,7 @@ test("the fold keeps the last intent, every decision and proof, the last check a
     lastNote: "n2",
     tryRecord: { none: true, reason: "a CLI" },
     tryRuns: [],
+    runtimeFailures: [],
     reviews: [{ items: [], new_words: [], findings: [] }],
     gates: ["a1", sha],
     cards: [],
@@ -487,7 +490,23 @@ test("the next step is try after a green full check with scenarios, until a Try 
   expect(stepOf([gate, fullCheck(false), scenarios])).toBe("worker");
   expect(stepOf([gate, scenarios])).toBe("check");
   expect(stepOf([gate, green, scenarios, tryRun(sha, true)])).toBe("pr-worker");
-  expect(stepOf([gate, green, scenarios, tryRun(sha, false, ["e"])])).toBe("pr-worker");
+});
+
+test("the next step is worker after a first red Try run at the gate sha", () => {
+  const first = [gate, fullCheck(true), scenarioRecord(["s"]), tryRun(sha, false, ["e"])];
+  expect(stepOf(first)).toBe("worker");
+  expect(stepOf([...first, pullRequest])).toBe("none");
+});
+
+test("the next step is pr-worker after a second red Try run and after a green one", () => {
+  const other = { ...gate, id: "019a-gate-2", sha: "other" };
+  const scenarios = scenarioRecord(["s"]);
+  const secondRun = [
+    ...[gate, fullCheck(true), scenarios, tryRun(sha, false, ["e1"])],
+    ...[other, fullCheck(true, "other"), tryRun("other", false, ["e2"])],
+  ];
+  expect(stepOf(secondRun)).toBe("pr-worker");
+  expect(stepOf([gate, fullCheck(true), scenarios, tryRun(sha, true)])).toBe("pr-worker");
 });
 
 test("a second gate gets a second Try run, and a third never starts", () => {
@@ -500,4 +519,29 @@ test("a second gate gets a second Try run, and a third never starts", () => {
   const third = { ...gate, id: "019a-gate-3", sha: "third" };
   const secondRun = [...second, tryRun("other", false, ["e"]), third, fullCheck(true, "third")];
   expect(stepOf(secondRun)).toBe("pr-worker");
+});
+
+const runtimeFailure = (at: string, reason = "docker is not running") =>
+  logged(runtimeFailed({ ...task, sha: at, reason }));
+
+test("the fold keeps each runtime.failed with its sha and reason, and it is no Try run", () => {
+  const state = foldEvents([runtimeFailure("a1", "r1"), runtimeFailure("b2", "r2")]);
+  expect(state.runtimeFailures).toEqual([
+    { sha: "a1", reason: "r1" },
+    { sha: "b2", reason: "r2" },
+  ]);
+  expect(state.tryRuns).toEqual([]);
+});
+
+test("a runtime.failed is read from the event log", () => {
+  const failed = { ...stamp, ...runtimeFailed({ ...task, sha, reason: "r" }) };
+  expect(readLoggedEvent(JSON.stringify(failed))).toEqual(failed);
+});
+
+test("the next step is worker after a runtime.failed at the gate sha, and try after a new gate", () => {
+  const other = { ...gate, id: "019a-gate-2", sha: "other" };
+  const failed = [gate, fullCheck(true), scenarioRecord(["s"]), runtimeFailure(sha)];
+  expect(stepOf(failed)).toBe("worker");
+  expect(stepOf([...failed, other, fullCheck(true, "other")])).toBe("try");
+  expect(stepOf([...failed, runtimeFailure("another")])).toBe("worker");
 });

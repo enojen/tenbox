@@ -16,6 +16,8 @@ import {
   openCard,
   type Review,
   reviewItemLine,
+  type TryFailure,
+  tryFailureAtGate,
   unprovedBehaviours,
 } from "./events.ts";
 import type { TaskId } from "./ids.ts";
@@ -149,6 +151,7 @@ export function sessionStartContext(taskState: TaskState): string {
     checkLine(state.lastCheck),
     `Last note: ${state.lastNote ?? "none"}`,
     tryLine(state),
+    ...tryOutcomeLines(state),
     ...reviewLines(state.reviews),
     runningSessionsLine(state.runningSessions),
     ...cardLines(state),
@@ -165,6 +168,17 @@ function tryLine(state: FoldedState): string {
   if (last === undefined) return `Try: ${count}, no Try run yet`;
   const result = last.ok ? "green" : `failed with ${last.errors.length} errors`;
   return `Try: ${count}, last run ${result}`;
+}
+
+function tryOutcomeLines(state: FoldedState): string[] {
+  const runs = state.tryRuns.flatMap((run) => [
+    `Try run at ${run.sha}: ${run.ok ? "green" : "failed"}`,
+    ...run.errors.map((error) => `- ${error}`),
+  ]);
+  const failures = state.runtimeFailures.map(
+    (failure) => `Runtime failed at ${failure.sha}: ${failure.reason}`,
+  );
+  return [...runs, ...failures];
 }
 
 function taskTextLines(task: TaskId, taskText: TaskTextState): string[] {
@@ -233,6 +247,8 @@ function workerNextStep(taskState: TaskState): string {
   if (step === NEXT_STEP.none) return "none: the PR is open and waits for the user";
   const failed = failedFullCheckAtGate(taskState);
   if (failed !== null) return failedFullCheckStep(failed);
+  const failedTry = tryFailureAtHead(taskState);
+  if (failedTry !== null) return failedTryStep({ task, failure: failedTry });
   const [gap] = gateGaps(taskState);
   if (gap === undefined) return `pass the gate: tenbox done ${task}`;
   return gapStep(taskState, gap);
@@ -244,6 +260,24 @@ function checkRunStep(state: FoldedState, task: string): string {
 
 function tryStep(state: FoldedState, task: string): string {
   return `wait for the Try on ${state.gates.at(-1)}: tenbox next ${task} starts it again`;
+}
+
+function tryFailureAtHead(taskState: TaskState): TryFailure | null {
+  const { state, head, clean } = taskState;
+  if (!clean || head !== state.gates.at(-1)) return null;
+  return tryFailureAtGate(state);
+}
+
+interface FailedTry {
+  task: TaskId;
+  failure: TryFailure;
+}
+
+function failedTryStep(failedTry: FailedTry): string {
+  const { task, failure } = failedTry;
+  if ("errors" in failure)
+    return `fix the errors of the Try run first, then pass the gate again: ${failure.errors.join("; ")}`;
+  return `the project runtime could not start (${failure.reason}): fix it when the cause is in the project, for example compose.yaml, then pass the gate again; else ask the user: tenbox ask ${task} --question Q, for example when Docker is not running`;
 }
 
 function failedFullCheckStep(failed: LastCheck): string {
