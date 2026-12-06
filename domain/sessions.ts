@@ -22,12 +22,30 @@ import type { TaskId } from "./ids.ts";
 import { fillNameTemplate, type Names } from "./manifests.ts";
 import { jsons } from "./utils.ts";
 
-export const PLUGIN_AGENT = { worker: "tenbox:worker", reviewer: "tenbox:reviewer" } as const;
+export const PLUGIN_AGENT = {
+  worker: "tenbox:worker",
+  reviewer: "tenbox:reviewer",
+  try: "tenbox:try",
+} as const;
 
 export const WORKER_PROMPT_COMMAND = "/tenbox:tenbox";
 
 export function sessionName(names: Names, id: TaskId): string {
   return fillNameTemplate(names.session, id);
+}
+
+export function trySessionName(names: Names, id: TaskId): string {
+  return `${sessionName(names, id)}-try`;
+}
+
+export interface TryPromptInput {
+  task: TaskId;
+  address: string;
+}
+
+export function tryPrompt(input: TryPromptInput): string {
+  const { task, address } = input;
+  return `Try the running project of task ${task} at ${address}. Run \`tenbox try show ${task}\` first.`;
 }
 
 const SessionStartInputSchema = z.looseObject({
@@ -130,12 +148,23 @@ export function sessionStartContext(taskState: TaskState): string {
     ...listLines("Decisions", state.decisions),
     checkLine(state.lastCheck),
     `Last note: ${state.lastNote ?? "none"}`,
-    `Try: ${state.tryRecord === null ? "not written" : `no Try: ${state.tryRecord.reason}`}`,
+    tryLine(state),
     ...reviewLines(state.reviews),
     runningSessionsLine(state.runningSessions),
     ...cardLines(state),
     `Next step: ${workerNextStep(taskState)}`,
   ].join("\n");
+}
+
+function tryLine(state: FoldedState): string {
+  const { tryRecord } = state;
+  if (tryRecord === null) return "Try: not written";
+  if (!("scenarios" in tryRecord)) return `Try: no Try: ${tryRecord.reason}`;
+  const count = `${tryRecord.scenarios.length} scenarios`;
+  const last = state.tryRuns.at(-1);
+  if (last === undefined) return `Try: ${count}, no Try run yet`;
+  const result = last.ok ? "green" : `failed with ${last.errors.length} errors`;
+  return `Try: ${count}, last run ${result}`;
 }
 
 function taskTextLines(task: TaskId, taskText: TaskTextState): string[] {
@@ -199,6 +228,7 @@ function workerNextStep(taskState: TaskState): string {
   if (openCard(state) !== null) return "none: a decision card is open and waits for an answer";
   const step = nextStep(taskState);
   if (step === NEXT_STEP.check) return checkRunStep(state, task);
+  if (step === NEXT_STEP.try) return tryStep(state, task);
   if (step === NEXT_STEP.pullRequestWorker) return `open the PR: tenbox pr ${task}`;
   if (step === NEXT_STEP.none) return "none: the PR is open and waits for the user";
   const failed = failedFullCheckAtGate(taskState);
@@ -210,6 +240,10 @@ function workerNextStep(taskState: TaskState): string {
 
 function checkRunStep(state: FoldedState, task: string): string {
   return `wait for the full check on a clean clone of ${state.gates.at(-1)}: tenbox next ${task} starts it again`;
+}
+
+function tryStep(state: FoldedState, task: string): string {
+  return `wait for the Try on ${state.gates.at(-1)}: tenbox next ${task} starts it again`;
 }
 
 function failedFullCheckStep(failed: LastCheck): string {
@@ -225,7 +259,7 @@ function gapStep(taskState: TaskState, gap: GateGap): string {
     [GATE_GAP.cleanWorktree]: "commit the changes: the gate needs a clean task worktree",
     [GATE_GAP.fastCheck]: `run the fast checks at HEAD until they pass: tenbox check ${task}`,
     [GATE_GAP.review]: `review the diff with the reviewer subagent ${PLUGIN_AGENT.reviewer}`,
-    [GATE_GAP.try]: `write Try: tenbox try write ${task} --none --reason R`,
+    [GATE_GAP.try]: `write Try: tenbox try write ${task} --scenario S... | --none --reason R`,
     [GATE_GAP.note]: `write a note: tenbox record note ${task} --text T`,
   };
   return steps[gap];

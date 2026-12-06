@@ -27,3 +27,12 @@ export function fakeTool(name: string, fake: FakeTool): void {
 export function clearFakeTools(): void {
   fakes.clear();
 }
+
+export function fakeDocker(answer: FakeTool = () => ({})): string[][] {
+  const calls: string[][] = [];
+  fakeTool("docker", (args) => {
+    calls.push(args);
+    return answer(args);
+  });
+  return calls;
+}

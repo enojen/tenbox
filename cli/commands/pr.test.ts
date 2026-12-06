@@ -5,6 +5,7 @@ import { eventLogDir, eventLogFile } from "../../domain/events.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
 import { tenbox } from "../test/cli.ts";
+import { writeTaskEvent } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
 import {
   type FakeTenport,
@@ -284,4 +285,50 @@ test("without an id it is a usage error", async () => {
 
   expect(run.exitCode).toBe(USAGE_EXIT);
   expect(run.json).toMatchObject({ code: "usage" });
+});
+
+async function tryDescription(): Promise<string> {
+  await tenbox(["pr", "T-1"], taskWorktree, env);
+  return SentPullRequestSchema.parse(pullRequests()[0]?.body).description;
+}
+
+async function writeScenarios(): Promise<void> {
+  const scenarios = ["--scenario", "list the items", "--scenario", "add an item"];
+  await tenbox(["try", "write", "T-1", ...scenarios], taskWorktree);
+}
+
+test("the Try section lists the scenarios and says that no Try run happened", async () => {
+  await writeScenarios();
+  await writeGateAtHead();
+
+  const description = await tryDescription();
+
+  expect(description).toContain(
+    "## Try\n\nScenarios:\n- list the items\n- add an item\n\nNo Try run was recorded.\n\n## Review",
+  );
+});
+
+async function writeTryRun(run: { ok: boolean; errors: string[] }): Promise<void> {
+  await writeScenarios();
+  await writeGateAtHead();
+  const sha = await head();
+  await writeTaskEvent(taskWorktree, { id: "019a-try-1", type: "try.finished", ...run, sha });
+}
+
+test("the Try section shows the errors of a red Try run", async () => {
+  await writeTryRun({ ok: false, errors: ["POST /items gives 500", "e2"] });
+
+  const description = await tryDescription();
+
+  expect(description).toContain(
+    "Scenarios:\n- list the items\n- add an item\n\nTry run: failed with 2 errors:\n- POST /items gives 500\n- e2\n\n## Review",
+  );
+});
+
+test("the Try section shows a green Try run", async () => {
+  await writeTryRun({ ok: true, errors: [] });
+
+  const description = await tryDescription();
+
+  expect(description).toContain("Try run: green.\n\n## Review");
 });

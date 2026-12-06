@@ -36,6 +36,7 @@ export const git = {
   ensureExcludes,
   hasFileChanges,
   cloneAt,
+  findFileAt,
 };
 
 const GIT_LOCALE = "C";
@@ -167,6 +168,14 @@ async function cloneAt(input: CloneAtInput): Promise<void> {
   const { source, dir, sha } = input;
   await run(["clone", "--quiet", "--no-checkout", source, dir], source);
   await run(["checkout", "--quiet", "--detach", sha], dir);
+}
+
+async function findFileAt(dir: string, sha: string, file: string): Promise<string | null> {
+  const exists = await refExists(dir, `${sha}:${file}`);
+  if (!exists) return null;
+  const result = await runRaw(["show", `${sha}:${file}`], dir);
+  if (result.exitCode !== 0) throw gitError(["show", `${sha}:${file}`], result);
+  return result.stdout;
 }
 
 async function fetch(dir: string): Promise<void> {

@@ -3,11 +3,14 @@ import type { FoldedState, LastCheck } from "./events.ts";
 import { taskId } from "./ids.ts";
 import { mergeManifest } from "./manifests.ts";
 import {
+  PLUGIN_AGENT,
   readSessionStartInput,
   readSubagentStopInput,
   sessionName,
   sessionStartContext,
   type TaskTextState,
+  tryPrompt,
+  trySessionName,
 } from "./sessions.ts";
 
 test("sessionName fills the default template and a custom one", () => {
@@ -28,6 +31,7 @@ const empty: FoldedState = {
   lastFullCheck: null,
   lastNote: null,
   tryRecord: null,
+  tryRuns: [],
   reviews: [],
   gates: [],
   cards: [],
@@ -166,7 +170,9 @@ test("after the proofs the next step follows the gaps of the gate, then the gate
   expect(lastLine(checked)).toBe(
     "Next step: review the diff with the reviewer subagent tenbox:reviewer",
   );
-  expect(lastLine(reviewed)).toBe("Next step: write Try: tenbox try write TEN-1 --none --reason R");
+  expect(lastLine(reviewed)).toBe(
+    "Next step: write Try: tenbox try write TEN-1 --scenario S... | --none --reason R",
+  );
   expect(lastLine(tried)).toBe("Next step: write a note: tenbox record note TEN-1 --text T");
   expect(lastLine(noted)).toBe("Next step: pass the gate: tenbox done TEN-1");
   expect(context(noted)).toContain("Try: no Try: a CLI");
@@ -231,4 +237,35 @@ test("after a gate.passed on a project without a full check the next step opens 
     hasFullChecks: false,
   });
   expect(text.split("\n").at(-1)).toBe("Next step: open the PR: tenbox pr TEN-1");
+});
+
+test("with scenarios the context lists them and the Try runs, and after a green full check the next step is the Try", () => {
+  const scenarios = ["list the items", "add an item"];
+  const gated: FoldedState = {
+    ...empty,
+    tryRecord: { scenarios },
+    gates: [head],
+    lastFullCheck: fullAtHead,
+  };
+  expect(lastLine(gated)).toBe(
+    `Next step: wait for the Try on ${head}: tenbox next TEN-1 starts it again`,
+  );
+  expect(context(gated)).toContain("Try: 2 scenarios, no Try run yet");
+  const ran: FoldedState = { ...gated, tryRuns: [{ sha: head, ok: false, errors: ["e1", "e2"] }] };
+  expect(context(ran)).toContain("Try: 2 scenarios, last run failed with 2 errors");
+  expect(lastLine(ran)).toBe("Next step: open the PR: tenbox pr TEN-1");
+  const green: FoldedState = { ...gated, tryRuns: [{ sha: head, ok: true, errors: [] }] };
+  expect(context(green)).toContain("Try: 2 scenarios, last run green");
+});
+
+test("the try agent has a name and a prompt with the task id and the address", () => {
+  expect(PLUGIN_AGENT.try).toBe("tenbox:try");
+  expect(tryPrompt({ task: id, address: "http://localhost:3000" })).toContain("TEN-1");
+  expect(tryPrompt({ task: id, address: "http://localhost:3000" })).toContain(
+    "http://localhost:3000",
+  );
+  expect(tryPrompt({ task: id, address: "http://localhost:3000" })).toContain(
+    "tenbox try show TEN-1",
+  );
+  expect(trySessionName(mergeManifest([]).names, id)).toBe("tenbox-TEN-1-try");
 });

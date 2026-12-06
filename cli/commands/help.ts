@@ -124,13 +124,30 @@ Output: { ok, task, event }; writes the event proof.recorded { behaviour, file, 
 Example:
   tenbox proof TEN-301 --behaviour "a cancelled booking frees its slot" --file src/bookings.test.ts --test "cancel frees the slot" --failure "expected 1 free slot, got 0"`,
 
-  try: `Writes the Try record of the task. In this version only "no Try", with the reason.
+  try: `Try: the running project, called over HTTP by the try agent (agent tenbox:try).
 
-write <id>      --none and --reason R, both required.
+write <id>      --scenario S, once for each scenario: writes try.written { scenarios }
+                --none --reason R, both required: writes try.written { none, reason }
+                Give one of the two forms, never both (usage, exit 2).
+show <id>       Prints what the try agent needs; it needs a gate.passed (else no-gate).
+done <id>       --error E, once for each error found; with no --error the Try is green.
+                Writes try.finished { sha, ok, errors } (once for a sha), runs
+                docker compose -p tenbox-<project>-<id> down, then does what tenbox next does.
 
-Output: { ok, task, event }; writes the event try.written { none, reason }.
+Output of write: { ok, task, event }.
+Output of show: { ok, task, scenarios, address }; address is http://localhost:<port> of the first
+  host port that compose.yaml of the last gate.passed publishes.
+Output of done: the output of tenbox next.
+
+With scenarios, the check run builds the image <project>:<sha> after a green full check, and
+tenbox next, for the step try, starts the project from compose.yaml with docker compose
+-p tenbox-<project>-<id> up -d --wait (the image in place of build) and then the try agent in an
+empty temporary directory. compose.yaml may only have the service keys image, build, environment,
+ports, healthcheck and depends_on, and a service must publish a host port; else it is
+compose-unsupported.
 
 Example:
+  tenbox try write TEN-301 --scenario "list the bookings" --scenario "cancel a booking"
   tenbox try write TEN-301 --none --reason "no HTTP change"`,
 
   task: `Reads the task from the tracker of the project, through Tenport. Tenbox never reads the
@@ -168,7 +185,7 @@ It refuses with gate-refused, and details.missing lists what is missing:
   clean-worktree  the task worktree has uncommitted changes
   fast-check      the last fast check is not green or not at HEAD
   review          no review.finished since the last gate.passed
-  try             no Try record
+  try             no Try record (scenarios, or none with a reason)
 A missing intent or note is a warning on stderr only.
 
 Output: the output of tenbox next.
@@ -181,14 +198,19 @@ Example:
   worker          no gate.passed yet, or the full check of the last gate.passed is red: a worker agent
   check           a gate.passed with no full check.finished for its sha: the check run; only
                   when the manifest has a full check, else the gate leads to pr-worker
-  pr-worker       the full check of the last gate.passed is green and no pr.opened came after it:
-                  the worker agent that opens the PR
+  try             the full check of the last gate.passed is green, the last try.written has
+                  scenarios, fewer than two try.finished exist and none for this sha: the project
+                  and the try agent
+  pr-worker       the full check of the last gate.passed is green (and no Try is due) and no
+                  pr.opened came after it: the worker agent that opens the PR
   none            the PR is open; no session starts
 
 A worker or pr-worker step always starts a new background session (claude --bg with
 /tenbox:tenbox <id>, as tenbox start), also when one is listed. A check step starts
 tenbox check-run <id> --sha <sha> as a background process that outlives this command, with its
-output in <task dir>/check-run-<sha>.log, and returns at once.
+output in <task dir>/check-run-<sha>.log, and returns at once. A try step starts the project
+(docker compose up) and the try agent (claude --bg, agent tenbox:try, session <session name>-try)
+and returns at once; see tenbox help try.
 
 Output: { ok, task, step, claude: { session, state } }; claude.state is started, skipped (step
 none or check) or unavailable.
@@ -200,8 +222,9 @@ Example:
 that sha into a new temporary directory (no untracked files, no node_modules of the task
 worktree), runs the manifest setup there, runs the full checks there as tenbox check does,
 writes the event check.finished { tier: full, sha, ok, summary }, removes the clone and then
-does what tenbox next does. A failure of the clone or of the setup writes a red check.finished
-with the reason in summary. tenbox done and tenbox next start it in the background for the
+does what tenbox next does. When the full checks are green and the last try.written has
+scenarios, it first runs docker build -t <project>:<sha> . in the clone. A failure of the clone,
+of the setup or of the build writes a red check.finished with the reason in summary. tenbox done and tenbox next start it in the background for the
 step check, with its output in <task dir>/check-run-<sha>.log.
 
 Flags:
@@ -216,7 +239,7 @@ Example:
 open decision card and the text that the session-start hook gives a session. Run it in the
 task worktree. It writes nothing.
 
-Output: { ok, task, step, missing, card, context }; step is worker, check, pr-worker or none (as
+Output: { ok, task, step, missing, card, context }; step is worker, check, try, pr-worker or none (as
 tenbox next); missing lists the gaps of the gate (intent, proof, clean-worktree, fast-check,
 review, try, note; see tenbox done); card is the open decision card { card, question, options } or null; context
 is the same text as the additionalContext of tenbox hook session-start. It has a line

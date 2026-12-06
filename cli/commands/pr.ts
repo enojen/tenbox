@@ -10,6 +10,7 @@ import {
   type Proof,
   type Review,
   reviewItemLine,
+  type TryRun,
 } from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
 import { taskDirLink } from "../../domain/taskDirs.ts";
@@ -54,7 +55,7 @@ function pullRequestDescription(state: FoldedState): string {
     section("Decisions", listLines(state.decisions, "No decision was recorded.")),
     section("Proofs", listLines(state.proofs.map(proofLine), "No proof was recorded.")),
     section("New words", listLines(newWords(state).map(newWordLine), "No new words.")),
-    section("Try", [tryLine(state)]),
+    section("Try", tryLines(state)),
     section("Review", reviewLines(state.reviews)),
   ].join("\n\n");
 }
@@ -117,9 +118,17 @@ function findingLine(finding: Finding): string {
   return `${title}. Why: ${why} What: ${what} Done when: ${done}`;
 }
 
-function tryLine(state: FoldedState): string {
+function tryLines(state: FoldedState): string[] {
   const { tryRecord } = state;
-  return tryRecord === null ? "No Try record was written." : `No Try: ${tryRecord.reason}`;
+  if (tryRecord === null) return ["No Try record was written."];
+  if (!("scenarios" in tryRecord)) return [`No Try: ${tryRecord.reason}`];
+  return ["Scenarios:", ...bullets(tryRecord.scenarios), "", ...tryRunLines(state.tryRuns.at(-1))];
+}
+
+function tryRunLines(run: TryRun | undefined): string[] {
+  if (run === undefined) return ["No Try run was recorded."];
+  if (run.ok) return ["Try run: green."];
+  return [`Try run: failed with ${run.errors.length} errors:`, ...bullets(run.errors)];
 }
 
 function code(text: string): string {

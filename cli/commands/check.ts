@@ -45,15 +45,19 @@ export async function runChecks(input: CheckInput): Promise<CheckResult> {
   return await runTier(run);
 }
 
-export async function runTier(run: TierRun): Promise<CheckResult> {
+async function runTier(run: TierRun): Promise<CheckResult> {
+  const result = await collectTier(run);
+  await saveCheckFinished(run, result);
+  return result;
+}
+
+export async function collectTier(run: TierRun): Promise<CheckResult> {
   const results: CheckOutcome[] = [];
   for (const [name, command] of Object.entries(run.commands)) {
     const checked = await runCheck(run, { name, command });
     results.push(checked);
   }
-  const result = buildResult(run, results);
-  await saveCheckFinished(run, result);
-  return result;
+  return buildResult(run, results);
 }
 
 export async function prepareRun(input: CheckInput): Promise<TierRun> {
