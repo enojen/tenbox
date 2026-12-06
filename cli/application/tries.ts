@@ -9,13 +9,21 @@ import {
 import { composeUnsupportedError } from "../../domain/errors/docker.ts";
 import { errorMessage } from "../../domain/errors/index.ts";
 import type { TaskId } from "../../domain/ids.ts";
-import { taskDirLink, tryComposeFile } from "../../domain/taskDirs.ts";
+import { taskDirLink, tryComposeFile, tryDirLink, tryDirsRoot } from "../../domain/taskDirs.ts";
 import { docker } from "../infra/docker.ts";
+import { env } from "../infra/env.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
 import { projects } from "./projects.ts";
 
-export const tries = { buildImage, startRuntime, stopRuntime, findAddress };
+export const tries = {
+  buildImage,
+  startRuntime,
+  stopRuntime,
+  findAddress,
+  ensureDir,
+  removeDir,
+};
 
 const COMPOSE_FILE = "compose.yaml";
 
@@ -53,6 +61,24 @@ async function startRuntime(target: TryTarget): Promise<string> {
 async function stopRuntime(target: TryTarget): Promise<void> {
   const { project } = await projects.get(target.taskWorktree);
   await docker.composeDown(composeProjectName({ project: project.name, task: target.id }));
+}
+
+async function ensureDir(taskWorktree: string): Promise<string> {
+  const link = tryDirLink(taskDirLink(taskWorktree));
+  const existing = await files.readLink(link);
+  if (existing !== null && (await files.isDir(existing))) return existing;
+  const created = await files.makeUniqueDir(tryDirsRoot(env().tenboxHome));
+  await files.remove(link);
+  await files.symlink(created, link);
+  return created;
+}
+
+async function removeDir(taskWorktree: string): Promise<void> {
+  const link = tryDirLink(taskDirLink(taskWorktree));
+  const existing = await files.readLink(link);
+  if (existing === null) return;
+  await files.remove(existing);
+  await files.remove(link);
 }
 
 async function findAddress(target: TryTarget): Promise<string> {

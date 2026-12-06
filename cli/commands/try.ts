@@ -70,5 +70,6 @@ export async function finishTry(input: TryDoneInput): Promise<NextResult> {
   const body = tryFinished({ ...task, sha: target.sha, ok: errors.length === 0, errors });
   if (!ran) await events.save({ taskDir: taskDirLink(taskWorktree), body });
   await tries.stopRuntime(target);
+  await tries.removeDir(taskWorktree);
   return await startNextStep(id);
 }
