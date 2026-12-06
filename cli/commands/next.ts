@@ -32,8 +32,8 @@ export interface StepInput extends WorktreeTask {
 
 export async function startStep(input: StepInput): Promise<NextResult> {
   const { task, state, taskWorktree } = input;
-  const hasFullChecks = await worktreeHasFullChecks(taskWorktree);
-  const step = nextStep({ state, hasFullChecks });
+  const fullChecksExist = await worktreeHasFullChecks(taskWorktree);
+  const step = nextStep({ state, hasFullChecks: fullChecksExist });
   const claude = await startStepWork(input, step);
   return { ok: true, task: task.task, step, claude };
 }
