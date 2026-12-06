@@ -14,6 +14,7 @@ export interface ClaudeStart {
 
 export interface BackgroundSession {
   id: string;
+  sessionId: string | null;
   cwd: string;
   startedAt: number;
   status: string | null;
@@ -35,6 +36,7 @@ export const claude = {
 const AgentListSchema = z.array(
   z.object({
     id: z.string().optional(),
+    sessionId: z.string().optional(),
     cwd: z.string(),
     kind: z.string(),
     startedAt: z.number(),
@@ -71,9 +73,9 @@ async function listBackground(run: ClaudeRun): Promise<BackgroundSession[]> {
   const result = jsons.check(AgentListSchema, stdout);
   if (!result.ok) throw claudeError("agents", "output is not a session list");
   const sessions: BackgroundSession[] = [];
-  for (const { id, cwd, kind, startedAt, pid, status } of result.value) {
+  for (const { id, sessionId, cwd, kind, startedAt, pid, status } of result.value) {
     if (kind === BACKGROUND && id !== undefined && pid !== undefined && cwd === run.cwd) {
-      sessions.push({ id, cwd, startedAt, status: status ?? null });
+      sessions.push({ id, sessionId: sessionId ?? null, cwd, startedAt, status: status ?? null });
     }
   }
   return sessions;

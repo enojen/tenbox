@@ -29,7 +29,30 @@ import { claudeStart } from "./start.ts";
 export async function startNextStep(id: TaskId): Promise<NextResult> {
   const input = await getStepInput(id);
   const step = await stepOf(input);
-  const running = await agentRuns({ input, step });
+  return await startNextStepOf({ input, step });
+}
+
+export interface StopContinuation {
+  id: TaskId;
+  session: string;
+}
+
+export async function continueAfterStop(stop: StopContinuation): Promise<NextResult | null> {
+  const input = await getStepInput(stop.id);
+  const step = await stepOf(input);
+  if (!startsAgent(step)) return null;
+  return await startNextStepOf({ input, step, ignoring: stop.session });
+}
+
+interface NextStepOf {
+  input: StepInput;
+  step: NextStep;
+  ignoring?: string;
+}
+
+async function startNextStepOf(next: NextStepOf): Promise<NextResult> {
+  const { input, step } = next;
+  const running = await agentRuns(next);
   if (!running) return await startStepOf(input, step);
   const claude = { session: workerStart(input).name, state: SESSION_START_STATE.exists };
   return { ok: true, task: input.task.task, step, claude };
@@ -51,20 +74,18 @@ async function getStepInput(id: TaskId): Promise<StepInput> {
   return { ...worktreeTask, state: foldEvents(logged) };
 }
 
-interface AgentRunsInput {
-  input: StepInput;
-  step: NextStep;
-}
-
-async function agentRuns(runsInput: AgentRunsInput): Promise<boolean> {
-  const { input, step } = runsInput;
+async function agentRuns(next: NextStepOf): Promise<boolean> {
+  const { input, step } = next;
   if (!startsAgent(step)) return false;
   const { task, taskWorktree } = input;
   const tryWorktree = tryDir(env().tenboxHome, task.project, task.task);
-  return await sessions.anyRunning([
+  const targets = [
     { id: task.task, taskWorktree },
     { id: task.task, taskWorktree: tryWorktree },
-  ]);
+  ];
+  return await sessions.anyRunning(
+    next.ignoring === undefined ? { targets } : { targets, ignoring: next.ignoring },
+  );
 }
 
 async function stepOf(input: StepInput): Promise<NextStep> {

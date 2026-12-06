@@ -302,6 +302,12 @@ subagent-stop   for the subagent tenbox:reviewer (agent_type of the input): writ
                 last_assistant_message. Without a block of that shape the lists are empty and
                 text holds the report. Prints {}. Another subagent, or a cwd outside a task
                 worktree, writes nothing.
+stop            goes on with the chain when the worker that passed the gate ends its turn: it
+                does what tenbox next does, without counting its own session as running. It
+                does nothing unless background_tasks is empty, the cwd is inside a task
+                worktree, the last gate.passed is later than the session.started of this
+                session, and the step is worker, pr-worker or try. Prints {}; on its own
+                errors it logs to stderr and exits 0.
 pre-tool-use    for the Bash tool: denies a command line that runs git stash when the cwd
                 is inside a task worktree, with a reason that says how to undo a change with
                 git add -A, git diff --cached and git apply -R --index. Text in quotes does
@@ -315,7 +321,8 @@ Example:
   echo '{"session_id":"s1","source":"startup","cwd":"'$PWD'"}' | tenbox hook session-start
   echo '{"session_id":"s1","reason":"other","cwd":"'$PWD'"}' | tenbox hook session-end
   echo '{"cwd":"'$PWD'","agent_type":"tenbox:reviewer","last_assistant_message":"..."}' | tenbox hook subagent-stop
-  echo '{"cwd":"'$PWD'","tool_input":{"command":"git stash"}}' | tenbox hook pre-tool-use`,
+  echo '{"cwd":"'$PWD'","tool_input":{"command":"git stash"}}' | tenbox hook pre-tool-use
+  echo '{"session_id":"s1","cwd":"'$PWD'","background_tasks":[]}' | tenbox hook stop`,
 };
 
 export type CommandName = keyof typeof COMMAND_TEXTS;
