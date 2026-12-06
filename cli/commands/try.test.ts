@@ -278,3 +278,21 @@ test("try done removes the try directory, also when it runs twice", async () => 
   const left = await files.list(path.join(project.tenboxHome, "try"));
   expect(left).toEqual([]);
 });
+
+test("try done run from the try directory starts the next step and removes the directory", async () => {
+  await setup();
+  await writeTryState();
+  fakeDocker();
+  const claude = await makeFakeClaude(project.root);
+  await tenbox(["next", "T-1"], taskWorktree, claude.env);
+  const [tryStart] = await backgroundStarts(claude);
+  const tryDir = tryStart?.cwd ?? "";
+
+  const run = await tenbox(["try", "done", "T-1"], tryDir, claude.env);
+
+  expect(run.json).toMatchObject({ ok: true, step: "pr-worker", claude: { state: "started" } });
+  const starts = await backgroundStarts(claude);
+  expect(starts).toHaveLength(2);
+  const tryDirExists = await files.isDir(tryDir);
+  expect(tryDirExists).toBe(false);
+});
