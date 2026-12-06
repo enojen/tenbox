@@ -16,6 +16,11 @@
         "hooks": [{ "type": "command", "command": "tenbox hook subagent-stop" }]
       }
     ],
+    "Stop": [
+      {
+        "hooks": [{ "type": "command", "command": "tenbox hook stop" }]
+      }
+    ],
     "PreToolUse": [
       {
         "matcher": "Bash",

@@ -74,6 +74,18 @@ export function readSessionEndInput(text: string): SessionEndInput {
   return readHookInput(SessionEndInputSchema, text);
 }
 
+const StopInputSchema = z.looseObject({
+  session_id: z.string(),
+  cwd: z.string(),
+  background_tasks: z.array(z.unknown()).exactOptional(),
+});
+
+export type StopInput = z.infer<typeof StopInputSchema>;
+
+export function readStopInput(text: string): StopInput {
+  return readHookInput(StopInputSchema, text);
+}
+
 const SubagentStopInputSchema = z.looseObject({
   cwd: z.string(),
   agent_id: z.string().exactOptional(),

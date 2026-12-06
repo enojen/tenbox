@@ -45,6 +45,7 @@ import { fileReport, type ReportDraftInput } from "./commands/report.ts";
 import type { Failure, NextResult, RecordResult } from "./commands/results.ts";
 import { startTask } from "./commands/start.ts";
 import { showStatus } from "./commands/status.ts";
+import { runStopHook } from "./commands/stop.ts";
 import { showTask } from "./commands/task.ts";
 import { finishTry, showTry, writeNoTry, writeScenarios } from "./commands/try.ts";
 import { env } from "./infra/env.ts";
@@ -70,7 +71,7 @@ const PROOF_USAGE = "tenbox proof <id> --behaviour B --file F --test T --failure
 const TRY_USAGE =
   "tenbox try write <id> --scenario S [--scenario S]... | tenbox try write <id> --none --reason R | tenbox try show <id> | tenbox try done <id> [--error E]...";
 const TASK_USAGE = "tenbox task show <id>";
-const HOOK_USAGE = "tenbox hook session-start|session-end|subagent-stop|pre-tool-use";
+const HOOK_USAGE = "tenbox hook session-start|session-end|subagent-stop|pre-tool-use|stop";
 const PR_USAGE = "tenbox pr <id> [--ready]";
 const DONE_USAGE = "tenbox done <id>";
 const NEXT_USAGE = "tenbox next <id>";
@@ -291,6 +292,7 @@ const HOOKS = [
   ["session-end", runSessionEndHook],
   ["subagent-stop", runSubagentStopHook],
   ["pre-tool-use", runPreToolUseHook],
+  ["stop", runStopHook],
 ] as const;
 
 function runTryWrite(id: TaskId, values: Values): Promise<RecordResult> {

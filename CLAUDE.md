@@ -17,7 +17,7 @@ is being built; read its "Log" first.
 
 What exists now: the commands `start` (worktree, task dir, setup, `claude --bg` with the Tenbox
 plugin, the agent `tenbox:worker` and the prompt `/tenbox:tenbox <id>`), `check`, `check-run`, `close` (the
-cleanup), `attach`, `record`, `proof`, `try write`, `try show`, `try done`, `hook session-start`, `hook session-end`, `hook subagent-stop`, `hook pre-tool-use`, `status`,
+cleanup), `attach`, `record`, `proof`, `try write`, `try show`, `try done`, `hook session-start`, `hook session-end`, `hook subagent-stop`, `hook stop`, `hook pre-tool-use`, `status`,
 `ask`, `answer`, `task show`, `pr`, `done`, `next`, `agent add`, `agent login` and `report`; the Tenport events
 `task.started`, `check.finished`, `task.closed`, `session.started`, `session.stopped`, `intent.written`,
 `decision.made`, `note.added`, `proof.recorded`, `try.written`, `try.finished`, `runtime.failed`, `card.opened`, `card.answered`, `review.finished` and
@@ -167,7 +167,7 @@ cli/        tenbox CLI, entry cli/main.ts; cli/args.ts reads the command line
 .claude-plugin/  plugin.json and marketplace.json: the repo root is the Claude Code plugin `tenbox`
 agents/     worker.md, reviewer.md, try.md: the agents of the plugin
 skills/     tenbox/SKILL.md: when and how a session in any project uses tenbox
-hooks/      hooks.json: SessionStart, SessionEnd, SubagentStop of tenbox:reviewer and PreToolUse of Bash, each `tenbox hook <name>`
+hooks/      hooks.json: SessionStart, SessionEnd, SubagentStop of tenbox:reviewer, Stop and PreToolUse of Bash, each `tenbox hook <name>`
 rules/      Biome GritQL plugins of the lint check: rule.grit, bad.ts, good.ts, rule.md;
             rules.test.ts proves each one
 machines/   login/ (the claude.ai login sync from your computer to your agent in Tenport)

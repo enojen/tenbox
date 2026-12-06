@@ -56,9 +56,15 @@ async function ensure(input: SessionEnsureInput): Promise<SessionStartInfo> {
   return await start(input);
 }
 
-async function anyRunning(targets: SessionTarget[]): Promise<boolean> {
-  const found = await Promise.all(targets.map(findBackground));
-  return found.some((listed) => listed.some(isBusy));
+interface RunningQuery {
+  targets: SessionTarget[];
+  ignoring?: string;
+}
+
+async function anyRunning(query: RunningQuery): Promise<boolean> {
+  const found = await Promise.all(query.targets.map(findBackground));
+  const others = found.flat().filter((listed) => listed.sessionId !== query.ignoring);
+  return others.some(isBusy);
 }
 
 async function findBackground(target: SessionTarget): Promise<BackgroundSession[]> {

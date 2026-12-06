@@ -124,14 +124,14 @@ async function denyGitStash(text: string): Promise<PreToolUseHookResult | NoHook
   return { hookSpecificOutput };
 }
 
-async function findTaskWorktree(cwd: string): Promise<string | null> {
+export async function findTaskWorktree(cwd: string): Promise<string | null> {
   const top = await git.findTopLevel(cwd);
   if (top === null) return null;
   const started = await files.isDir(taskDirLink(top));
   return started ? top : null;
 }
 
-async function findEventTask(taskWorktree: string, id: TaskId): Promise<EventTask | null> {
+export async function findEventTask(taskWorktree: string, id: TaskId): Promise<EventTask | null> {
   const { manifest } = await projects.get(taskWorktree);
   return manifest.id === undefined ? null : { project: manifest.id, task: id };
 }

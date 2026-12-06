@@ -570,6 +570,15 @@ export function foldEvents(events: LoggedEvent[]): FoldedState {
   return events.filter(isTenportEvent).reduce(foldEvent, EMPTY_STATE);
 }
 
+export function gatePassedInSession(logged: LoggedEvent[], session: string): boolean {
+  const tenportEvents = logged.filter(isTenportEvent);
+  const started = tenportEvents.findIndex(
+    (event) => event.type === TENPORT_EVENT.sessionStarted && event.session === session,
+  );
+  const gate = tenportEvents.findLastIndex((event) => event.type === TENPORT_EVENT.gatePassed);
+  return started !== -1 && gate > started;
+}
+
 function foldEvent(state: FoldedState, event: TenportEvent): FoldedState {
   switch (event.type) {
     case TENPORT_EVENT.sessionStarted:
