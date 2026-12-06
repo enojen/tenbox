@@ -109,6 +109,7 @@ describe("one task from start to close", () => {
       forced: false,
       pull: { base: "main", state: "pulled" },
       session: { state: "skipped" },
+      try_session: { state: "skipped" },
       worktree: { path: taskWorktree, state: "removed" },
       branch: { name: BRANCH, state: "deleted" },
       remote_branch: { name: BRANCH, state: "deleted" },

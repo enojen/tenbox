@@ -113,7 +113,8 @@ describe("tenbox close", () => {
       try_session: { state: "stopped" },
     });
     expect(calls.map((call) => call.args)).toContainEqual(["stop", "bg-try"]);
-    expect(await exists(tryDir)).toBe(false);
+    const tryDirExists = await exists(tryDir);
+    expect(tryDirExists).toBe(false);
   });
 
   test("a worktree folder deleted by hand still closes and the branch is deleted", async () => {
