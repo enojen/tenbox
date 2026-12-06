@@ -241,7 +241,8 @@ test("next on the step try takes the compose project of the task down with its v
   expect(calls).toHaveLength(2);
   expect(calls[0]).toEqual(["compose", "-p", "tenbox-demo-t-1", "down", "-v"]);
   expect(calls[1]?.[5]).toBe("up");
-  expect(await files.read(leftover)).toBeNull();
+  const left = await files.read(leftover);
+  expect(left).toBeNull();
 });
 
 async function setupWithBadCompose(): Promise<string> {
