@@ -602,7 +602,7 @@ function foldEvent(state: FoldedState, event: TenportEvent): FoldedState {
         reviewSinceGate: true,
       };
     case TENPORT_EVENT.gatePassed:
-      return { ...state, gates: [...state.gates, event.sha], ...SINCE_GATE_CLEARED };
+      return { ...state, gates: [...state.gates, event.sha], ...sinceGateCleared() };
     case TENPORT_EVENT.cardOpened:
       return { ...state, cards: [...state.cards, { ...cardOf(event), answer: null }] };
     case TENPORT_EVENT.cardAnswered:
@@ -614,12 +614,19 @@ function foldEvent(state: FoldedState, event: TenportEvent): FoldedState {
   }
 }
 
-const SINCE_GATE_CLEARED = {
-  reviewSinceGate: false,
-  pullRequestSinceGate: false,
-  tryRunsSinceGate: [],
-  runtimeFailuresSinceGate: [],
-} as const;
+type SinceGate = Pick<
+  FoldedState,
+  "reviewSinceGate" | "pullRequestSinceGate" | "tryRunsSinceGate" | "runtimeFailuresSinceGate"
+>;
+
+function sinceGateCleared(): SinceGate {
+  return {
+    reviewSinceGate: false,
+    pullRequestSinceGate: false,
+    tryRunsSinceGate: [],
+    runtimeFailuresSinceGate: [],
+  };
+}
 
 function withTryRun(state: FoldedState, run: TryRun): FoldedState {
   const { tryRuns, tryRunsSinceGate } = state;
