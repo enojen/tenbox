@@ -93,7 +93,15 @@ test("before a gate.passed the step is worker and a new background session start
 test("while a worker session of the task runs, next starts nothing and answers exists", async () => {
   const real = await files.realPath(taskWorktree);
   await claude.setSessions([
-    { id: "bg1", cwd: real, kind: "background", startedAt: 1, pid: 11, state: "working" },
+    {
+      id: "bg1",
+      cwd: real,
+      kind: "background",
+      startedAt: 1,
+      pid: 11,
+      state: "working",
+      status: "busy",
+    },
   ]);
 
   const next = await run(["next", "T-1"]);
@@ -108,10 +116,18 @@ test("while a worker session of the task runs, next starts nothing and answers e
   expect(starts).toEqual([]);
 });
 
-test("a done worker session of the task does not count as running, so next starts the step", async () => {
+test("an idle worker session counts as not running, whatever its state, so next starts the step", async () => {
   const real = await files.realPath(taskWorktree);
   await claude.setSessions([
-    { id: "bg1", cwd: real, kind: "background", startedAt: 1, pid: 11, state: "done" },
+    {
+      id: "bg1",
+      cwd: real,
+      kind: "background",
+      startedAt: 1,
+      pid: 11,
+      state: "working",
+      status: "idle",
+    },
   ]);
 
   const next = await run(["next", "T-1"]);
@@ -119,6 +135,38 @@ test("a done worker session of the task does not count as running, so next start
   expect(next.json).toMatchObject({ ok: true, step: "worker", claude: { state: "started" } });
   const starts = await backgroundStarts();
   expect(starts).toHaveLength(1);
+});
+
+test("a waiting worker session counts as running", async () => {
+  const real = await files.realPath(taskWorktree);
+  await claude.setSessions([
+    {
+      id: "bg1",
+      cwd: real,
+      kind: "background",
+      startedAt: 1,
+      pid: 11,
+      state: "done",
+      status: "waiting",
+    },
+  ]);
+
+  const next = await run(["next", "T-1"]);
+
+  expect(next.json).toMatchObject({ ok: true, step: "worker", claude: { state: "exists" } });
+  const starts = await backgroundStarts();
+  expect(starts).toEqual([]);
+});
+
+test("a worker session with no status counts as not running", async () => {
+  const real = await files.realPath(taskWorktree);
+  await claude.setSessions([
+    { id: "bg1", cwd: real, kind: "background", startedAt: 1, pid: 11, state: "working" },
+  ]);
+
+  const next = await run(["next", "T-1"]);
+
+  expect(next.json).toMatchObject({ ok: true, step: "worker", claude: { state: "started" } });
 });
 
 test("while a try agent of the task runs, next starts nothing, not even the project runtime", async () => {
@@ -134,7 +182,15 @@ test("while a try agent of the task runs, next starts nothing, not even the proj
   await files.mkdir(tryDir);
   const real = await files.realPath(tryDir);
   await claude.setSessions([
-    { id: "bg2", cwd: real, kind: "background", startedAt: 1, pid: 12, state: "working" },
+    {
+      id: "bg2",
+      cwd: real,
+      kind: "background",
+      startedAt: 1,
+      pid: 12,
+      state: "working",
+      status: "busy",
+    },
   ]);
   const calls = fakeDocker();
 
