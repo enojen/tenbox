@@ -56,7 +56,7 @@ async function ensure(input: SessionEnsureInput): Promise<SessionStartInfo> {
   return await start(input);
 }
 
-export interface RunningQuery {
+interface RunningQuery {
   targets: SessionTarget[];
   ignoring?: string;
 }

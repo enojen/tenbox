@@ -37,7 +37,6 @@ import {
   runSessionStartHook,
   runSubagentStopHook,
 } from "./commands/hook.ts";
-import { runStopHook } from "./commands/stop.ts";
 import { startNextStep } from "./commands/next.ts";
 import { openPullRequest } from "./commands/pr.ts";
 import { recordProof } from "./commands/proof.ts";
@@ -46,6 +45,7 @@ import { fileReport, type ReportDraftInput } from "./commands/report.ts";
 import type { Failure, NextResult, RecordResult } from "./commands/results.ts";
 import { startTask } from "./commands/start.ts";
 import { showStatus } from "./commands/status.ts";
+import { runStopHook } from "./commands/stop.ts";
 import { showTask } from "./commands/task.ts";
 import { finishTry, showTry, writeNoTry, writeScenarios } from "./commands/try.ts";
 import { env } from "./infra/env.ts";
