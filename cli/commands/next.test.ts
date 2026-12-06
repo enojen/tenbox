@@ -92,7 +92,9 @@ test("before a gate.passed the step is worker and a new background session start
 
 test("while a worker session of the task runs, next starts nothing and answers exists", async () => {
   const real = await files.realPath(taskWorktree);
-  await claude.setSessions([{ id: "bg1", cwd: real, kind: "background", startedAt: 1, pid: 11 }]);
+  await claude.setSessions([
+    { id: "bg1", cwd: real, kind: "background", startedAt: 1, pid: 11, state: "working" },
+  ]);
 
   const next = await run(["next", "T-1"]);
 
@@ -104,6 +106,19 @@ test("while a worker session of the task runs, next starts nothing and answers e
   });
   const starts = await backgroundStarts();
   expect(starts).toEqual([]);
+});
+
+test("a done worker session of the task does not count as running, so next starts the step", async () => {
+  const real = await files.realPath(taskWorktree);
+  await claude.setSessions([
+    { id: "bg1", cwd: real, kind: "background", startedAt: 1, pid: 11, state: "done" },
+  ]);
+
+  const next = await run(["next", "T-1"]);
+
+  expect(next.json).toMatchObject({ ok: true, step: "worker", claude: { state: "started" } });
+  const starts = await backgroundStarts();
+  expect(starts).toHaveLength(1);
 });
 
 test("while a try agent of the task runs, next starts nothing, not even the project runtime", async () => {
@@ -118,7 +133,9 @@ test("while a try agent of the task runs, next starts nothing, not even the proj
   const tryDir = path.join(project.tenboxHome, "try", "k7f3qa-T-1");
   await files.mkdir(tryDir);
   const real = await files.realPath(tryDir);
-  await claude.setSessions([{ id: "bg2", cwd: real, kind: "background", startedAt: 1, pid: 12 }]);
+  await claude.setSessions([
+    { id: "bg2", cwd: real, kind: "background", startedAt: 1, pid: 12, state: "working" },
+  ]);
   const calls = fakeDocker();
 
   const next = await run(["next", "T-1"]);

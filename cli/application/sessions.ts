@@ -6,6 +6,7 @@ import {
   type ClaudeRun,
   type ClaudeStart,
   claude,
+  isBusy,
 } from "../infra/claude/background.ts";
 import { files } from "../infra/files.ts";
 import { log } from "../infra/log.ts";
@@ -57,7 +58,7 @@ async function ensure(input: SessionEnsureInput): Promise<SessionStartInfo> {
 
 async function anyRunning(targets: SessionTarget[]): Promise<boolean> {
   const found = await Promise.all(targets.map(findBackground));
-  return found.some((running) => running.length > 0);
+  return found.some((listed) => listed.some(isBusy));
 }
 
 async function findBackground(target: SessionTarget): Promise<BackgroundSession[]> {
