@@ -40,16 +40,20 @@ const finishedChecks = async () => {
   return logged.filter((event) => event?.type === "check.finished");
 };
 
-const RUNNING_IN = path.basename(path.resolve(import.meta.dir, "../.."));
+const allCloneDirs = async () => {
+  const names = await readdir(os.tmpdir());
+  return names.filter((name) => name.startsWith(CLONE_PREFIX));
+};
+
+let cloneDirsBefore: string[];
 
 const cloneDirs = async () => {
-  const names = await readdir(os.tmpdir());
-  return names.filter((name) => name.startsWith(CLONE_PREFIX) && name !== RUNNING_IN);
+  const names = await allCloneDirs();
+  return names.filter((name) => !cloneDirsBefore.includes(name));
 };
 
 beforeEach(async () => {
-  const leftover = await cloneDirs();
-  expect(leftover).toEqual([]);
+  cloneDirsBefore = await allCloneDirs();
 });
 
 afterEach(async () => {
