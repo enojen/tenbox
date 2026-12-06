@@ -29,6 +29,7 @@ const empty: FoldedState = {
   tryRecord: null,
   reviews: [],
   gates: [],
+  runningSessions: [],
   reviewSinceGate: false,
   pullRequestSinceGate: false,
 };

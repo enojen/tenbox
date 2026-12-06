@@ -28,11 +28,9 @@ test("status of a task with an intent and a missing proof prints the step, the g
     step: "worker",
     missing: ["proof", "fast-check", "review", "try", "note"],
     card: null,
+    context: expect.stringContaining("Intent: g"),
   });
-  expect(run.json).toHaveProperty("context");
-  const { context } = run.json as { context: string };
-  expect(context).toContain("Intent: g");
-  expect(context).toContain('Next step: prove "b"');
+  expect(run.json).toMatchObject({ context: expect.stringContaining('Next step: prove "b"') });
 });
 
 test("status without an id is a usage error", async () => {
