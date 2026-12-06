@@ -1,3 +1,5 @@
+import { isRuntimeError } from "../../domain/errors/docker.ts";
+import { errorMessage } from "../../domain/errors/index.ts";
 import {
   type FoldedState,
   foldEvents,
@@ -7,8 +9,6 @@ import {
   runtimeFailed,
   startsAgent,
 } from "../../domain/events.ts";
-import { isRuntimeError } from "../../domain/errors/docker.ts";
-import { errorMessage } from "../../domain/errors/index.ts";
 import type { TaskId } from "../../domain/ids.ts";
 import { hasFullChecks } from "../../domain/manifests.ts";
 import { PLUGIN_AGENT, tryPrompt, trySessionName } from "../../domain/sessions.ts";
@@ -29,14 +29,15 @@ import { claudeStart } from "./start.ts";
 export async function startNextStep(id: TaskId): Promise<NextResult> {
   const input = await getStepInput(id);
   const step = await stepOf(input);
-  const running = startsAgent(step) && (await agentRuns(input));
+  const running = await agentRuns({ input, step });
   if (!running) return await startStepOf(input, step);
   const claude = { session: workerStart(input).name, state: SESSION_START_STATE.exists };
   return { ok: true, task: input.task.task, step, claude };
 }
 
 export async function startStepOfTask(id: TaskId): Promise<NextResult> {
-  return await startStep(await getStepInput(id));
+  const input = await getStepInput(id);
+  return await startStep(input);
 }
 
 export interface StepInput extends WorktreeTask {
@@ -50,7 +51,14 @@ async function getStepInput(id: TaskId): Promise<StepInput> {
   return { ...worktreeTask, state: foldEvents(logged) };
 }
 
-async function agentRuns(input: StepInput): Promise<boolean> {
+interface AgentRunsInput {
+  input: StepInput;
+  step: NextStep;
+}
+
+async function agentRuns(runsInput: AgentRunsInput): Promise<boolean> {
+  const { input, step } = runsInput;
+  if (!startsAgent(step)) return false;
   const { task, taskWorktree } = input;
   const tryWorktree = tryDir(env().tenboxHome, task.project, task.task);
   return await sessions.anyRunning([
@@ -66,7 +74,8 @@ async function stepOf(input: StepInput): Promise<NextStep> {
 }
 
 export async function startStep(input: StepInput): Promise<NextResult> {
-  return await startStepOf(input, await stepOf(input));
+  const step = await stepOf(input);
+  return await startStepOf(input, step);
 }
 
 async function startStepOf(input: StepInput, step: NextStep): Promise<NextResult> {
@@ -105,7 +114,8 @@ async function failRuntime(failure: RuntimeFailure): Promise<NextResult> {
   const taskDir = taskDirLink(taskWorktree);
   await events.save({ taskDir, body: runtimeFailed({ ...task, sha, reason }) });
   await stopRuntimeOnce({ id: task.task, sha, taskWorktree });
-  return await startStep({ ...input, state: foldEvents(await events.list({ taskDir, task })) });
+  const logged = await events.list({ taskDir, task });
+  return await startStep({ ...input, state: foldEvents(logged) });
 }
 
 async function stopRuntimeOnce(target: TryTarget): Promise<void> {

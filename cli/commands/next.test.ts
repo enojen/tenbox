@@ -3,8 +3,8 @@ import path from "node:path";
 import { eventLogDir, eventLogFile } from "../../domain/events.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
-import { fakeDocker } from "../test/fakeTools.ts";
 import { type FakeClaude, makeFakeClaude, tenbox } from "../test/cli.ts";
+import { fakeDocker } from "../test/fakeTools.ts";
 import { readEventLog, waitFor } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
 import { startFakeTenport, TENPORT_TOKEN } from "../test/tenport.ts";
@@ -102,7 +102,8 @@ test("while a worker session of the task runs, next starts nothing and answers e
     step: "worker",
     claude: { session: "tenbox-T-1", state: "exists" },
   });
-  expect(await backgroundStarts()).toEqual([]);
+  const starts = await backgroundStarts();
+  expect(starts).toEqual([]);
 });
 
 test("while a try agent of the task runs, next starts nothing, not even the project runtime", async () => {
@@ -123,7 +124,8 @@ test("while a try agent of the task runs, next starts nothing, not even the proj
   const next = await run(["next", "T-1"]);
 
   expect(next.json).toMatchObject({ ok: true, step: "try", claude: { state: "exists" } });
-  expect(await backgroundStarts()).toEqual([]);
+  const starts = await backgroundStarts();
+  expect(starts).toEqual([]);
   expect(calls).toEqual([]);
 });
 

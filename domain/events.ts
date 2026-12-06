@@ -123,7 +123,7 @@ interface TryFinishedBody extends EventTask, TryRun {
   type: typeof TENPORT_EVENT.tryFinished;
 }
 
-export interface RuntimeFailure {
+interface RuntimeFailure {
   sha: string;
   reason: string;
 }
@@ -794,7 +794,15 @@ function fullCheckStep(state: FoldedState, gateSha: string): NextStep {
   return needsTry(state, gateSha) ? NEXT_STEP.try : NEXT_STEP.pullRequestWorker;
 }
 
-export type TryFailure = { errors: string[] } | { reason: string };
+interface TryRunFailure {
+  errors: string[];
+}
+
+interface RuntimeFailureReason {
+  reason: string;
+}
+
+export type TryFailure = TryRunFailure | RuntimeFailureReason;
 
 export function tryFailureAtGate(state: FoldedState): TryFailure | null {
   const gateSha = state.gates.at(-1);
