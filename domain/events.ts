@@ -667,14 +667,32 @@ export const NEXT_STEP = {
 
 export type NextStep = (typeof NEXT_STEP)[keyof typeof NEXT_STEP];
 
-export function nextStep(state: FoldedState): NextStep {
+export interface NextStepInput {
+  state: FoldedState;
+  hasFullChecks: boolean;
+}
+
+export function nextStep(input: NextStepInput): NextStep {
+  const { state } = input;
   if (openCard(state) !== null) return NEXT_STEP.none;
   const gateSha = state.gates.at(-1);
   if (gateSha === undefined) return NEXT_STEP.worker;
   if (state.pullRequestSinceGate) return NEXT_STEP.none;
-  const full = state.lastFullCheck;
+  if (!input.hasFullChecks) return NEXT_STEP.pullRequestWorker;
+  return fullCheckStep(state.lastFullCheck, gateSha);
+}
+
+function fullCheckStep(full: LastCheck | null, gateSha: string): NextStep {
   if (full === null || full.sha !== gateSha) return NEXT_STEP.check;
   return full.ok ? NEXT_STEP.pullRequestWorker : NEXT_STEP.worker;
+}
+
+export function failedFullCheckAtGate(input: GateInput): LastCheck | null {
+  const { state, head, clean } = input;
+  const full = state.lastFullCheck;
+  const gateSha = state.gates.at(-1);
+  if (full === null || full.ok || full.sha !== gateSha) return null;
+  return clean && head === gateSha ? full : null;
 }
 
 export function readOutboxEvent(text: string): unknown {

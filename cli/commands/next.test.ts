@@ -49,6 +49,13 @@ async function writeGate(): Promise<void> {
   await writeEvent(GATE_ID, { type: "gate.passed", sha });
 }
 
+async function addFullCheck(): Promise<void> {
+  await files.write(
+    path.join(taskWorktree, ".tenbox", "override.yaml"),
+    'checks:\n  fast:\n    unit: "true"\n  full:\n    e2e: "true"\n',
+  );
+}
+
 async function writeFullCheck(): Promise<void> {
   const sha = await git.run(["rev-parse", "HEAD"], taskWorktree);
   const finished = { type: "check.finished", tier: "full", sha, ok: true, summary: "green" };
@@ -84,7 +91,18 @@ test("before a gate.passed the step is worker, and a new session starts even whe
   ]);
 });
 
+test("after a gate.passed on a project without a full check the step is pr-worker", async () => {
+  await writeGate();
+
+  const next = await run(["next", "T-1"]);
+
+  const starts = await backgroundStarts();
+  expect(next.json).toMatchObject({ step: "pr-worker", claude: { state: "started" } });
+  expect(starts).toHaveLength(1);
+});
+
 test("after a gate.passed with no full check for its sha the step is check, and the check run starts in the background", async () => {
+  await addFullCheck();
   await writeGate();
   const sha = await git.run(["rev-parse", "HEAD"], taskWorktree);
 
@@ -109,6 +127,7 @@ test("after a gate.passed with no full check for its sha the step is check, and 
 });
 
 test("after a gate.passed and a green full check without a later pr.opened the step is pr-worker", async () => {
+  await addFullCheck();
   await writeGate();
   await writeFullCheck();
 

@@ -85,6 +85,10 @@ const ManifestSchema = z.object({
 export type Manifest = z.infer<typeof ManifestSchema>;
 export type Names = z.infer<typeof NamesSchema>;
 
+export function hasFullChecks(manifest: Manifest): boolean {
+  return Object.keys(manifest.checks.full).length > 0;
+}
+
 export interface ManifestLayer {
   file: string;
   value: unknown;

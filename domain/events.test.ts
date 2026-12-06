@@ -319,22 +319,25 @@ test("a gate.passed takes the review away: the next gate needs a new review.fini
   expect(gateGaps({ state: gated, head: sha, clean: true })).toEqual(["review"]);
 });
 
+const stepOf = (events: LoggedEvent[], hasFullChecks = true) =>
+  nextStep({ state: foldEvents(events), hasFullChecks });
+
 const fullCheck = (ok: boolean, at = sha) =>
   logged(checkFinished({ ...task, sha: at, tier: "full", ok, summary: "s" }));
 
 test("the next step is the worker before a gate, check after it, then pr-worker or none", () => {
   const green = fullCheck(true);
-  expect(nextStep(foldEvents([]))).toBe("worker");
-  expect(nextStep(foldEvents([review]))).toBe("worker");
-  expect(nextStep(foldEvents([gate]))).toBe("check");
-  expect(nextStep(foldEvents([gate, fullCheck(true, "other")]))).toBe("check");
-  expect(nextStep(foldEvents([gate, green]))).toBe("pr-worker");
-  expect(nextStep(foldEvents([green, gate]))).toBe("pr-worker");
-  expect(nextStep(foldEvents([gate, fullCheck(false)]))).toBe("worker");
-  expect(nextStep(foldEvents([gate, green, pullRequest]))).toBe("none");
-  expect(
-    nextStep(foldEvents([gate, green, pullRequest, { ...gate, id: "019a-gate-2", sha: "other" }])),
-  ).toBe("check");
+  expect(stepOf([])).toBe("worker");
+  expect(stepOf([review])).toBe("worker");
+  expect(stepOf([gate])).toBe("check");
+  expect(stepOf([gate, fullCheck(true, "other")])).toBe("check");
+  expect(stepOf([gate, green])).toBe("pr-worker");
+  expect(stepOf([green, gate])).toBe("pr-worker");
+  expect(stepOf([gate, fullCheck(false)])).toBe("worker");
+  expect(stepOf([gate, green, pullRequest])).toBe("none");
+  expect(stepOf([gate, green, pullRequest, { ...gate, id: "019a-gate-2", sha: "other" }])).toBe(
+    "check",
+  );
 });
 
 const cardOpenedEvent: LoggedEvent = {
@@ -348,11 +351,18 @@ const cardAnsweredEvent: LoggedEvent = {
   ...cardAnswered({ ...task, card: "019a-card-1", answer: "a" }),
 };
 
+test("without a full check in the manifest a gate leads to pr-worker, not check", () => {
+  expect(stepOf([gate], false)).toBe("pr-worker");
+  expect(stepOf([gate], true)).toBe("check");
+  expect(stepOf([], false)).toBe("worker");
+  expect(stepOf([gate, pullRequest], false)).toBe("none");
+});
+
 test("the next step is none while a decision card is open, and the worker again after its answer", () => {
-  expect(nextStep(foldEvents([cardOpenedEvent]))).toBe("none");
-  expect(nextStep(foldEvents([cardOpenedEvent, cardAnsweredEvent]))).toBe("worker");
-  expect(nextStep(foldEvents([gate, cardOpenedEvent]))).toBe("none");
-  expect(nextStep(foldEvents([gate, cardOpenedEvent, cardAnsweredEvent]))).toBe("check");
+  expect(stepOf([cardOpenedEvent])).toBe("none");
+  expect(stepOf([cardOpenedEvent, cardAnsweredEvent])).toBe("worker");
+  expect(stepOf([gate, cardOpenedEvent])).toBe("none");
+  expect(stepOf([gate, cardOpenedEvent, cardAnsweredEvent])).toBe("check");
 });
 
 test("the open card is the last card.opened without a card.answered", () => {

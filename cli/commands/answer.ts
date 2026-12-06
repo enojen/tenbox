@@ -4,7 +4,7 @@ import type { TaskId } from "../../domain/ids.ts";
 import { taskDirLink } from "../../domain/taskDirs.ts";
 import { events } from "../application/events.ts";
 import { sessions } from "../application/sessions.ts";
-import { workerStart } from "./next.ts";
+import { workerStart, worktreeHasFullChecks } from "./next.ts";
 import { getWorktreeTask } from "./record.ts";
 import type { AnswerResult } from "./results.ts";
 
@@ -23,7 +23,9 @@ export async function answerCard(input: AnswerInput): Promise<AnswerResult> {
   if (open === null) throw noCardError(id);
   const body = cardAnswered({ ...task, card: open.card, answer: text });
   const answered = await events.save({ taskDir, body });
-  const step = nextStep(foldEvents([...logged, answered]));
+  const state = foldEvents([...logged, answered]);
+  const hasFullChecks = await worktreeHasFullChecks(taskWorktree);
+  const step = nextStep({ state, hasFullChecks });
   const claude = await sessions.ensure({
     target: { id, taskWorktree },
     start: workerStart(worktreeTask),

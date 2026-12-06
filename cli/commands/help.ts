@@ -179,7 +179,8 @@ Example:
   next: `Starts the next step of the task, decided from its events, and prints it.
 
   worker          no gate.passed yet, or the full check of the last gate.passed is red: a worker agent
-  check           a gate.passed with no full check.finished for its sha: the check run
+  check           a gate.passed with no full check.finished for its sha: the check run; only
+                  when the manifest has a full check, else the gate leads to pr-worker
   pr-worker       the full check of the last gate.passed is green and no pr.opened came after it:
                   the worker agent that opens the PR
   none            the PR is open; no session starts

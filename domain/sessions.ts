@@ -3,12 +3,14 @@ import type { FailedState } from "./errors/index.ts";
 import { usageError } from "./errors/usage.ts";
 import {
   type FoldedState,
+  failedFullCheckAtGate,
   GATE_GAP,
   type GateGap,
   type GateInput,
   gateGaps,
   type LastCheck,
   NEXT_STEP,
+  type NextStepInput,
   nextStep,
   type OpenCard,
   openCard,
@@ -114,7 +116,7 @@ interface TaskText {
 
 export type TaskTextState = TaskText | FailedState;
 
-export interface TaskState extends GateInput {
+export interface TaskState extends GateInput, NextStepInput {
   task: TaskId;
   taskText: TaskTextState;
 }
@@ -195,10 +197,12 @@ function checkLine(check: LastCheck | null): string {
 function workerNextStep(taskState: TaskState): string {
   const { task, state } = taskState;
   if (openCard(state) !== null) return "none: a decision card is open and waits for an answer";
-  const step = nextStep(state);
+  const step = nextStep(taskState);
   if (step === NEXT_STEP.check) return checkRunStep(state, task);
   if (step === NEXT_STEP.pullRequestWorker) return `open the PR: tenbox pr ${task}`;
   if (step === NEXT_STEP.none) return "none: the PR is open and waits for the user";
+  const failed = failedFullCheckAtGate(taskState);
+  if (failed !== null) return failedFullCheckStep(failed);
   const [gap] = gateGaps(taskState);
   if (gap === undefined) return `pass the gate: tenbox done ${task}`;
   return gapStep(taskState, gap);
@@ -206,6 +210,10 @@ function workerNextStep(taskState: TaskState): string {
 
 function checkRunStep(state: FoldedState, task: string): string {
   return `wait for the full check on a clean clone of ${state.gates.at(-1)}: tenbox next ${task} starts it again`;
+}
+
+function failedFullCheckStep(failed: LastCheck): string {
+  return `fix the failed full check at ${failed.sha} first: ${failed.summary}`;
 }
 
 function gapStep(taskState: TaskState, gap: GateGap): string {

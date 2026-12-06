@@ -64,7 +64,7 @@ Else work in this order:
    `gate-refused`, `details.missing` lists what is missing: do that and run it again. When it
    passes, it pushes the branch and starts the check run in the background: the full tier on
    a clean clone of the pushed sha (`tenbox check-run`, log `check-run-<sha>.log` in the task
-   dir). **Then stop:** end your turn at once. Run no other command, change no file, and do
+   dir); with no full check in the manifest it starts the session that opens the PR. **Then stop:** end your turn at once. Run no other command, change no file, and do
    not open the PR yourself. When the full check is green, a new session opens the PR; when it
    is red, a new worker starts, and its context shows the failed check: fix it, then pass the
    gate again.

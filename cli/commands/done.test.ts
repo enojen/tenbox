@@ -71,6 +71,13 @@ async function writeEveryRecord(): Promise<void> {
   await run(["record", "note", "T-1", "--text", "ready"]);
 }
 
+async function addFullCheck(): Promise<void> {
+  await files.write(
+    path.join(taskWorktree, ".tenbox", "override.yaml"),
+    'checks:\n  fast:\n    unit: "true"\n  full:\n    e2e: "true"\n',
+  );
+}
+
 const fullChecks = async () => {
   const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
   return logged.filter((event) => event?.type === "check.finished" && event.tier === "full");
@@ -88,6 +95,7 @@ const gateEvents = async () => {
 };
 
 test("with every record it pushes the branch, writes gate.passed at HEAD and starts the check run in the background", async () => {
+  await addFullCheck();
   await writeEveryRecord();
   const sha = await head();
 
@@ -118,6 +126,23 @@ test("with every record it pushes the branch, writes gate.passed at HEAD and sta
     return found.some((call) => call.args[0] === "--bg") ? found : undefined;
   });
   expect(calls.at(-1)?.args).toEqual(expect.arrayContaining(["--bg", "--", "/tenbox:tenbox T-1"]));
+});
+
+test("on a project without a full check it starts the pr-worker and no check run", async () => {
+  await writeEveryRecord();
+
+  const done = await run(["done", "T-1"]);
+
+  const calls = await claude.calls();
+  expect(done.json).toEqual({
+    ok: true,
+    task: "T-1",
+    step: "pr-worker",
+    claude: { session: "tenbox-T-1", state: "started" },
+  });
+  expect(calls.at(-1)?.args).toEqual(expect.arrayContaining(["--bg", "--", "/tenbox:tenbox T-1"]));
+  const finished = await fullChecks();
+  expect(finished).toEqual([]);
 });
 
 test("without records and with a dirty worktree it is gate-refused with the missing list", async () => {
@@ -217,6 +242,7 @@ test("a review before the last gate.passed does not count for the next gate", as
 });
 
 test("without an intent and a note it passes with a warning on stderr", async () => {
+  await addFullCheck();
   await run(["check", "T-1"]);
   await writeReview();
   await run(["try", "write", "T-1", "--none", "--reason", "no HTTP change"]);

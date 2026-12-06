@@ -31,6 +31,7 @@ import { git } from "../infra/git.ts";
 import { httpFailureMessage } from "../infra/http.ts";
 import { tenport } from "../infra/tenport.ts";
 import { getWorktreeHead } from "./done.ts";
+import { worktreeHasFullChecks } from "./next.ts";
 import type { NoHookOutput, PreToolUseHookResult, SessionStartHookResult } from "./results.ts";
 
 const SESSION_START_EVENT = "SessionStart";
@@ -51,7 +52,9 @@ export async function runSessionStartHook(
   const worktreeHead = await getWorktreeHead(taskWorktree);
   const state = foldEvents(logged);
   const taskText = await findTaskText(task);
-  const additionalContext = sessionStartContext({ ...worktreeHead, task: id, state, taskText });
+  const hasFullChecks = await worktreeHasFullChecks(taskWorktree);
+  const taskState = { ...worktreeHead, task: id, state, taskText, hasFullChecks };
+  const additionalContext = sessionStartContext(taskState);
   return { hookSpecificOutput: { hookEventName: SESSION_START_EVENT, additionalContext } };
 }
 
