@@ -23,11 +23,16 @@ export function env(): Env {
     tenboxHome: process.env.TENBOX_HOME ?? path.join(os.homedir(), ".tenbox"),
     tenboxRoot: path.resolve(import.meta.dir, "..", ".."),
     claudeDir: process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), ".claude"),
-    cardPollMs: Number(process.env.TENBOX_CARD_POLL_MS ?? DEFAULT_CARD_POLL_MS),
+    cardPollMs: cardPollMsOf(process.env.TENBOX_CARD_POLL_MS),
     debug: process.env.TENBOX_DEBUG === "1",
     insideClaudeCode: Boolean(process.env.CLAUDECODE),
     tenport: tenportServer(),
   };
+}
+
+export function cardPollMsOf(raw: string | undefined): number {
+  const pollMs = Number(raw);
+  return Number.isFinite(pollMs) && pollMs > 0 ? pollMs : DEFAULT_CARD_POLL_MS;
 }
 
 function tenportServer(): HttpServer | null {
