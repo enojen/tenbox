@@ -8,8 +8,9 @@ import {
 } from "../../domain/compose.ts";
 import { composeUnsupportedError } from "../../domain/errors/docker.ts";
 import { errorMessage } from "../../domain/errors/index.ts";
+import type { EventTask } from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
-import { taskDirLink, tryComposeFile, tryDirLink, tryDirsRoot } from "../../domain/taskDirs.ts";
+import { taskDirLink, tryComposeFile, tryDir } from "../../domain/taskDirs.ts";
 import { docker } from "../infra/docker.ts";
 import { env } from "../infra/env.ts";
 import { files } from "../infra/files.ts";
@@ -63,25 +64,14 @@ async function stopRuntime(target: TryTarget): Promise<void> {
   await docker.composeDown(composeProjectName({ project: project.name, task: target.id }));
 }
 
-async function ensureDir(taskWorktree: string): Promise<string> {
-  const link = tryDirLink(taskDirLink(taskWorktree));
-  const existing = await files.readLink(link);
-  if (existing !== null) {
-    const existingExists = await files.isDir(existing);
-    if (existingExists) return existing;
-  }
-  const created = await files.makeUniqueDir(tryDirsRoot(env().tenboxHome));
-  await files.remove(link);
-  await files.symlink(created, link);
-  return created;
+async function ensureDir(task: EventTask): Promise<string> {
+  const dir = tryDir(env().tenboxHome, task.project, task.task);
+  await files.mkdir(dir);
+  return dir;
 }
 
-async function removeDir(taskWorktree: string): Promise<void> {
-  const link = tryDirLink(taskDirLink(taskWorktree));
-  const existing = await files.readLink(link);
-  if (existing === null) return;
-  await files.remove(existing);
-  await files.remove(link);
+async function removeDir(task: EventTask): Promise<void> {
+  await files.remove(tryDir(env().tenboxHome, task.project, task.task));
 }
 
 async function findAddress(target: TryTarget): Promise<string> {

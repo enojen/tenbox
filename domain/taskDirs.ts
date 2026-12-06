@@ -32,10 +32,6 @@ export function checkRunLogFile(dir: string, sha: string): string {
   return path.join(dir, `check-run-${sha}.log`);
 }
 
-export function tryDirsRoot(tenboxHome: string): string {
-  return path.join(tenboxHome, "try");
-}
-
-export function tryDirLink(dir: string): string {
-  return path.join(dir, "try-dir");
+export function tryDir(tenboxHome: string, projectId: ProjectId, id: TaskId): string {
+  return path.join(tenboxHome, "try", `${projectId}-${id}`);
 }
