@@ -160,7 +160,7 @@ test("try done writes try.finished green, runs compose down and starts the next 
   expect(logged.filter((event) => event?.type === "try.finished")).toMatchObject([
     { sha, ok: true, errors: [] },
   ]);
-  expect(calls).toEqual([["compose", "-p", "tenbox-demo-t-1", "down"]]);
+  expect(calls).toEqual([["compose", "-p", "tenbox-demo-t-1", "down", "-v"]]);
   const starts = await backgroundStarts(claude);
   expect(starts).toHaveLength(1);
 });
@@ -206,8 +206,8 @@ test("next on the step try starts the project from the compose.yaml with the ima
   const run = await tenbox(["next", "T-1"], taskWorktree, claude.env);
 
   expect(run.json).toMatchObject({ ok: true, step: "try", claude: { state: "started" } });
-  expect(calls).toHaveLength(1);
-  const [call] = calls;
+  expect(calls).toHaveLength(2);
+  const [call] = calls.slice(1);
   expect(call?.slice(0, 3)).toEqual(["compose", "-p", "tenbox-demo-t-1"]);
   expect(call?.slice(3, 4)).toEqual(["-f"]);
   expect(call?.slice(5)).toEqual(["up", "-d", "--wait"]);
@@ -226,6 +226,22 @@ test("next on the step try starts the project from the compose.yaml with the ima
   expect(start?.args).toContain("tenbox:try");
   expect(start?.args.at(-1)).toContain("http://localhost:8080");
   expect(start?.args.at(-1)).toContain("tenbox try show T-1");
+});
+
+test("next on the step try takes the compose project of the task down with its volumes before it starts, and empties the try dir", async () => {
+  await setup();
+  await writeTryState();
+  const calls = fakeDocker();
+  const claude = await makeFakeClaude(project.root);
+  const leftover = path.join(project.tenboxHome, "try", "k7f3qa-T-1", "booking.json");
+  await files.write(leftover, "Ali");
+
+  await tenbox(["next", "T-1"], taskWorktree, claude.env);
+
+  expect(calls).toHaveLength(2);
+  expect(calls[0]).toEqual(["compose", "-p", "tenbox-demo-t-1", "down", "-v"]);
+  expect(calls[1]?.[5]).toBe("up");
+  expect(await files.read(leftover)).toBeNull();
 });
 
 async function setupWithBadCompose(): Promise<string> {
@@ -253,7 +269,7 @@ test("next on the step try with a compose.yaml outside the subset writes runtime
     { sha, reason: expect.stringContaining("compose.yaml is not supported") },
   ]);
   expect(logged.some((event) => event?.type === "try.finished")).toBe(false);
-  expect(calls).toEqual([["compose", "-p", "tenbox-demo-t-1", "down"]]);
+  expect(calls).toEqual([["compose", "-p", "tenbox-demo-t-1", "down", "-v"]]);
   const starts = await backgroundStarts(claude);
   expect(starts).toHaveLength(1);
   expect(starts[0]?.args).toContain("tenbox:worker");
