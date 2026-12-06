@@ -449,7 +449,7 @@ export interface LastCheck {
   summary: string;
 }
 
-export interface Card extends CardQuestion {
+interface Card extends CardQuestion {
   card: string;
   answer: string | null;
 }
