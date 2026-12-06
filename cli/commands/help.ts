@@ -211,7 +211,7 @@ the task every 10 seconds (Tenport's too) until a card.answered for the card app
 Flags:
   --question Q    the question; required
   --option O      one answer to offer; repeat it for more
-  --timeout <s>   seconds to wait; default 1800
+  --timeout <s>   seconds to wait, more than 0; default 1800
 
 Output: { ok, task, card, answer }.
   With no answer in time it writes the event note.added ("card <card> had no answer in N s") and
