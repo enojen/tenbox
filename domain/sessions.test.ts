@@ -89,6 +89,7 @@ test("the context of a task with no records says so and asks for the intent", ()
       "Last note: none",
       "Try: not written",
       "Reviews: none",
+      "Running sessions: none",
       "Next step: write the intent: tenbox record intent TEN-1 --goal G [--behaviour B]... [--new-file P]...",
     ].join("\n"),
   );
@@ -118,6 +119,7 @@ test("the context shows each record, and the next step follows the first gap", (
       "Last note: none",
       "Try: not written",
       "Reviews: none",
+      "Running sessions: none",
       'Next step: prove "frees the slot", a red test first: tenbox proof TEN-1 --behaviour B --file F --test T --failure X',
     ].join("\n"),
   );
