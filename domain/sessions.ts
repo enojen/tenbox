@@ -38,6 +38,18 @@ export function readSessionStartInput(text: string): SessionStartInput {
   return readHookInput(SessionStartInputSchema, text);
 }
 
+const SessionEndInputSchema = z.looseObject({
+  session_id: z.string(),
+  reason: z.string(),
+  cwd: z.string(),
+});
+
+export type SessionEndInput = z.infer<typeof SessionEndInputSchema>;
+
+export function readSessionEndInput(text: string): SessionEndInput {
+  return readHookInput(SessionEndInputSchema, text);
+}
+
 const SubagentStopInputSchema = z.looseObject({
   cwd: z.string(),
   agent_id: z.string().exactOptional(),

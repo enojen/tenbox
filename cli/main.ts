@@ -28,7 +28,12 @@ import { runChecks } from "./commands/check.ts";
 import { closeTask } from "./commands/close.ts";
 import { passGate } from "./commands/done.ts";
 import { type CommandName, commandHelp } from "./commands/help.ts";
-import { runPreToolUseHook, runSessionStartHook, runSubagentStopHook } from "./commands/hook.ts";
+import {
+  runPreToolUseHook,
+  runSessionEndHook,
+  runSessionStartHook,
+  runSubagentStopHook,
+} from "./commands/hook.ts";
 import { startNextStep } from "./commands/next.ts";
 import { openPullRequest } from "./commands/pr.ts";
 import { recordProof } from "./commands/proof.ts";
@@ -36,6 +41,7 @@ import { recordDecision, recordIntent, recordNote } from "./commands/record.ts";
 import { fileReport, type ReportDraftInput } from "./commands/report.ts";
 import type { Failure, RecordResult } from "./commands/results.ts";
 import { startTask } from "./commands/start.ts";
+import { showStatus } from "./commands/status.ts";
 import { showTask } from "./commands/task.ts";
 import { writeNoTry } from "./commands/try.ts";
 import { env } from "./infra/env.ts";
@@ -59,10 +65,11 @@ const RECORD_USAGE =
 const PROOF_USAGE = "tenbox proof <id> --behaviour B --file F --test T --failure X";
 const TRY_USAGE = "tenbox try write <id> --none --reason R";
 const TASK_USAGE = "tenbox task show <id>";
-const HOOK_USAGE = "tenbox hook session-start|subagent-stop|pre-tool-use";
+const HOOK_USAGE = "tenbox hook session-start|session-end|subagent-stop|pre-tool-use";
 const PR_USAGE = "tenbox pr <id> [--ready]";
 const DONE_USAGE = "tenbox done <id>";
 const NEXT_USAGE = "tenbox next <id>";
+const STATUS_USAGE = "tenbox status <id>";
 const DEFAULT_TIMEOUT_SECONDS = 600;
 const SUCCESS_EXIT_CODE = 0;
 const USAGE_EXIT_CODE = 2;
@@ -215,6 +222,11 @@ const COMMANDS: Record<CommandName, Command> = {
     options: {},
     run: (positionals) => startNextStep(idArg(positionals, NEXT_USAGE)),
   },
+  status: {
+    usage: STATUS_USAGE,
+    options: {},
+    run: (positionals) => showStatus(idArg(positionals, STATUS_USAGE)),
+  },
   hook: {
     usage: HOOK_USAGE,
     options: {},
@@ -230,6 +242,7 @@ const COMMANDS: Record<CommandName, Command> = {
 
 const HOOKS = [
   ["session-start", runSessionStartHook],
+  ["session-end", runSessionEndHook],
   ["subagent-stop", runSubagentStopHook],
   ["pre-tool-use", runPreToolUseHook],
 ] as const;

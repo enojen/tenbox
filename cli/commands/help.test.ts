@@ -32,6 +32,7 @@ describe("tenbox help", () => {
       "record",
       "report",
       "start",
+      "status",
       "task",
       "try",
     ]);

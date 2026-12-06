@@ -1,0 +1,41 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import path from "node:path";
+import { tenbox } from "../test/cli.ts";
+import { makeTempProject, type TempProject } from "../test/tempProject.ts";
+
+const USAGE_EXIT = 2;
+
+let project: TempProject;
+let taskWorktree: string;
+
+beforeEach(async () => {
+  project = await makeTempProject({ "tenbox.yaml": "project: demo\n" });
+  await tenbox(["start", "T-1", "--no-claude", "--no-setup"], project.mainDir);
+  taskWorktree = path.join(project.wtRoot, "demo", "T-1");
+});
+
+afterEach(async () => {
+  await project.remove();
+});
+
+test("status of a task with an intent and a missing proof prints the step, the gaps and the context", async () => {
+  await tenbox(["record", "intent", "T-1", "--goal", "g", "--behaviour", "b"], taskWorktree);
+  const run = await tenbox(["status", "T-1"], taskWorktree);
+  expect(run.exitCode).toBe(0);
+  expect(run.json).toMatchObject({
+    ok: true,
+    task: "T-1",
+    step: "worker",
+    missing: ["proof", "fast-check", "review", "try", "note"],
+    card: null,
+  });
+  expect(run.json).toHaveProperty("context");
+  const { context } = run.json as { context: string };
+  expect(context).toContain("Intent: g");
+  expect(context).toContain('Next step: prove "b"');
+});
+
+test("status without an id is a usage error", async () => {
+  const run = await tenbox(["status"], taskWorktree);
+  expect(run.exitCode).toBe(USAGE_EXIT);
+});
