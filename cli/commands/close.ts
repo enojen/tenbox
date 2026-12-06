@@ -13,6 +13,7 @@ import { taskBranch, taskWorktreeDir } from "../../domain/worktrees.ts";
 import { events } from "../application/events.ts";
 import { projects } from "../application/projects.ts";
 import { type SessionTarget, sessions } from "../application/sessions.ts";
+import { tries } from "../application/tries.ts";
 import { worktrees } from "../application/worktrees/index.ts";
 import { env } from "../infra/env.ts";
 import { files } from "../infra/files.ts";
@@ -54,6 +55,7 @@ export async function closeTask(input: CloseInput): Promise<CloseResult> {
   const mergedOnGithub = await assertSafe(closeTarget, force);
   const pull = await pullBase(closeTarget, mergedOnGithub);
   const session = await stopSessions({ id, taskWorktree });
+  const trySession = await stopTrySessions(projectId, id);
   const removed = await worktrees.remove({ project, taskWorktree, branch });
   const remote = await removeRemoteBranch(closeTarget, mergedOnGithub);
   if (projectId !== undefined) await saveClosed(projectId, id);
@@ -64,6 +66,7 @@ export async function closeTask(input: CloseInput): Promise<CloseResult> {
     forced: force,
     pull: { base, state: pull },
     session: { state: session },
+    try_session: { state: trySession },
     worktree: { path: taskWorktree, state: removed.worktree },
     branch: { name: branch, state: removed.branch },
     remote_branch: { name: branch, state: remote },
@@ -216,5 +219,19 @@ async function stopSessions(target: SessionTarget): Promise<SessionState> {
     return await sessions.stop(target);
   } catch (e) {
     return failedState(e);
+  }
+}
+
+async function stopTrySessions(
+  projectId: ProjectId | undefined,
+  id: TaskId,
+): Promise<SessionState> {
+  if (projectId === undefined) return "skipped";
+  const task = { project: projectId, task: id };
+  const taskWorktree = await tries.ensureDir(task);
+  try {
+    return await stopSessions({ id, taskWorktree });
+  } finally {
+    await tries.removeDir(task);
   }
 }
