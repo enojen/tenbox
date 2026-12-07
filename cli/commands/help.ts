@@ -272,7 +272,8 @@ Example:
   tenbox ask TEN-301 --question "Keep the old flag?" --option keep --option remove`,
 
   answer: `Answers the open decision card of the task. Writes the event card.answered { card, answer }
-for the card that has no answer yet. When no worker session of the task runs (claude agents, as
+for the card that has no answer yet; an expired card (card.expired) has none, so it can still be
+answered, and the worker that asked reads the answer only when it runs again. When no worker session of the task runs (claude agents, as
 tenbox start), it starts one as tenbox next does; a worker that waits in tenbox ask goes on by itself.
 
 Flags:
