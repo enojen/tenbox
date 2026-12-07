@@ -53,7 +53,9 @@ existing tests must still pass.
   it and pass the gate again; ask with `tenbox ask` when the cause is outside the project (for
   example Docker is not running).
 - Write Try scenarios (`tenbox try write <id> --scenario S...`) when the task changes behaviour
-  that the running project shows over HTTP; else `tenbox try write <id> --none --reason R`.
+  that the running project shows over HTTP; else `tenbox try write <id> --none --reason R`. A
+  scenario names the call, the expected answer and, when the task changes them, the expected
+  rows or schema in the database and the expected side effects.
 - Never run the `full` checks; after `tenbox done` the check run does it. After `tenbox done` stop; a red full check brings a new worker.
 
 ## Code shape

@@ -1,7 +1,9 @@
+import path from "node:path";
 import { z } from "zod";
 import { composeUnsupportedError } from "./errors/docker.ts";
 import { issueLines } from "./errors/index.ts";
 import type { TaskId } from "./ids.ts";
+import type { TryDatabase } from "./manifests.ts";
 
 const ServiceSchema = z
   .object({
@@ -105,4 +107,13 @@ export function composeProjectName(input: ComposeProjectInput): string {
 
 export function checkRunProjectName(input: ComposeProjectInput): string {
   return `tenbox-check-${input.project}-${input.task}`.toLowerCase();
+}
+
+export function databaseFolder(database: TryDatabase): string {
+  return path.posix.dirname(database.path);
+}
+
+export function databaseFileInCopy(copyDir: string, database: TryDatabase): string {
+  const folder = path.posix.basename(databaseFolder(database));
+  return path.join(copyDir, folder, path.posix.basename(database.path));
 }

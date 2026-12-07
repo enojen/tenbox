@@ -130,13 +130,21 @@ write <id>      --scenario S, once for each scenario: writes try.written { scena
                 --none --reason R, both required: writes try.written { none, reason }
                 Give one of the two forms, never both (usage, exit 2).
 show <id>       Prints what the try agent needs; it needs a gate.passed (else no-gate).
+db <id>         --sql S: copies the folder of the try database out of its service
+                (docker compose cp) and runs S on the copy, read only. Needs try.database
+                in tenbox.yaml (else no-try-database); a failed query is try-db.
+logs <id>       [--since T]: the log lines of the running project (docker compose logs);
+                --since takes what docker takes, such as 2m or a timestamp.
 done <id>       --error E, once for each error found; with no --error the Try is green.
                 Writes try.finished { sha, ok, errors } (once for a sha), runs
                 docker compose -p tenbox-<project>-<id> down, then does what tenbox next does.
 
 Output of write: { ok, task, event }.
-Output of show: { ok, task, scenarios, address }; address is http://localhost:<port> of the first
-  host port that compose.yaml of the last gate.passed publishes.
+Output of show: { ok, task, scenarios, address, database }; address is http://localhost:<port> of
+  the first host port that compose.yaml of the last gate.passed publishes; database is the
+  try.database of tenbox.yaml ({ service, path }, the path of a SQLite file) or null.
+Output of db: { ok, task, rows }, one object for each row.
+Output of logs: { ok, task, lines }.
 Output of done: the output of tenbox next.
 
 With scenarios, the check run builds the image <project>:<sha> after a green full check, and

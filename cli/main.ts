@@ -43,11 +43,18 @@ import { openPullRequest } from "./commands/pr.ts";
 import { recordProof } from "./commands/proof.ts";
 import { recordDecision, recordIntent, recordNote } from "./commands/record.ts";
 import { fileReport, type ReportDraftInput } from "./commands/report.ts";
-import type { Failure, NextResult, RecordResult } from "./commands/results.ts";
+import type { Failure, NextResult, RecordResult, TryDbResult } from "./commands/results.ts";
 import { startTask } from "./commands/start.ts";
 import { showStatus } from "./commands/status.ts";
 import { showTask } from "./commands/task.ts";
-import { finishTry, showTry, writeNoTry, writeScenarios } from "./commands/try.ts";
+import {
+  finishTry,
+  queryTryDatabase,
+  showTry,
+  showTryLogs,
+  writeNoTry,
+  writeScenarios,
+} from "./commands/try.ts";
 import { env } from "./infra/env.ts";
 import { httpFailureMessage } from "./infra/http.ts";
 import { log } from "./infra/log.ts";
@@ -69,7 +76,7 @@ const RECORD_USAGE =
   "tenbox record intent <id> --goal G [--behaviour B]... [--new-file P]... | tenbox record decision <id> --text T | tenbox record note <id> --text T";
 const PROOF_USAGE = "tenbox proof <id> --behaviour B --file F --test T --failure X";
 const TRY_USAGE =
-  "tenbox try write <id> --scenario S [--scenario S]... | tenbox try write <id> --none --reason R | tenbox try show <id> | tenbox try done <id> [--error E]...";
+  "tenbox try write <id> --scenario S [--scenario S]... | tenbox try write <id> --none --reason R | tenbox try show <id> | tenbox try db <id> --sql S | tenbox try logs <id> [--since T] | tenbox try done <id> [--error E]...";
 const TASK_USAGE = "tenbox task show <id>";
 const HOOK_USAGE = "tenbox hook session-start|session-end|subagent-stop|pre-tool-use|stop";
 const PR_USAGE = "tenbox pr <id> [--ready]";
@@ -207,12 +214,17 @@ const COMMANDS: Record<CommandName, Command> = {
       reason: { type: "string" },
       scenario: { type: "string", multiple: true },
       error: { type: "string", multiple: true },
+      sql: { type: "string" },
+      since: { type: "string" },
     },
     run: (positionals, values) => {
       const [action, id, ...rest] = positionals;
       if (id === undefined || rest.length > 0) throw usageError(`usage: ${TRY_USAGE}`);
       if (action === "write") return runTryWrite(taskId(id), values);
       if (action === "show") return showTry(taskId(id));
+      if (action === "db") return runTryDb(taskId(id), values);
+      if (action === "logs")
+        return showTryLogs({ id: taskId(id), since: stringValue(values, "since") });
       if (action === "done") return runTryDone(taskId(id), values);
       throw usageError(`usage: ${TRY_USAGE}`);
     },
@@ -306,6 +318,10 @@ function runTryWrite(id: TaskId, values: Values): Promise<RecordResult> {
   if (none || reason !== undefined)
     throw usageError(`try write takes --scenario or --none, not both; usage: ${TRY_USAGE}`);
   return writeScenarios({ id, scenarios: textListValue(flag("scenario")) });
+}
+
+function runTryDb(id: TaskId, values: Values): Promise<TryDbResult> {
+  return queryTryDatabase({ id, sql: textValue({ values, name: "sql", usage: TRY_USAGE }) });
 }
 
 function runTryDone(id: TaskId, values: Values): Promise<NextResult> {

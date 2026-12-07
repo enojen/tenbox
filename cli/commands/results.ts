@@ -1,6 +1,7 @@
 import type { Agent } from "../../domain/agents.ts";
 import type { FailedState } from "../../domain/errors/index.ts";
 import type { GateGap, NextStep, OpenCard, TenportEvent } from "../../domain/events.ts";
+import type { TryDatabase } from "../../domain/manifests.ts";
 import type { SessionStartInfo, SessionStopState } from "../application/sessions.ts";
 import type { SetupResult } from "../application/setups.ts";
 import type { BranchDeleteState, WorktreeRemoveState } from "../application/worktrees/index.ts";
@@ -176,6 +177,19 @@ export interface TryShowResult {
   task: string;
   scenarios: string[];
   address: string;
+  database: TryDatabase | null;
+}
+
+export interface TryDbResult {
+  ok: true;
+  task: string;
+  rows: unknown[];
+}
+
+export interface TryLogsResult {
+  ok: true;
+  task: string;
+  lines: string[];
 }
 
 export interface TaskResult {

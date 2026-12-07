@@ -58,9 +58,12 @@ Else work in this order:
    items: do not fix them; they go into the PR. A hook writes `review.finished` from the
    reviewer's answer: do not write it yourself.
 6. **Try.** When the task changes behaviour that the running project shows over HTTP, write the
-   scenarios, one sentence each, in plain words: `tenbox try write <id> --scenario S...`. The
-   project must have a `compose.yaml` (only `image`, `build`, `environment`, `ports`,
-   `healthcheck`, `depends_on`, and a published host port). Else:
+   scenarios, one sentence each, in plain words: `tenbox try write <id> --scenario S...`. A
+   scenario names the call, the answer it expects and, when the task changes them, the rows or
+   the schema it expects in the database and the side effects it expects; the try agent
+   checks each one, and the logs too. The project must have a `compose.yaml` (only `image`,
+   `build`, `environment`, `ports`, `healthcheck`, `depends_on`, and a published host port);
+   for the database check also `try.database` in `tenbox.yaml`. Else:
    `tenbox try write <id> --none --reason R`. Never both.
 7. **Note.** `tenbox record note <id> --text T`: what is done, what is left open, and what
    the user should read first.

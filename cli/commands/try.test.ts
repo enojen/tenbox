@@ -1,4 +1,6 @@
+import { Database } from "bun:sqlite";
 import { afterEach, expect, test } from "bun:test";
+import { mkdirSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -126,6 +128,7 @@ test("try show prints the scenarios and the address, also from a directory outsi
       task: "T-1",
       scenarios: ["s1", "s2"],
       address: "http://localhost:8080",
+      database: null,
     });
   } finally {
     await files.remove(outside);
@@ -388,5 +391,121 @@ test("try done after a new gate at the same sha writes a second try.finished", a
   expect(logged.filter((event) => event?.type === "try.finished")).toMatchObject([
     { sha, ok: false, errors: ["e1"] },
     { sha, ok: false, errors: ["e2"] },
+  ]);
+});
+
+const DATABASE_MANIFEST = `${MANIFEST}try:\n  database:\n    service: api\n    path: /data/app.db\n`;
+
+async function setupWithDatabase(): Promise<void> {
+  project = await makeTempProject({
+    "tenbox.yaml": DATABASE_MANIFEST,
+    "compose.yaml": COMPOSE,
+  });
+  await tenbox(["start", "T-1", "--no-claude", "--no-setup"], project.mainDir);
+  taskWorktree = path.join(project.wtRoot, "demo", "T-1");
+}
+
+function writeDatabase(dir: string): void {
+  mkdirSync(dir, { recursive: true });
+  const db = new Database(path.join(dir, "app.db"));
+  db.run("pragma journal_mode = wal");
+  db.run("create table items (id integer primary key, name text)");
+  db.run("insert into items (name) values ('first'), ('second')");
+}
+
+function copyingDocker(): string[][] {
+  return fakeDocker((args) => {
+    if (args[3] === "cp") writeDatabase(path.join(args[5] ?? "", "data"));
+    return {};
+  });
+}
+
+test("try show prints the database of the manifest, and null without one", async () => {
+  await setupWithDatabase();
+  await writeTryState();
+  const run = await tenbox(["try", "show", "T-1"], taskWorktree);
+  expect(run.json).toMatchObject({ database: { service: "api", path: "/data/app.db" } });
+});
+
+test("try show prints database null when the manifest has no try database", async () => {
+  await setup();
+  await writeTryState();
+  const run = await tenbox(["try", "show", "T-1"], taskWorktree);
+  expect(run.json).toMatchObject({ database: null });
+});
+
+test("try db copies the folder of the database out of the service and prints the rows of the query", async () => {
+  await setupWithDatabase();
+  await writeTryState();
+  const calls = copyingDocker();
+  const outside = await emptyDir();
+  try {
+    const sql = "select name from items order by id";
+    const run = await tenbox(["try", "db", "T-1", "--sql", sql], outside);
+    expect(run.json).toEqual({
+      ok: true,
+      task: "T-1",
+      rows: [{ name: "first" }, { name: "second" }],
+    });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.slice(0, 5)).toEqual(["compose", "-p", "tenbox-demo-t-1", "cp", "api:/data"]);
+  } finally {
+    await files.remove(outside);
+  }
+});
+
+test("try db does not change the database of the running project", async () => {
+  await setupWithDatabase();
+  await writeTryState();
+  copyingDocker();
+  const run = await tenbox(["try", "db", "T-1", "--sql", "delete from items"], taskWorktree);
+  expect(run.exitCode).toBe(1);
+  expect(run.json).toMatchObject({ ok: false, code: "try-db" });
+});
+
+test("try db with a query that fails is try-db, with the reason of SQLite", async () => {
+  await setupWithDatabase();
+  await writeTryState();
+  copyingDocker();
+  const run = await tenbox(
+    ["try", "db", "T-1", "--sql", "select * from missing_items"],
+    taskWorktree,
+  );
+  expect(run.exitCode).toBe(1);
+  expect(run.json).toMatchObject({ ok: false, code: "try-db" });
+  expect(run.json.error).toContain("no such table: missing_items");
+});
+
+test("try db without a try database in the manifest is no-try-database", async () => {
+  await setup();
+  await writeTryState();
+  const calls = fakeDocker();
+  const run = await tenbox(["try", "db", "T-1", "--sql", "select 1"], taskWorktree);
+  expect(run.exitCode).toBe(1);
+  expect(run.json).toMatchObject({ ok: false, code: "no-try-database" });
+  expect(calls).toEqual([]);
+});
+
+test("try db without --sql is a usage error", async () => {
+  await setupWithDatabase();
+  await writeTryState();
+  const codes = await failureCodes([["try", "db", "T-1"]], taskWorktree);
+  expect(codes).toEqual([[2, "usage"]]);
+});
+
+test("try logs prints the log lines of the project, and only the newer ones with --since", async () => {
+  await setup();
+  await writeTryState();
+  const calls = fakeDocker(() => ({ stdout: '{"level":"INFO"}\n{"level":"WARN"}\n' }));
+  const run = await tenbox(["try", "logs", "T-1"], taskWorktree);
+  expect(run.json).toEqual({
+    ok: true,
+    task: "T-1",
+    lines: ['{"level":"INFO"}', '{"level":"WARN"}'],
+  });
+  await tenbox(["try", "logs", "T-1", "--since", "2m"], taskWorktree);
+  expect(calls).toEqual([
+    ["compose", "-p", "tenbox-demo-t-1", "logs", "--no-log-prefix"],
+    ["compose", "-p", "tenbox-demo-t-1", "logs", "--no-log-prefix", "--since", "2m"],
   ]);
 });
