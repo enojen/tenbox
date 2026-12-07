@@ -1,8 +1,10 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 import { rm } from "node:fs/promises";
 import path from "node:path";
+import { RUNS_ON, taskStarted } from "../../domain/events.ts";
 import { taskId } from "../../domain/ids.ts";
 import { taskDir } from "../../domain/taskDirs.ts";
+import { events } from "../application/events.ts";
 import { manifests } from "../application/manifests.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
@@ -363,6 +365,44 @@ test("a task branch on origin stops the start with task-in-progress and names th
   await expect(start).rejects.toHaveProperty("details", { branch: "feat/T-1" });
   const made = await files.isDir(taskWorktree);
   expect(made).toBe(false);
+});
+
+async function pushTaskBranchWithCommit(): Promise<string> {
+  await project.addOrigin();
+  const other = path.join(project.root, "other");
+  await git.run(["clone", "-q", path.join(project.root, "origin.git"), other], project.root);
+  await git.run(["checkout", "-q", "-b", "feat/T-1"], other);
+  await files.write(path.join(other, "work.txt"), "work\n");
+  await git.run(["add", "-A"], other);
+  await git.run(["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "work"], other);
+  await git.run(["push", "-q", "origin", "feat/T-1"], other);
+  return await git.run(["rev-parse", "HEAD"], other);
+}
+
+test("a cluster task whose branch is on origin starts its worktree from that branch and writes no second task.started", async () => {
+  await setup("project: demo\n");
+  const projectId = await manifests.ensureId(project.mainDir);
+  const dir = taskDir(project.tenboxHome, projectId, taskId("T-1"));
+  await events.save({
+    taskDir: dir,
+    body: taskStarted({
+      project: projectId,
+      task: taskId("T-1"),
+      branch: "feat/T-1",
+      base: "main",
+      runs_on: RUNS_ON.cluster,
+    }),
+  });
+  const pushed = await pushTaskBranchWithCommit();
+  const r = await startTask(input({ setup: false }));
+  const head = await git.run(["rev-parse", "HEAD"], taskWorktree);
+  const work = await files.read(path.join(taskWorktree, "work.txt"));
+  const logged = await readEventLog(dir);
+  const started = logged.filter((event) => event?.type === "task.started");
+  expect(r.created).toBe(true);
+  expect(head).toBe(pushed);
+  expect(work).toBe("work\n");
+  expect(started).toHaveLength(1);
 });
 
 test("--force starts a task whose branch is on origin", async () => {
