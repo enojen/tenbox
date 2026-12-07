@@ -23,9 +23,9 @@ Flags:
   --cluster       start the task on the cluster: no worktree and no session here; writes task.started
                   with runs_on cluster and asks Tenport for a worker agent run (POST /runs)
 
-Output: { ok, task, project, worktree, branch, base, created, setup, claude }
+Output: { ok, task, project, worktree, branch, base, created, setup, agent }
   With --cluster: { ok, task, project, branch, base, run } (run is the name of the run).
-  claude.state is started, exists, skipped or unavailable.
+  agent.state is started, exists, skipped or unavailable.
   Writes the event task.started, with branch and base, to .tenbox/events/.
 
 Example:
@@ -235,7 +235,7 @@ starting a process: worker and pr-worker a worker agent run, check a check run w
 last gate.passed and build_image true when the last try.written has scenarios, try nothing (a note
 says that the task waits), none nothing.
 
-Output: { ok, task, step, claude: { session, state }, run? }; claude.state is started, exists,
+Output: { ok, task, step, agent: { session, state }, run? }; agent.state is started, exists,
 skipped (step none or check, or a task on the cluster) or unavailable; run is the name of the run
 that Tenport started.
 
@@ -298,7 +298,7 @@ tenbox start), it starts one as tenbox next does; a worker that waits in tenbox 
 Flags:
   --text A        the answer; required
 
-Output: { ok, task, card, claude: { session, state } }; claude.state is started, exists, skipped
+Output: { ok, task, card, agent: { session, state } }; agent.state is started, exists, skipped
 (the step is none) or unavailable. With no open card it fails with no-card.
 
 Example:

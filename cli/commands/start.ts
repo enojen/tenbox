@@ -47,7 +47,7 @@ export async function startTask(input: StartInput): Promise<StartResult> {
   });
   const body = taskStarted({ project: projectId, task: id, branch, base });
   await events.save({ taskDir: dir, body });
-  const claude = await sessions.ensure({
+  const agent = await sessions.ensure({
     target: { id, taskWorktree },
     start: claudeStart({ manifest, taskDir: dir, id }),
     enabled: input.claude,
@@ -61,7 +61,7 @@ export async function startTask(input: StartInput): Promise<StartResult> {
     base,
     created,
     setup,
-    claude,
+    agent,
   };
 }
 

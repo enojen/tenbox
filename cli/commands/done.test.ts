@@ -108,7 +108,7 @@ test("with every record it pushes the branch, writes gate.passed at HEAD and sta
     ok: true,
     task: "T-1",
     step: "check",
-    claude: { session: "tenbox-T-1", state: "skipped" },
+    agent: { session: "tenbox-T-1", state: "skipped" },
   });
   expect(pushed).toBe(sha);
   expect(gates).toEqual([expect.objectContaining({ sha, task: "T-1" })]);
@@ -138,7 +138,7 @@ test("on a project without a full check it starts the pr-worker and no check run
     ok: true,
     task: "T-1",
     step: "pr-worker",
-    claude: { session: "tenbox-T-1", state: "started" },
+    agent: { session: "tenbox-T-1", state: "started" },
   });
   expect(calls.at(-1)?.args).toEqual(expect.arrayContaining(["--bg", "--", "/tenbox:tenbox T-1"]));
   const finished = await fullChecks();

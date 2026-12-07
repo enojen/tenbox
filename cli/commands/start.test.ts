@@ -53,7 +53,7 @@ test("creates the worktree, .tenbox, excludes and runs setup", async () => {
   }
   expect(r.setup).toMatchObject({ state: "ran", command: "echo ready > setup.txt", exit_code: 0 });
   expect(setupOutput).toBe("ready\n");
-  expect(r.claude.state).toBe("skipped");
+  expect(r.agent.state).toBe("skipped");
 });
 
 test("reuses an existing worktree", async () => {
@@ -104,7 +104,7 @@ test("starts claude --bg in the task worktree with the Tenbox plugin, the worker
   const dir = taskDir(project.tenboxHome, id, taskId("T-1"));
   const real = await files.realPath(taskWorktree);
   const calls = await fake.calls();
-  expect(r.claude).toEqual({ session: "tenbox-T-1", state: "started" });
+  expect(r.agent).toEqual({ session: "tenbox-T-1", state: "started" });
   expect(calls.at(-1)?.cwd).toBe(real);
   expect(calls.at(-1)?.args).toEqual([
     "--bg",
@@ -133,7 +133,7 @@ test("a background session in the task worktree is kept: exists, no second claud
   await fake.setSessions([{ id: "bg1", cwd: real, kind: "background", startedAt: 1, pid: 11 }]);
   const r = await startTask(input({ claude: true, setup: false }));
   const calls = await fake.calls();
-  expect(r.claude.state).toBe("exists");
+  expect(r.agent.state).toBe("exists");
   expect(calls.map((call) => call.args[0])).toEqual(["agents"]);
 });
 
@@ -152,7 +152,7 @@ test("without claude in PATH the claude step is unavailable", async () => {
   await files.symlink(Bun.which("git") ?? "git", path.join(gitOnly, "git"));
   process.env.PATH = gitOnly;
   const r = await startTask(input({ claude: true, setup: false }));
-  expect(r.claude.state).toBe("unavailable");
+  expect(r.agent.state).toBe("unavailable");
 });
 
 test("a claude --bg that fails, as on an untrusted workspace, fails start with its message", async () => {

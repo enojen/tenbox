@@ -59,8 +59,8 @@ async function startNextStepOf(next: NextStepOf): Promise<NextResult> {
   if (isClusterTask(input.state)) return await startStepOf(input, step);
   const running = await agentRuns(next);
   if (!running) return await startStepOf(input, step);
-  const claude = { session: workerStart(input).name, state: SESSION_START_STATE.exists };
-  return { ok: true, task: input.task.task, step, claude };
+  const agent = { session: workerStart(input).name, state: SESSION_START_STATE.exists };
+  return { ok: true, task: input.task.task, step, agent };
 }
 
 export async function startStepOfTask(id: TaskId): Promise<NextResult> {
@@ -107,8 +107,8 @@ export async function startStep(input: StepInput): Promise<NextResult> {
 async function startStepOf(input: StepInput, step: NextStep): Promise<NextResult> {
   if (isClusterTask(input.state)) return await startClusterStep(clusterTaskOf(input), step);
   if (step === NEXT_STEP.try) return await startTryOrFail(input);
-  const claude = await startStepWork(input, step);
-  return { ok: true, task: input.task.task, step, claude };
+  const agent = await startStepWork(input, step);
+  return { ok: true, task: input.task.task, step, agent };
 }
 
 async function startStepWork(input: StepInput, step: NextStep): Promise<SessionStartInfo> {
@@ -121,8 +121,8 @@ async function startStepWork(input: StepInput, step: NextStep): Promise<SessionS
 
 async function startTryOrFail(input: StepInput): Promise<NextResult> {
   try {
-    const claude = await startTry(input);
-    return { ok: true, task: input.task.task, step: NEXT_STEP.try, claude };
+    const agent = await startTry(input);
+    return { ok: true, task: input.task.task, step: NEXT_STEP.try, agent };
   } catch (e) {
     if (!isRuntimeError(e)) throw e;
     return await failRuntime({ input, reason: errorMessage(e) });

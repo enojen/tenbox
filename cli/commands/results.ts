@@ -16,7 +16,7 @@ export interface StartResult {
   base: string;
   created: boolean;
   setup: SetupResult;
-  claude: SessionStartInfo;
+  agent: SessionStartInfo;
 }
 
 export interface ClusterStartResult {
@@ -155,7 +155,7 @@ export interface NextResult {
   ok: true;
   task: string;
   step: NextStep;
-  claude: SessionStartInfo;
+  agent: SessionStartInfo;
   run?: string;
 }
 
@@ -179,7 +179,7 @@ export interface AnswerResult {
   ok: true;
   task: string;
   card: string;
-  claude: SessionStartInfo;
+  agent: SessionStartInfo;
 }
 
 export interface TryShowResult {

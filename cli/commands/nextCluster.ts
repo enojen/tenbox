@@ -75,9 +75,9 @@ export function clusterStepOf(cluster: ClusterTask): NextStep {
 export async function startClusterStep(cluster: ClusterTask, step: NextStep): Promise<NextResult> {
   const { task, manifest } = cluster;
   const session = sessionName(manifest.names, task.task);
-  const claude = { session, state: SESSION_START_STATE.skipped };
+  const agent = { session, state: SESSION_START_STATE.skipped };
   const run = await startRunOf(cluster, step);
-  const result: NextResult = { ok: true, task: task.task, step, claude };
+  const result: NextResult = { ok: true, task: task.task, step, agent };
   return run === null ? result : { ...result, run };
 }
 
