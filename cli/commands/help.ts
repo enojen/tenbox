@@ -140,9 +140,10 @@ done <id>       --error E, once for each error found; with no --error the Try is
                 docker compose -p tenbox-<project>-<id> down, then does what tenbox next does.
 
 Output of write: { ok, task, event }.
-Output of show: { ok, task, scenarios, address, database }; address is http://localhost:<port> of
+Output of show: { ok, task, scenarios, address, database, guide }; address is http://localhost:<port> of
   the first host port that compose.yaml of the last gate.passed publishes; database is the
-  try.database of tenbox.yaml ({ service, path }, the path of a SQLite file) or null.
+  try.database of tenbox.yaml ({ service, path }, the path of a SQLite file) or null; guide is
+  the text of docs/try.md of the last gate.passed, the Try guide of the project, or null.
 Output of db: { ok, task, rows }, one object for each row.
 Output of logs: { ok, task, lines }.
 Output of done: the output of tenbox next.
