@@ -1,7 +1,7 @@
 import path from "node:path";
 import { gitFailedError } from "../../domain/errors/git.ts";
 import type { TenboxError } from "../../domain/errors/index.ts";
-import { authorOfIdent, type Author } from "../../domain/runs.ts";
+import { type Author, authorOfIdent } from "../../domain/runs.ts";
 import { files } from "./files.ts";
 import { type ProcessResult, processes } from "./processes.ts";
 
