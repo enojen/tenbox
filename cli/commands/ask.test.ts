@@ -87,14 +87,16 @@ test("an expired card stays the open card: status shows it and answer answers it
     taskWorktree,
     FAST_POLL,
   );
-  const card = (await loggedEvents()).find((event) => event.type === "card.opened")?.id;
+  const afterAsk = await loggedEvents();
+  const card = afterAsk.find((event) => event.type === "card.opened")?.id;
 
   const status = await tenbox(["status", "T-1"], taskWorktree);
   expect(status.json).toMatchObject({ card: { card, question: "Which one?" } });
 
   const answer = await tenbox(["answer", "T-1", "--text", "a"], taskWorktree);
   expect(answer.json).toMatchObject({ ok: true, card });
-  const answered = (await loggedEvents()).find((event) => event.type === "card.answered");
+  const afterAnswer = await loggedEvents();
+  const answered = afterAnswer.find((event) => event.type === "card.answered");
   expect(answered).toMatchObject({ card, answer: "a" });
 });
 
