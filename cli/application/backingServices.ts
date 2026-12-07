@@ -1,22 +1,19 @@
 import path from "node:path";
-import {
-  checkRunProjectName,
-  composeBackingServices,
-  composeOfYaml,
-} from "../../domain/compose.ts";
+import { checkRunProjectName, composeBackingServices } from "../../domain/compose.ts";
 import { isRuntimeError } from "../../domain/errors/docker.ts";
 import { errorMessage } from "../../domain/errors/index.ts";
 import type { TaskId } from "../../domain/ids.ts";
 import { docker } from "../infra/docker.ts";
 import { files } from "../infra/files.ts";
 import { log } from "../infra/log.ts";
+import { composes } from "./composes.ts";
 import { projects } from "./projects.ts";
 
 export const backingServices = { start, stop };
 
 const COMPOSE_FILE = "compose.yaml";
 
-export interface BackingServicesTarget {
+interface BackingServicesTarget {
   id: TaskId;
   taskWorktree: string;
   clone: string;
@@ -25,8 +22,9 @@ export interface BackingServicesTarget {
 async function start(target: BackingServicesTarget): Promise<void> {
   const services = await namesIn(target.clone);
   if (services.length === 0) return;
+  const project = await projectName(target);
   await docker.composeUp({
-    project: await projectName(target),
+    project,
     file: path.join(target.clone, COMPOSE_FILE),
     services,
   });
@@ -44,13 +42,14 @@ async function stop(target: BackingServicesTarget): Promise<void> {
 async function stopAll(target: BackingServicesTarget): Promise<void> {
   const services = await namesIn(target.clone);
   if (services.length === 0) return;
-  await docker.composeDown(await projectName(target));
+  const project = await projectName(target);
+  await docker.composeDown(project);
 }
 
 async function namesIn(clone: string): Promise<string[]> {
   const text = await files.read(path.join(clone, COMPOSE_FILE));
   if (text === null) return [];
-  return composeBackingServices(composeOfYaml(text));
+  return composeBackingServices(composes.ofYaml(text));
 }
 
 async function projectName(target: BackingServicesTarget): Promise<string> {

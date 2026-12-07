@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { composeUnsupportedError } from "./errors/docker.ts";
-import { errorMessage, issueLines, TenboxError } from "./errors/index.ts";
+import { issueLines } from "./errors/index.ts";
 import type { TaskId } from "./ids.ts";
 
 const ServiceSchema = z
@@ -24,15 +24,6 @@ export function composeOf(value: unknown): Compose {
   const result = ComposeSchema.safeParse(value);
   if (!result.success) throw composeUnsupportedError(issueLines(result.error));
   return result.data;
-}
-
-export function composeOfYaml(text: string): Compose {
-  try {
-    return composeOf(Bun.YAML.parse(text));
-  } catch (e) {
-    if (e instanceof TenboxError) throw e;
-    throw composeUnsupportedError([errorMessage(e)]);
-  }
 }
 
 export function composeWithImage(compose: Compose, image: string): Compose {
