@@ -213,7 +213,7 @@ function startRun(body: unknown): Response {
 }
 
 function missingRunField(run: Record<string, unknown>): string | undefined {
-  if (run.kind === RUN_KIND.checkRun) return undefined;
+  if (run.kind === RUN_KIND.checkRun) return run.sha === undefined ? "sha" : undefined;
   return WORKER_AGENT_FIELDS.find((field) => run[field] === undefined);
 }
 

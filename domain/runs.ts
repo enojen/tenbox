@@ -6,7 +6,7 @@ type RunKind = (typeof RUN_KIND)[keyof typeof RUN_KIND];
 
 const WORKER_AGENT_CLASS = "build";
 
-export interface RunAuthor {
+export interface Author {
   name: string;
   email: string;
 }
@@ -16,14 +16,14 @@ export interface NewRun extends EventTask {
   command?: string[];
   base?: string;
   class?: string;
-  author?: RunAuthor;
+  author?: Author;
   sha?: string;
   build_image?: boolean;
 }
 
 export interface WorkerAgentRunRequest extends EventTask {
   base: string;
-  author: RunAuthor;
+  author: Author;
 }
 
 export function workerAgentRun(request: WorkerAgentRunRequest): NewRun {
@@ -34,7 +34,7 @@ export function workerAgentRun(request: WorkerAgentRunRequest): NewRun {
 
 const IDENT = /^(.+) <(.+)> \d+ [+-]\d{4}$/;
 
-export function authorOfIdent(ident: string): RunAuthor | null {
+export function authorOfIdent(ident: string): Author | null {
   const match = IDENT.exec(ident);
   const [, name, email] = match ?? [];
   return name === undefined || email === undefined ? null : { name, email };

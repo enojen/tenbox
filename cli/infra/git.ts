@@ -1,7 +1,7 @@
 import path from "node:path";
 import { gitFailedError } from "../../domain/errors/git.ts";
 import type { TenboxError } from "../../domain/errors/index.ts";
-import { authorOfIdent, type RunAuthor } from "../../domain/runs.ts";
+import { authorOfIdent, type Author } from "../../domain/runs.ts";
 import { files } from "./files.ts";
 import { type ProcessResult, processes } from "./processes.ts";
 
@@ -73,7 +73,7 @@ async function find(args: string[], cwd: string, isNotFound: IsNotFound): Promis
   throw gitError(args, result);
 }
 
-async function getAuthor(cwd: string): Promise<RunAuthor> {
+async function getAuthor(cwd: string): Promise<Author> {
   const args = ["var", "GIT_AUTHOR_IDENT"];
   const ident = await run(args, cwd);
   const author = authorOfIdent(ident);
