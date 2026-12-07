@@ -178,6 +178,7 @@ export interface TryShowResult {
   scenarios: string[];
   address: string;
   database: TryDatabase | null;
+  guide: string | null;
 }
 
 export interface TryDbResult {

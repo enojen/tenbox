@@ -27,6 +27,7 @@ export const tries = {
   stopRuntime,
   findAddress,
   findDatabase,
+  findGuide,
   queryDatabase,
   readLogs,
   ensureDir,
@@ -34,6 +35,7 @@ export const tries = {
 };
 
 const COMPOSE_FILE = "compose.yaml";
+const GUIDE_FILE = "docs/try.md";
 
 interface BuildImageInput {
   cwd: string;
@@ -97,6 +99,10 @@ async function readCompose(target: TryTarget): Promise<Compose> {
 async function findDatabase(target: TryTarget): Promise<TryDatabase | null> {
   const { manifest } = await projects.get(target.taskWorktree);
   return manifest.try?.database ?? null;
+}
+
+function findGuide(target: TryTarget): Promise<string | null> {
+  return git.findFileAt(target.taskWorktree, target.sha, GUIDE_FILE);
 }
 
 interface DatabaseQuery {

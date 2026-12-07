@@ -129,6 +129,7 @@ test("try show prints the scenarios and the address, also from a directory outsi
       scenarios: ["s1", "s2"],
       address: "http://localhost:8080",
       database: null,
+      guide: null,
     });
   } finally {
     await files.remove(outside);
@@ -508,4 +509,20 @@ test("try logs prints the log lines of the project, and only the newer ones with
     ["compose", "-p", "tenbox-demo-t-1", "logs", "--no-log-prefix"],
     ["compose", "-p", "tenbox-demo-t-1", "logs", "--no-log-prefix", "--since", "2m"],
   ]);
+});
+
+const GUIDE = "# Try\n\nUse the token tbx_try.\n";
+
+test("try show prints the guide, docs/try.md at the sha of the last gate.passed", async () => {
+  project = await makeTempProject({
+    "tenbox.yaml": MANIFEST,
+    "compose.yaml": COMPOSE,
+    "docs/try.md": GUIDE,
+  });
+  await tenbox(["start", "T-1", "--no-claude", "--no-setup"], project.mainDir);
+  taskWorktree = path.join(project.wtRoot, "demo", "T-1");
+  await writeTryState();
+  await Bun.write(path.join(taskWorktree, "docs", "try.md"), "# Changed after the gate\n");
+  const run = await tenbox(["try", "show", "T-1"], taskWorktree);
+  expect(run.json).toMatchObject({ ok: true, guide: GUIDE });
 });

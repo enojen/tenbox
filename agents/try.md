@@ -26,7 +26,9 @@ HTTP, for example with `curl`. You never read the code of the project and you ne
 
 ## Work
 
-1. Run `tenbox try show <id>`. It prints `{ ok, task, scenarios, address, database }`.
+1. Run `tenbox try show <id>`. It prints `{ ok, task, scenarios, address, database, guide }`.
+   When `guide` is not null, read it first: it is the Try guide of the project (`docs/try.md`),
+   with the keys, the users and the Try paths that the scenarios use.
 2. Read the API of the project: `GET <address>/openapi.json`. Start from it, and call only the
    paths that it names.
 3. Follow each scenario in order, with real calls. For each scenario:

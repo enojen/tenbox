@@ -63,7 +63,8 @@ Else work in this order:
    the schema it expects in the database and the side effects it expects; the try agent
    checks each one, and the logs too. The project must have a `compose.yaml` (only `image`,
    `build`, `environment`, `ports`, `healthcheck`, `depends_on`, and a published host port);
-   for the database check also `try.database` in `tenbox.yaml`. Else:
+   for the database check also `try.database` in `tenbox.yaml`. When the project has
+   `docs/try.md`, read it before you write: it gives the keys and the Try paths. Else:
    `tenbox try write <id> --none --reason R`. Never both.
 7. **Note.** `tenbox record note <id> --text T`: what is done, what is left open, and what
    the user should read first.

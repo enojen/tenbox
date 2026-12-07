@@ -66,7 +66,8 @@ export async function showTry(id: TaskId): Promise<TryShowResult> {
   const { state, target } = await getGatedTask(id);
   const address = await tries.findAddress(target);
   const database = await tries.findDatabase(target);
-  return { ok: true, task: id, scenarios: tryScenarios(state), address, database };
+  const guide = await tries.findGuide(target);
+  return { ok: true, task: id, scenarios: tryScenarios(state), address, database, guide };
 }
 
 export interface TryDbInput {
