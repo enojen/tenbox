@@ -97,7 +97,7 @@ test("next on a cluster task with no gate posts a worker agent run", async () =>
     ok: true,
     task: "T-1",
     step: "worker",
-    claude: { session: "tenbox-T-1", state: "skipped" },
+    agent: { session: "tenbox-T-1", state: "skipped" },
     run: RUN_NAME,
   });
   expect(runPosts().map((r) => r.body)).toEqual([WORKER_AGENT_RUN]);
@@ -166,7 +166,7 @@ test("next at the step try posts no run and writes a note that the task waits", 
 
   const next = await run(["next", "T-1"]);
 
-  expect(next.json).toMatchObject({ ok: true, step: "try", claude: { state: "skipped" } });
+  expect(next.json).toMatchObject({ ok: true, step: "try", agent: { state: "skipped" } });
   expect(next.json).not.toHaveProperty("run");
   expect(runPosts()).toEqual([]);
   const logged = await readEventLog(taskDir());

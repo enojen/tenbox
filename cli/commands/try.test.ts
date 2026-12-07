@@ -159,7 +159,7 @@ test("try done writes try.finished green, runs compose down and starts the next 
 
   const run = await tenbox(["try", "done", "T-1"], taskWorktree, claude.env);
 
-  expect(run.json).toMatchObject({ ok: true, step: "pr-worker", claude: { state: "started" } });
+  expect(run.json).toMatchObject({ ok: true, step: "pr-worker", agent: { state: "started" } });
   const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
   expect(logged.filter((event) => event?.type === "try.finished")).toMatchObject([
     { sha, ok: true, errors: [] },
@@ -181,7 +181,7 @@ test("try done with --error writes try.finished red with every error", async () 
     claude.env,
   );
 
-  expect(run.json).toMatchObject({ ok: true, step: "worker", claude: { state: "started" } });
+  expect(run.json).toMatchObject({ ok: true, step: "worker", agent: { state: "started" } });
   const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
   expect(logged.filter((event) => event?.type === "try.finished")).toMatchObject([
     { sha, ok: false, errors: ["POST /items gives 500", "GET /items is empty"] },
@@ -209,7 +209,7 @@ test("next on the step try starts the project from the compose.yaml with the ima
 
   const run = await tenbox(["next", "T-1"], taskWorktree, claude.env);
 
-  expect(run.json).toMatchObject({ ok: true, step: "try", claude: { state: "started" } });
+  expect(run.json).toMatchObject({ ok: true, step: "try", agent: { state: "started" } });
   expect(calls).toHaveLength(2);
   const [call] = calls.slice(1);
   expect(call?.slice(0, 3)).toEqual(["compose", "-p", "tenbox-demo-t-1"]);
@@ -267,7 +267,7 @@ test("next on the step try with a compose.yaml outside the subset writes runtime
   const run = await tenbox(["next", "T-1"], taskWorktree, claude.env);
 
   expect(run.exitCode).toBe(0);
-  expect(run.json).toMatchObject({ ok: true, step: "worker", claude: { state: "started" } });
+  expect(run.json).toMatchObject({ ok: true, step: "worker", agent: { state: "started" } });
   const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
   const failed = logged.filter((event) => event?.type === "runtime.failed");
   expect(failed).toMatchObject([
@@ -289,7 +289,7 @@ test("next on the step try when docker fails writes runtime.failed with its reas
 
   const run = await tenbox(["next", "T-1"], taskWorktree, claude.env);
 
-  expect(run.json).toMatchObject({ ok: true, step: "worker", claude: { state: "started" } });
+  expect(run.json).toMatchObject({ ok: true, step: "worker", agent: { state: "started" } });
   const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
   expect(logged.filter((event) => event?.type === "runtime.failed")).toMatchObject([
     { sha, reason: expect.stringContaining("Cannot connect to the Docker daemon") },
@@ -351,7 +351,7 @@ test("try done run from the try directory starts the next step and removes the d
 
   const run = await tenbox(["try", "done", "T-1"], tryDir, claude.env);
 
-  expect(run.json).toMatchObject({ ok: true, step: "pr-worker", claude: { state: "started" } });
+  expect(run.json).toMatchObject({ ok: true, step: "pr-worker", agent: { state: "started" } });
   const starts = await backgroundStarts(claude);
   expect(starts).toHaveLength(2);
   const tryDirExists = await files.isDir(tryDir);
@@ -371,7 +371,7 @@ test("try done starts the next step while its own try agent session still runs",
 
   const run = await tenbox(["try", "done", "T-1"], tryDir, claude.env);
 
-  expect(run.json).toMatchObject({ ok: true, step: "pr-worker", claude: { state: "started" } });
+  expect(run.json).toMatchObject({ ok: true, step: "pr-worker", agent: { state: "started" } });
 });
 
 test("try done after a new gate at the same sha writes a second try.finished", async () => {

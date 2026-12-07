@@ -73,7 +73,7 @@ test("answer writes card.answered for the open card and starts a worker when non
     ok: true,
     task: "T-1",
     card: CARD,
-    claude: { session: "tenbox-T-1", state: "started" },
+    agent: { session: "tenbox-T-1", state: "started" },
   });
   const events = await readEventLog(path.join(taskWorktree, ".tenbox"));
   expect(events.find((event) => event?.type === "card.answered")).toMatchObject({
@@ -91,7 +91,7 @@ test("answer starts no worker when one runs", async () => {
 
   const answer = await run(["answer", "T-1", "--text", "b"]);
 
-  expect(answer.json).toMatchObject({ ok: true, claude: { state: "exists" } });
+  expect(answer.json).toMatchObject({ ok: true, agent: { state: "exists" } });
   const starts = await backgroundStarts();
   expect(starts).toEqual([]);
 });

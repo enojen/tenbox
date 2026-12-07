@@ -74,7 +74,7 @@ describe("tenbox check-run", () => {
 
     const run = await checkRun();
 
-    expect(run.json).toMatchObject({ ok: true, step: "pr-worker", claude: { state: "started" } });
+    expect(run.json).toMatchObject({ ok: true, step: "pr-worker", agent: { state: "started" } });
     const finished = await finishedChecks();
     expect(finished).toMatchObject([
       { tier: "full", sha, ok: true, summary: "all 1 check(s) pass" },
@@ -90,7 +90,7 @@ describe("tenbox check-run", () => {
 
     const run = await checkRun();
 
-    expect(run.json).toMatchObject({ ok: true, step: "worker", claude: { state: "started" } });
+    expect(run.json).toMatchObject({ ok: true, step: "worker", agent: { state: "started" } });
     const finished = await finishedChecks();
     expect(finished).toMatchObject([
       { tier: "full", sha, ok: false, summary: expect.stringContaining("e2e: failed with exit 3") },

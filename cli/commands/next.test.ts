@@ -78,7 +78,7 @@ test("before a gate.passed the step is worker and a new background session start
     ok: true,
     task: "T-1",
     step: "worker",
-    claude: { session: "tenbox-T-1", state: "started" },
+    agent: { session: "tenbox-T-1", state: "started" },
   });
   const taskDir = path.join(project.tenboxHome, "k7f3qa", "T-1");
   expect(starts).toEqual([
@@ -110,7 +110,7 @@ test("while a worker session of the task runs, next starts nothing and answers e
     ok: true,
     task: "T-1",
     step: "worker",
-    claude: { session: "tenbox-T-1", state: "exists" },
+    agent: { session: "tenbox-T-1", state: "exists" },
   });
   const starts = await backgroundStarts();
   expect(starts).toEqual([]);
@@ -132,7 +132,7 @@ test("an idle worker session counts as not running, whatever its state, so next 
 
   const next = await run(["next", "T-1"]);
 
-  expect(next.json).toMatchObject({ ok: true, step: "worker", claude: { state: "started" } });
+  expect(next.json).toMatchObject({ ok: true, step: "worker", agent: { state: "started" } });
   const starts = await backgroundStarts();
   expect(starts).toHaveLength(1);
 });
@@ -153,7 +153,7 @@ test("a waiting worker session counts as running", async () => {
 
   const next = await run(["next", "T-1"]);
 
-  expect(next.json).toMatchObject({ ok: true, step: "worker", claude: { state: "exists" } });
+  expect(next.json).toMatchObject({ ok: true, step: "worker", agent: { state: "exists" } });
   const starts = await backgroundStarts();
   expect(starts).toEqual([]);
 });
@@ -166,7 +166,7 @@ test("a worker session with no status counts as not running", async () => {
 
   const next = await run(["next", "T-1"]);
 
-  expect(next.json).toMatchObject({ ok: true, step: "worker", claude: { state: "started" } });
+  expect(next.json).toMatchObject({ ok: true, step: "worker", agent: { state: "started" } });
 });
 
 test("while a try agent of the task runs, next starts nothing, not even the project runtime", async () => {
@@ -196,7 +196,7 @@ test("while a try agent of the task runs, next starts nothing, not even the proj
 
   const next = await run(["next", "T-1"]);
 
-  expect(next.json).toMatchObject({ ok: true, step: "try", claude: { state: "exists" } });
+  expect(next.json).toMatchObject({ ok: true, step: "try", agent: { state: "exists" } });
   const starts = await backgroundStarts();
   expect(starts).toEqual([]);
   expect(calls).toEqual([]);
@@ -208,7 +208,7 @@ test("after a gate.passed on a project without a full check the step is pr-worke
   const next = await run(["next", "T-1"]);
 
   const starts = await backgroundStarts();
-  expect(next.json).toMatchObject({ step: "pr-worker", claude: { state: "started" } });
+  expect(next.json).toMatchObject({ step: "pr-worker", agent: { state: "started" } });
   expect(starts).toHaveLength(1);
 });
 
@@ -223,7 +223,7 @@ test("after a gate.passed with no full check for its sha the step is check, and 
     ok: true,
     task: "T-1",
     step: "check",
-    claude: { session: "tenbox-T-1", state: "skipped" },
+    agent: { session: "tenbox-T-1", state: "skipped" },
   });
   const finished = await waitFor(async () => {
     const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
@@ -245,7 +245,7 @@ test("after a gate.passed and a green full check without a later pr.opened the s
   const next = await run(["next", "T-1"]);
 
   const starts = await backgroundStarts();
-  expect(next.json).toMatchObject({ step: "pr-worker", claude: { state: "started" } });
+  expect(next.json).toMatchObject({ step: "pr-worker", agent: { state: "started" } });
   expect(starts).toHaveLength(1);
 });
 
@@ -270,7 +270,7 @@ test("after a pr.opened from Tenport the step is none and no session starts", as
     ok: true,
     task: "T-1",
     step: "none",
-    claude: { session: "tenbox-T-1", state: "skipped" },
+    agent: { session: "tenbox-T-1", state: "skipped" },
   });
   expect(starts).toEqual([]);
 });
@@ -288,7 +288,7 @@ test("a gate.passed after the pr.opened is pr-worker again", async () => {
 test("without claude in PATH the session is unavailable", async () => {
   const next = await tenbox(["next", "T-1"], taskWorktree);
 
-  expect(next.json).toMatchObject({ step: "worker", claude: { state: "unavailable" } });
+  expect(next.json).toMatchObject({ step: "worker", agent: { state: "unavailable" } });
 });
 
 test("without an id it is a usage error", async () => {

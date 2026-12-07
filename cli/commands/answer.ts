@@ -26,10 +26,10 @@ export async function answerCard(input: AnswerInput): Promise<AnswerResult> {
   const state = foldEvents([...logged, answered]);
   const hasFullChecks = await worktreeHasFullChecks(taskWorktree);
   const step = nextStep({ state, hasFullChecks });
-  const claude = await sessions.ensure({
+  const agent = await sessions.ensure({
     target: { id, taskWorktree },
     start: workerStart(worktreeTask),
     enabled: step !== NEXT_STEP.none,
   });
-  return { ok: true, task: id, card: open.card, claude };
+  return { ok: true, task: id, card: open.card, agent };
 }
