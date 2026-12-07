@@ -201,5 +201,6 @@ test("the fake Tenport refuses a check run without sha", async () => {
     body: JSON.stringify({ project: "k7f3qa", task: "T-1", kind: "check-run" }),
   });
   expect(response.status).toBe(400);
-  expect(await response.text()).toContain("missing field `sha`");
+  const body = await response.text();
+  expect(body).toContain("missing field `sha`");
 });
