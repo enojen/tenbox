@@ -20,8 +20,11 @@ Flags:
   --no-setup      skip the manifest setup command
   --no-claude     do not start the background session
   --force         start even when the task branch is on origin (task-in-progress)
+  --cluster       start the task on the cluster: no worktree and no session here; writes task.started
+                  with runs_on cluster and asks Tenport for a worker agent run (POST /runs)
 
 Output: { ok, task, project, worktree, branch, base, created, setup, claude }
+  With --cluster: { ok, task, project, branch, base, run } (run is the name of the run).
   claude.state is started, exists, skipped or unavailable.
   Writes the event task.started, with branch and base, to .tenbox/events/.
 
@@ -217,8 +220,15 @@ and returns at once; see tenbox help try. When the project or the try agent cann
 (compose-unsupported, docker, claude), it writes runtime.failed { sha, reason }, runs
 docker compose down and starts a worker.
 
-Output: { ok, task, step, claude: { session, state } }; claude.state is started, exists, skipped
-(step none or check) or unavailable.
+On a task that runs on the cluster (its task.started has runs_on cluster, read from the event log
+joined with Tenport; no task worktree is needed) it asks Tenport for the run of the step instead of
+starting a process: worker and pr-worker a worker agent run, check a check run with the sha of the
+last gate.passed and build_image true when the last try.written has scenarios, try nothing (a note
+says that the task waits), none nothing.
+
+Output: { ok, task, step, claude: { session, state }, run? }; claude.state is started, exists,
+skipped (step none or check, or a task on the cluster) or unavailable; run is the name of the run
+that Tenport started.
 
 Example:
   tenbox next TEN-301`,

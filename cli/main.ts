@@ -45,6 +45,7 @@ import { recordDecision, recordIntent, recordNote } from "./commands/record.ts";
 import { fileReport, type ReportDraftInput } from "./commands/report.ts";
 import type { Failure, NextResult, RecordResult } from "./commands/results.ts";
 import { startTask } from "./commands/start.ts";
+import { startClusterTask } from "./commands/startCluster.ts";
 import { showStatus } from "./commands/status.ts";
 import { showTask } from "./commands/task.ts";
 import { finishTry, showTry, writeNoTry, writeScenarios } from "./commands/try.ts";
@@ -57,7 +58,8 @@ interface Command extends ArgSpec {
   run(positionals: string[], values: Values): Promise<unknown>;
 }
 
-const START_USAGE = "tenbox start <id> [--base <branch>] [--no-setup] [--no-claude] [--force]";
+const START_USAGE =
+  "tenbox start <id> [--base <branch>] [--no-setup] [--no-claude] [--force] [--cluster]";
 const CHECK_USAGE = "tenbox check <id> [--tier fast|full] [--timeout 600]";
 const CHECK_RUN_USAGE = "tenbox check-run <id> --sha <sha>";
 const CLOSE_USAGE = "tenbox close <id> [--force]";
@@ -98,15 +100,20 @@ const COMMANDS: Record<CommandName, Command> = {
       setup: { type: "boolean", default: true },
       claude: { type: "boolean", default: true },
       force: { type: "boolean", default: false },
+      cluster: { type: "boolean", default: false },
     },
-    run: (positionals, values) =>
-      startTask({
-        id: idArg(positionals, START_USAGE),
-        base: stringValue(values, "base"),
+    run: (positionals, values) => {
+      const id = idArg(positionals, START_USAGE);
+      const base = stringValue(values, "base");
+      if (flagValue(values, "cluster")) return startClusterTask({ id, base });
+      return startTask({
+        id,
+        base,
         setup: flagValue(values, "setup"),
         claude: flagValue(values, "claude"),
         force: flagValue(values, "force"),
-      }),
+      });
+    },
   },
   check: {
     usage: CHECK_USAGE,

@@ -11,6 +11,7 @@ import {
   foldEvents,
   gateGaps,
   intentWritten,
+  isClusterTask,
   isEventFile,
   isWarningGap,
   joinEvents,
@@ -152,6 +153,7 @@ test("the fold of no events is empty", () => {
     runningSessions: [],
     reviewSinceGate: false,
     pullRequestSinceGate: false,
+    runsOn: "local",
   });
 });
 
@@ -191,6 +193,7 @@ test("the fold keeps the last intent, every decision and proof, the last check a
     runningSessions: [],
     reviewSinceGate: false,
     pullRequestSinceGate: false,
+    runsOn: "local",
   });
 });
 
@@ -593,4 +596,31 @@ test("a gate at the same sha after a runtime.failed gives try", () => {
   const failed = [gate, fullCheck(true), scenarioRecord(["s"]), runtimeFailure(sha)];
   expect(stepOf(failed)).toBe("worker");
   expect(stepOf([...failed, again])).toBe("try");
+});
+
+function loggedOf(event: Record<string, unknown>): LoggedEvent[] {
+  const read = readLoggedEvent(JSON.stringify(event));
+  return read === undefined ? [] : [read];
+}
+
+test("the fold says a task runs on the cluster only when task.started says runs_on cluster", () => {
+  const stamp = { id: "e1", at: "2026-12-07T10:00:00Z", project: "k7f3qa", task: "T-1" };
+  const started = { ...stamp, type: "task.started", branch: "feat/T-1", base: "main" };
+
+  const local = foldEvents(loggedOf(started));
+  const cluster = foldEvents(loggedOf({ ...started, runs_on: "cluster" }));
+
+  expect(isClusterTask(local)).toBe(false);
+  expect(isClusterTask(cluster)).toBe(true);
+});
+
+test("taskStarted leaves runs_on out for a local task", () => {
+  const body = taskStarted({
+    project: projectId("k7f3qa"),
+    task: taskId("T-1"),
+    branch: "b",
+    base: "m",
+  });
+
+  expect(body).not.toHaveProperty("runs_on");
 });

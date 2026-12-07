@@ -29,12 +29,17 @@ const TENPORT_EVENT_TYPES: string[] = Object.values(TENPORT_EVENT);
 
 export const RecordedEventsSchema = z.object({ stored: z.number(), skipped: z.number() });
 
+export const RUNS_ON = { local: "local", cluster: "cluster" } as const;
+
+type RunsOn = (typeof RUNS_ON)[keyof typeof RUNS_ON];
+
 interface TaskStartedBody {
   type: typeof TENPORT_EVENT.taskStarted;
   project: ProjectId;
   task: TaskId;
   branch: string;
   base: string;
+  runs_on?: RunsOn;
 }
 
 interface TaskClosedBody {
@@ -254,8 +259,9 @@ export type ExpiredCard = Omit<CardExpiredBody, "type">;
 export type FinishedReview = Omit<ReviewFinishedBody, "type">;
 
 export function taskStarted(started: StartedTask): TenportEventBody {
-  const { project, task, branch, base } = started;
-  return { type: TENPORT_EVENT.taskStarted, project, task, branch, base };
+  const { project, task, branch, base, runs_on } = started;
+  const body: TaskStartedBody = { type: TENPORT_EVENT.taskStarted, project, task, branch, base };
+  return runs_on === undefined ? body : { ...body, runs_on };
 }
 
 export function taskClosed(closed: ClosedTask): TenportEventBody {
@@ -394,6 +400,7 @@ const SingleShapeEventSchema = z.discriminatedUnion("type", [
     type: z.literal(TENPORT_EVENT.taskStarted),
     branch: z.string(),
     base: z.string(),
+    runs_on: z.enum(RUNS_ON).exactOptional(),
   }),
   z.object({ ...TaskEventFields, type: z.literal(TENPORT_EVENT.taskClosed) }),
   z.object({
@@ -565,6 +572,7 @@ export interface FoldedState {
   runningSessions: string[];
   reviewSinceGate: boolean;
   pullRequestSinceGate: boolean;
+  runsOn: RunsOn;
 }
 
 const EMPTY_STATE: FoldedState = {
@@ -587,7 +595,12 @@ const EMPTY_STATE: FoldedState = {
   runningSessions: [],
   reviewSinceGate: false,
   pullRequestSinceGate: false,
+  runsOn: RUNS_ON.local,
 };
+
+export function isClusterTask(state: FoldedState): boolean {
+  return state.runsOn === RUNS_ON.cluster;
+}
 
 export function foldEvents(events: LoggedEvent[]): FoldedState {
   return events.filter(isTenportEvent).reduce(foldEvent, EMPTY_STATE);
@@ -604,6 +617,8 @@ export function gatePassedInSession(logged: LoggedEvent[], session: string): boo
 
 function foldEvent(state: FoldedState, event: TenportEvent): FoldedState {
   switch (event.type) {
+    case TENPORT_EVENT.taskStarted:
+      return { ...state, runsOn: event.runs_on ?? RUNS_ON.local };
     case TENPORT_EVENT.sessionStarted:
       return { ...state, runningSessions: withSession(state.runningSessions, event.session) };
     case TENPORT_EVENT.sessionStopped:

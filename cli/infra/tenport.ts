@@ -15,6 +15,7 @@ import {
   StoredEventsSchema,
 } from "../../domain/events.ts";
 import { type NewReport, type Report, ReportSchema } from "../../domain/reports.ts";
+import type { NewRun } from "../../domain/runs.ts";
 import { env } from "./env.ts";
 import { failedStatus, HTTP_STATUS, type HttpAnswer, type HttpClient, http } from "./http.ts";
 
@@ -57,8 +58,11 @@ const TaskSchema = z.looseObject({
 
 type Task = z.infer<typeof TaskSchema>;
 
+const RunSchema = z.looseObject({ name: z.string() });
+
 export const tenport = {
   sendEvents,
+  startRun,
   openPullRequest,
   getTask,
   listTaskEvents,
@@ -94,6 +98,11 @@ function eventsPagePath(page: EventsPage): string {
 
 async function openPullRequest(pullRequest: NewPullRequest): Promise<HttpAnswer<PullRequest>> {
   return await api().postWithStatus("pull-requests", pullRequest, PullRequestSchema);
+}
+
+async function startRun(run: NewRun): Promise<string> {
+  const started = await api().post("runs", run, RunSchema);
+  return started.name;
 }
 
 async function getTask(task: EventTask): Promise<Task> {

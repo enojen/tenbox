@@ -114,8 +114,14 @@ function answer(state: FakeState, status = HTTP_OK): Response {
   if (method === "GET" && path === "/agents") return Response.json(agents);
   if (method === "POST" && path === "/agents") return addAgent(agents, request.body);
   if (method === "POST" && path === "/reports") return fileReport(request.body);
+  if (method === "POST" && path === "/runs") return startRun(request.body);
   if (method === "POST" && path === "/pull-requests")
     return openPullRequest(pullRequests, request.body);
+  return answerAgentLogin(request);
+}
+
+function answerAgentLogin(request: TenportRequest): Response {
+  const { method, path } = request;
   const agent = path.match(/^\/agents\/([^/]+)\/login$/)?.[1];
   if (method === "PUT" && agent !== undefined)
     return Response.json({ agent, changed: LOGIN_CHANGED });
@@ -185,4 +191,11 @@ function openPullRequest(pullRequests: OpenPullRequest[], body: unknown): Respon
     merged: false,
   };
   return Response.json(answered, { status: open === undefined ? HTTP_CREATED : HTTP_OK });
+}
+
+export const RUN_NAME = "task-t-1-1207-101500";
+
+function startRun(body: unknown): Response {
+  const { project, task } = objects.isRecord(body) ? body : {};
+  return Response.json({ name: RUN_NAME, project, task }, { status: HTTP_CREATED });
 }

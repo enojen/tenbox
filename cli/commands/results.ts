@@ -18,6 +18,15 @@ export interface StartResult {
   claude: SessionStartInfo;
 }
 
+export interface ClusterStartResult {
+  ok: true;
+  task: string;
+  project: string;
+  branch: string;
+  base: string;
+  run: string;
+}
+
 export type SessionState = SessionStopState | FailedState;
 
 interface SessionStopInfo {
@@ -146,6 +155,7 @@ export interface NextResult {
   task: string;
   step: NextStep;
   claude: SessionStartInfo;
+  run?: string;
 }
 
 export interface StatusResult {
