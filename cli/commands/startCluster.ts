@@ -30,6 +30,6 @@ export async function startClusterTask(input: ClusterStartInput): Promise<Cluste
     runs_on: RUNS_ON.cluster,
   });
   await events.save({ taskDir: dir, body });
-  const run = await runs.startWorkerAgent({ project: projectId, task: id });
+  const run = await runs.startWorkerAgent({ project: projectId, task: id, base });
   return { ok: true, task: id, project: project.name, branch, base, run };
 }

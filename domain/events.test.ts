@@ -154,6 +154,7 @@ test("the fold of no events is empty", () => {
     reviewSinceGate: false,
     pullRequestSinceGate: false,
     runsOn: "local",
+    base: null,
   });
 });
 
@@ -194,6 +195,7 @@ test("the fold keeps the last intent, every decision and proof, the last check a
     reviewSinceGate: false,
     pullRequestSinceGate: false,
     runsOn: "local",
+    base: null,
   });
 });
 

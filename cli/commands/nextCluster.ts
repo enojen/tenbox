@@ -84,7 +84,10 @@ export async function startClusterStep(cluster: ClusterTask, step: NextStep): Pr
 async function startRunOf(cluster: ClusterTask, step: NextStep): Promise<string | null> {
   const { task } = cluster;
   if (step === NEXT_STEP.worker || step === NEXT_STEP.pullRequestWorker)
-    return await runs.startWorkerAgent(task);
+    return await runs.startWorkerAgent({
+      ...task,
+      base: cluster.state.base ?? cluster.manifest.base,
+    });
   if (step === NEXT_STEP.check) return await startCheckRun(cluster);
   if (step === NEXT_STEP.try) await noteTryWaits(cluster);
   return null;

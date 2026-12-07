@@ -573,6 +573,7 @@ export interface FoldedState {
   reviewSinceGate: boolean;
   pullRequestSinceGate: boolean;
   runsOn: RunsOn;
+  base: string | null;
 }
 
 const EMPTY_STATE: FoldedState = {
@@ -596,6 +597,7 @@ const EMPTY_STATE: FoldedState = {
   reviewSinceGate: false,
   pullRequestSinceGate: false,
   runsOn: RUNS_ON.local,
+  base: null,
 };
 
 export function isClusterTask(state: FoldedState): boolean {
@@ -618,7 +620,7 @@ export function gatePassedInSession(logged: LoggedEvent[], session: string): boo
 function foldEvent(state: FoldedState, event: TenportEvent): FoldedState {
   switch (event.type) {
     case TENPORT_EVENT.taskStarted:
-      return { ...state, runsOn: event.runs_on ?? RUNS_ON.local };
+      return { ...state, runsOn: event.runs_on ?? RUNS_ON.local, base: event.base };
     case TENPORT_EVENT.sessionStarted:
       return { ...state, runningSessions: withSession(state.runningSessions, event.session) };
     case TENPORT_EVENT.sessionStopped:
