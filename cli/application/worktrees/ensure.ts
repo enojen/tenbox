@@ -14,6 +14,7 @@ interface WorktreeInput {
   taskDir: string;
   branch: string;
   base: string;
+  resume: boolean;
 }
 
 export async function ensure(input: WorktreeInput): Promise<boolean> {
@@ -25,14 +26,14 @@ export async function ensure(input: WorktreeInput): Promise<boolean> {
 }
 
 async function addOrReuse(input: WorktreeInput): Promise<boolean> {
-  const { project, taskWorktree, branch, base } = input;
+  const { project, taskWorktree, branch, base, resume } = input;
   const exists = await files.isDir(taskWorktree);
   if (exists) {
     await assertWorktree(taskWorktree);
     log(`tenbox start: worktree ${taskWorktree} exists, reusing it`);
     return false;
   }
-  await fastForwardBase(project.mainDir, base);
+  if (!resume) await fastForwardBase(project.mainDir, base);
   const baseExists = await git.refExists(project.mainDir, `${base}^{commit}`);
   if (!baseExists) throw noBaseError(base);
   await files.mkdir(path.dirname(taskWorktree));

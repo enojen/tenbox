@@ -1,7 +1,7 @@
 import { TenboxError } from "../../domain/errors/index.ts";
 import { taskInProgressError } from "../../domain/errors/tasks.ts";
-import { taskStarted } from "../../domain/events.ts";
-import type { TaskId } from "../../domain/ids.ts";
+import { foldEvents, isClusterTask, taskStarted } from "../../domain/events.ts";
+import type { ProjectId, TaskId } from "../../domain/ids.ts";
 import type { Manifest } from "../../domain/manifests.ts";
 import { PLUGIN_AGENT, sessionName, WORKER_PROMPT_COMMAND } from "../../domain/sessions.ts";
 import { taskDir } from "../../domain/taskDirs.ts";
@@ -37,16 +37,33 @@ export async function startTask(input: StartInput): Promise<StartResult> {
   const branch = taskBranch(manifest.names, id);
   const { tenboxHome } = env();
   const dir = taskDir(tenboxHome, projectId, id);
-  if (!input.force)
-    await assertNotInProgress({ id, mainDir: project.mainDir, taskWorktree, branch });
-  const created = await worktrees.ensure({ project, taskWorktree, taskDir: dir, branch, base });
+  const resume = await findResume({
+    id,
+    projectId,
+    mainDir: project.mainDir,
+    taskWorktree,
+    branch,
+    taskDir: dir,
+    force: input.force,
+  });
+  if (resume) await git.fetch(project.mainDir);
+  const created = await worktrees.ensure({
+    project,
+    taskWorktree,
+    taskDir: dir,
+    branch,
+    base: resume ? `origin/${branch}` : base,
+    resume,
+  });
   const setup = await setups.run({
     taskWorktree,
     command: manifest.setup,
     wanted: input.setup,
   });
-  const body = taskStarted({ project: projectId, task: id, branch, base });
-  await events.save({ taskDir: dir, body });
+  if (!resume) {
+    const body = taskStarted({ project: projectId, task: id, branch, base });
+    await events.save({ taskDir: dir, body });
+  }
   const agent = await sessions.ensure({
     target: { id, taskWorktree },
     start: claudeStart({ manifest, taskDir: dir, id }),
@@ -83,21 +100,27 @@ export function claudeStart(input: ClaudeStartInput): ClaudeStart {
   };
 }
 
-interface ProgressTarget {
+interface ResumeTarget {
   id: TaskId;
+  projectId: ProjectId;
   mainDir: string;
   taskWorktree: string;
   branch: string;
+  taskDir: string;
+  force: boolean;
 }
 
-async function assertNotInProgress(target: ProgressTarget): Promise<void> {
-  const { id, mainDir, taskWorktree, branch } = target;
+async function findResume(target: ResumeTarget): Promise<boolean> {
+  const { id, projectId, mainDir, taskWorktree, branch, taskDir, force } = target;
   const exists = await files.isDir(taskWorktree);
-  if (exists) return;
+  if (exists) return false;
   const origin = await git.findRemoteUrl(mainDir);
-  if (origin === null) return;
+  if (origin === null) return false;
   const onOrigin = await findOnOrigin(mainDir, branch);
-  if (!onOrigin) return;
+  if (!onOrigin) return false;
+  const logged = await events.list({ taskDir, task: { project: projectId, task: id } });
+  if (isClusterTask(foldEvents(logged))) return true;
+  if (force) return false;
   throw taskInProgressError(id, branch);
 }
 
