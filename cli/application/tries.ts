@@ -1,7 +1,6 @@
 import {
   type Compose,
   composeAddress,
-  composeOfYaml,
   composeProjectName,
   composeWithImage,
   tryImage,
@@ -14,6 +13,7 @@ import { docker } from "../infra/docker.ts";
 import { env } from "../infra/env.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
+import { composes } from "./composes.ts";
 import { projects } from "./projects.ts";
 
 export const tries = {
@@ -83,5 +83,5 @@ async function readCompose(target: TryTarget): Promise<Compose> {
   const { sha, taskWorktree } = target;
   const text = await git.findFileAt(taskWorktree, sha, COMPOSE_FILE);
   if (text === null) throw composeUnsupportedError([`${COMPOSE_FILE} is not in ${sha}`]);
-  return composeOfYaml(text);
+  return composes.ofYaml(text);
 }
