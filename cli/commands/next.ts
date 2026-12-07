@@ -3,6 +3,7 @@ import { errorMessage } from "../../domain/errors/index.ts";
 import {
   type FoldedState,
   foldEvents,
+  isClusterTask,
   NEXT_STEP,
   type NextStep,
   nextStep,
@@ -22,11 +23,14 @@ import { type TryTarget, tries } from "../application/tries.ts";
 import type { ClaudeStart } from "../infra/claude/background.ts";
 import { env } from "../infra/env.ts";
 import { log } from "../infra/log.ts";
+import { clusterStepOf, clusterTaskOf, findClusterTask, startClusterStep } from "./nextCluster.ts";
 import { getWorktreeTask, type WorktreeTask } from "./record.ts";
 import type { NextResult } from "./results.ts";
 import { claudeStart } from "./start.ts";
 
 export async function startNextStep(id: TaskId): Promise<NextResult> {
+  const cluster = await findClusterTask(id);
+  if (cluster !== null) return await startClusterStep(cluster, clusterStepOf(cluster));
   const input = await getStepInput(id);
   const step = await stepOf(input);
   return await startNextStepOf({ input, step });
@@ -52,6 +56,7 @@ interface NextStepOf {
 
 async function startNextStepOf(next: NextStepOf): Promise<NextResult> {
   const { input, step } = next;
+  if (isClusterTask(input.state)) return await startStepOf(input, step);
   const running = await agentRuns(next);
   if (!running) return await startStepOf(input, step);
   const claude = { session: workerStart(input).name, state: SESSION_START_STATE.exists };
@@ -100,6 +105,7 @@ export async function startStep(input: StepInput): Promise<NextResult> {
 }
 
 async function startStepOf(input: StepInput, step: NextStep): Promise<NextResult> {
+  if (isClusterTask(input.state)) return await startClusterStep(clusterTaskOf(input), step);
   if (step === NEXT_STEP.try) return await startTryOrFail(input);
   const claude = await startStepWork(input, step);
   return { ok: true, task: input.task.task, step, claude };

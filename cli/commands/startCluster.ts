@@ -1,0 +1,35 @@
+import { RUNS_ON, taskStarted } from "../../domain/events.ts";
+import type { TaskId } from "../../domain/ids.ts";
+import { taskDir } from "../../domain/taskDirs.ts";
+import { taskBranch } from "../../domain/worktrees.ts";
+import { events } from "../application/events.ts";
+import { manifests } from "../application/manifests.ts";
+import { projects } from "../application/projects.ts";
+import { runs } from "../application/runs.ts";
+import { env } from "../infra/env.ts";
+import type { ClusterStartResult } from "./results.ts";
+
+export interface ClusterStartInput {
+  id: TaskId;
+  base: string | undefined;
+}
+
+export async function startClusterTask(input: ClusterStartInput): Promise<ClusterStartResult> {
+  const { id } = input;
+  const { project, manifest } = await projects.get(env().cwd);
+  const projectId = await manifests.ensureId(project.mainDir);
+  const base = input.base ?? manifest.base;
+  await manifests.assertCommitted(project.mainDir, base);
+  const branch = taskBranch(manifest.names, id);
+  const dir = taskDir(env().tenboxHome, projectId, id);
+  const body = taskStarted({
+    project: projectId,
+    task: id,
+    branch,
+    base,
+    runs_on: RUNS_ON.cluster,
+  });
+  await events.save({ taskDir: dir, body });
+  const run = await runs.startWorkerAgent({ project: projectId, task: id });
+  return { ok: true, task: id, project: project.name, branch, base, run };
+}
