@@ -43,6 +43,7 @@ const empty: FoldedState = {
   reviewSinceGate: false,
   pullRequestSinceGate: false,
   runsOn: "local",
+  base: null,
 };
 const head = "abc";
 const taskText = { title: "Cancel a booking", description: "A cancelled booking frees its slot." };

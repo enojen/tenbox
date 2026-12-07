@@ -1,6 +1,7 @@
 import path from "node:path";
 import { gitFailedError } from "../../domain/errors/git.ts";
 import type { TenboxError } from "../../domain/errors/index.ts";
+import { authorOfIdent, type RunAuthor } from "../../domain/runs.ts";
 import { files } from "./files.ts";
 import { type ProcessResult, processes } from "./processes.ts";
 
@@ -13,6 +14,7 @@ interface AddWorktreeInput {
 
 export const git = {
   run,
+  getAuthor,
   findTopLevel,
   findBranch,
   findCommonDir,
@@ -69,6 +71,14 @@ async function find(args: string[], cwd: string, isNotFound: IsNotFound): Promis
   if (result.exitCode === 0) return result.stdout.trim();
   if (isNotFound(result)) return null;
   throw gitError(args, result);
+}
+
+async function getAuthor(cwd: string): Promise<RunAuthor> {
+  const args = ["var", "GIT_AUTHOR_IDENT"];
+  const ident = await run(args, cwd);
+  const author = authorOfIdent(ident);
+  if (author === null) throw gitFailedError(args, "no author name and email");
+  return author;
 }
 
 function findTopLevel(dir: string): Promise<string | null> {

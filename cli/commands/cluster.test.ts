@@ -10,6 +10,15 @@ import { type FakeTenport, RUN_NAME, startFakeTenport, TENPORT_TOKEN } from "../
 const FULL_MANIFEST =
   'project: demo\nchecks:\n  fast:\n    unit: "true"\n  full:\n    e2e: "true"\n';
 const FAST_MANIFEST = 'project: demo\nchecks:\n  unit: "true"\n';
+const WORKER_AGENT_RUN = {
+  project: "k7f3qa",
+  task: "T-1",
+  kind: "worker-agent",
+  command: ["tenbox", "start", "T-1"],
+  base: "main",
+  class: "build",
+  author: { name: "tenbox-test", email: "tenbox-test@example.com" },
+};
 const SHA = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
 let project: TempProject;
@@ -65,9 +74,7 @@ test("start --cluster writes task.started with runs_on, posts one worker agent r
   const logged = await readEventLog(taskDir());
   expect(logged).toMatchObject([{ type: "task.started", runs_on: "cluster", branch: "feat/T-1" }]);
   expect(tenport.events()).toMatchObject([{ type: "task.started", runs_on: "cluster" }]);
-  expect(runPosts().map((r) => r.body)).toEqual([
-    { project: "k7f3qa", task: "T-1", kind: "worker-agent", command: ["tenbox", "start", "T-1"] },
-  ]);
+  expect(runPosts().map((r) => r.body)).toEqual([WORKER_AGENT_RUN]);
 });
 
 test("start without --cluster writes task.started without runs_on", async () => {
@@ -93,9 +100,7 @@ test("next on a cluster task with no gate posts a worker agent run", async () =>
     claude: { session: "tenbox-T-1", state: "skipped" },
     run: RUN_NAME,
   });
-  expect(runPosts().map((r) => r.body)).toEqual([
-    { project: "k7f3qa", task: "T-1", kind: "worker-agent", command: ["tenbox", "start", "T-1"] },
-  ]);
+  expect(runPosts().map((r) => r.body)).toEqual([WORKER_AGENT_RUN]);
 });
 
 test("next reads the events of Tenport when the event log has none of them", async () => {
@@ -149,9 +154,7 @@ test("next with no full check posts a worker agent run for the step pr-worker", 
   const next = await run(["next", "T-1"]);
 
   expect(next.json).toMatchObject({ step: "pr-worker", run: RUN_NAME });
-  expect(runPosts().map((r) => r.body)).toEqual([
-    { project: "k7f3qa", task: "T-1", kind: "worker-agent", command: ["tenbox", "start", "T-1"] },
-  ]);
+  expect(runPosts().map((r) => r.body)).toEqual([WORKER_AGENT_RUN]);
 });
 
 test("next at the step try posts no run and writes a note that the task waits", async () => {

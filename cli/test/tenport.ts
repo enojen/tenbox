@@ -1,9 +1,11 @@
 import { z } from "zod";
 import { AGENT_KIND, type Agent } from "../../domain/agents.ts";
+import { RUN_KIND } from "../../domain/runs.ts";
 import { jsons, objects } from "../../domain/utils.ts";
 
 const HTTP_OK = 200;
 const HTTP_CREATED = 201;
+const HTTP_BAD_REQUEST = 400;
 const HTTP_NOT_FOUND = 404;
 const HTTP_CONFLICT = 409;
 
@@ -195,7 +197,27 @@ function openPullRequest(pullRequests: OpenPullRequest[], body: unknown): Respon
 
 export const RUN_NAME = "task-t-1-1207-101500";
 
+const WORKER_AGENT_FIELDS = ["command", "base", "class", "author"];
+const CHECK_RUN_REFUSED_FIELDS = ["command", "setup", "env", "services", "base", "author", "agent"];
+
 function startRun(body: unknown): Response {
-  const { project, task } = objects.isRecord(body) ? body : {};
+  const run = objects.isRecord(body) ? body : {};
+  const missing = missingRunField(run);
+  if (missing !== undefined) return badRequest(`missing field \`${missing}\``);
+  const refused = CHECK_RUN_REFUSED_FIELDS.find(
+    (field) => run.kind === RUN_KIND.checkRun && run[field] !== undefined,
+  );
+  if (refused !== undefined) return badRequest(`${refused} is not for a check run`);
+  const { project, task } = run;
   return Response.json({ name: RUN_NAME, project, task }, { status: HTTP_CREATED });
+}
+
+function missingRunField(run: Record<string, unknown>): string | undefined {
+  if (run.kind === RUN_KIND.checkRun) return undefined;
+  return WORKER_AGENT_FIELDS.find((field) => run[field] === undefined);
+}
+
+function badRequest(detail: string): Response {
+  const problem = { type: "about:blank", title: "", status: HTTP_BAD_REQUEST, detail };
+  return Response.json(problem, { status: HTTP_BAD_REQUEST });
 }
