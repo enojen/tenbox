@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { composeUnsupportedError } from "./errors/docker.ts";
-import { issueLines } from "./errors/index.ts";
+import { errorMessage, issueLines, TenboxError } from "./errors/index.ts";
 import type { TaskId } from "./ids.ts";
 
 const ServiceSchema = z
@@ -26,6 +26,15 @@ export function composeOf(value: unknown): Compose {
   return result.data;
 }
 
+export function composeOfYaml(text: string): Compose {
+  try {
+    return composeOf(Bun.YAML.parse(text));
+  } catch (e) {
+    if (e instanceof TenboxError) throw e;
+    throw composeUnsupportedError([errorMessage(e)]);
+  }
+}
+
 export function composeWithImage(compose: Compose, image: string): Compose {
   const services = Object.entries(compose.services).map(([name, service]) => [
     name,
@@ -41,16 +50,48 @@ function withImage(service: Service, image: string): Service {
 }
 
 export function composeAddress(compose: Compose): string {
-  const published = Object.values(compose.services).flatMap((service) => service.ports ?? []);
-  const hostPort = published.map(hostPortOf).find((port) => port !== null);
-  if (hostPort === undefined) throw composeUnsupportedError(["no service publishes a host port"]);
+  const built = Object.values(compose.services).filter((service) => service.build !== undefined);
+  const published = built.flatMap((service) => service.ports ?? []);
+  const hostPort = published.map(portOf).find((port) => port.host !== null)?.host;
+  if (hostPort === undefined) {
+    throw composeUnsupportedError(["no service with build publishes a host port"]);
+  }
   return `http://localhost:${hostPort}`;
 }
 
-function hostPortOf(port: string | number): string | null {
+export function composeBackingServices(compose: Compose): string[] {
+  const entries = Object.entries(compose.services);
+  const backing = entries.filter(([, service]) => isBacking(service));
+  for (const [name, service] of backing) assertSamePorts(name, service);
+  return backing.map(([name]) => name);
+}
+
+function isBacking(service: Service): boolean {
+  return service.image !== undefined && service.build === undefined;
+}
+
+function assertSamePorts(name: string, service: Service): void {
+  const different = (service.ports ?? []).map(portOf).find(isDifferent);
+  if (different === undefined) return;
+  throw composeUnsupportedError([
+    `service ${name} publishes host port ${different.host} for container port ${different.container}: a service with image needs the same number on both sides`,
+  ]);
+}
+
+interface PortPair {
+  host: string | null;
+  container: string;
+}
+
+function isDifferent(port: PortPair): boolean {
+  return port.host !== null && port.host !== port.container;
+}
+
+function portOf(port: string | number): PortPair {
   const parts = String(port).split("/")[0]?.split(":") ?? [];
-  if (parts.length < 2) return null;
-  return parts.at(-2) ?? null;
+  const container = parts.at(-1) ?? "";
+  if (parts.length < 2) return { host: null, container };
+  return { host: parts.at(-2) ?? null, container };
 }
 
 export interface TryImageInput {
@@ -69,4 +110,8 @@ export interface ComposeProjectInput {
 
 export function composeProjectName(input: ComposeProjectInput): string {
   return `tenbox-${input.project}-${input.task}`.toLowerCase();
+}
+
+export function checkRunProjectName(input: ComposeProjectInput): string {
+  return `tenbox-check-${input.project}-${input.task}`.toLowerCase();
 }

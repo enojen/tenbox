@@ -17,10 +17,13 @@ let taskWorktree: string;
 let claude: FakeClaude;
 let sha: string;
 
-async function setup(manifest: Record<string, unknown>): Promise<void> {
+const BUILD_ONLY_COMPOSE = 'services:\n  api:\n    build: .\n    ports:\n      - "8080:3000"\n';
+
+async function setup(manifest: Record<string, unknown>, compose?: string | null): Promise<void> {
+  const composeFile = compose === undefined ? BUILD_ONLY_COMPOSE : compose;
   project = await makeTempProject({
     "tenbox.yaml": JSON.stringify({ project: "demo", id: "k7f3qa", ...manifest }),
-    "compose.yaml": 'services:\n  api:\n    build: .\n    ports:\n      - "8080:3000"\n',
+    ...(composeFile === null ? {} : { "compose.yaml": composeFile }),
   });
   await tenbox(["start", "T-1", "--no-claude", "--no-setup"], project.mainDir);
   taskWorktree = path.join(project.wtRoot, "demo", "T-1");
@@ -182,6 +185,101 @@ describe("tenbox check-run", () => {
       ]);
       const leftover = await cloneDirs();
       expect(leftover).toEqual([]);
+    });
+  });
+
+  describe("the backing services", () => {
+    const WITH_DB = `services:
+  db:
+    image: postgres:17
+    ports: ["5432:5432"]
+  app:
+    build: .
+    ports: ["3000:3000"]
+    depends_on: [db]
+`;
+    const ranFile = path.join(os.tmpdir(), `ran-marker-${process.pid}.txt`);
+    const recordRan = () => files.read(ranFile);
+
+    test("only the services with image start before the full tier and stop after it", async () => {
+      await files.remove(ranFile);
+      await setup({ checks: { full: { unit: `echo ran > ${ranFile}` } } }, WITH_DB);
+      const ranWhen: Record<string, string | null> = {};
+      const calls = fakeDocker(async (args) => {
+        ranWhen[args.includes("up") ? "up" : "down"] = await recordRan();
+        return {};
+      });
+
+      const run = await checkRun();
+
+      expect(run.json).toMatchObject({ ok: true, step: "pr-worker" });
+      expect(calls).toHaveLength(2);
+      expect(calls[0]?.slice(0, 2)).toEqual(["compose", "-p"]);
+      expect(calls[0]?.[2]).toBe("tenbox-check-demo-t-1");
+      expect(calls[0]?.slice(-4)).toEqual(["up", "-d", "--wait", "db"]);
+      expect(calls[1]).toEqual(["compose", "-p", "tenbox-check-demo-t-1", "down", "-v"]);
+      expect(ranWhen.up).toBeNull();
+      expect(ranWhen.down).toBe("ran\n");
+      const finished = await finishedChecks();
+      expect(finished).toMatchObject([{ tier: "full", sha, ok: true }]);
+      await files.remove(ranFile);
+    });
+
+    test("a red check still stops the services", async () => {
+      await setup({ checks: { full: { unit: "exit 3" } } }, WITH_DB);
+      const calls = fakeDocker();
+
+      await checkRun();
+
+      expect(calls.map((call) => call.at(-1))).toEqual(["db", "-v"]);
+      const finished = await finishedChecks();
+      expect(finished).toMatchObject([{ tier: "full", sha, ok: false }]);
+    });
+
+    test("a failed start is a red check.finished with the reason, and the services are stopped", async () => {
+      await setup({ checks: { full: { unit: "true" } } }, WITH_DB);
+      const calls = fakeDocker((args) =>
+        args.includes("up") ? { exitCode: 1, stderr: "pull access denied" } : {},
+      );
+
+      const run = await checkRun();
+
+      expect(run.json).toMatchObject({ ok: true, step: "worker" });
+      expect(calls.map((call) => call.at(-1))).toEqual(["db", "-v"]);
+      const finished = await finishedChecks();
+      expect(finished).toMatchObject([
+        { tier: "full", sha, ok: false, summary: expect.stringContaining("pull access denied") },
+      ]);
+    });
+
+    test("a host port that differs from the container port is a red check.finished that names the service", async () => {
+      const different = WITH_DB.replace("5432:5432", "5433:5432");
+      await setup({ checks: { full: { unit: "true" } } }, different);
+      const calls = fakeDocker();
+
+      await checkRun();
+
+      expect(calls).toEqual([]);
+      const finished = await finishedChecks();
+      expect(finished).toMatchObject([
+        { tier: "full", sha, ok: false, summary: expect.stringContaining("db") },
+      ]);
+    });
+
+    test("no compose.yaml, or no service with image, starts nothing", async () => {
+      await setup({ checks: { full: { unit: "true" } } }, null);
+      const calls = fakeDocker();
+
+      const run = await checkRun();
+
+      expect(run.json).toMatchObject({ ok: true, step: "pr-worker" });
+      expect(calls).toEqual([]);
+      await project.remove();
+
+      await setup({ checks: { full: { unit: "true" } } });
+      const buildOnlyCalls = fakeDocker();
+      await checkRun();
+      expect(buildOnlyCalls).toEqual([]);
     });
   });
 });

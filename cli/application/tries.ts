@@ -1,13 +1,12 @@
 import {
   type Compose,
   composeAddress,
-  composeOf,
+  composeOfYaml,
   composeProjectName,
   composeWithImage,
   tryImage,
 } from "../../domain/compose.ts";
 import { composeUnsupportedError } from "../../domain/errors/docker.ts";
-import { errorMessage } from "../../domain/errors/index.ts";
 import type { EventTask } from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
 import { taskDirLink, tryComposeFile, tryDir } from "../../domain/taskDirs.ts";
@@ -84,13 +83,5 @@ async function readCompose(target: TryTarget): Promise<Compose> {
   const { sha, taskWorktree } = target;
   const text = await git.findFileAt(taskWorktree, sha, COMPOSE_FILE);
   if (text === null) throw composeUnsupportedError([`${COMPOSE_FILE} is not in ${sha}`]);
-  return composeOf(parseYaml(text));
-}
-
-function parseYaml(text: string): unknown {
-  try {
-    return Bun.YAML.parse(text);
-  } catch (e) {
-    throw composeUnsupportedError([errorMessage(e)]);
-  }
+  return composeOfYaml(text);
 }
