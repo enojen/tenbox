@@ -81,6 +81,23 @@ test("ask with a short timeout writes card.expired, no note, and fails with card
   expect(events.some((event) => event.type === "note.added")).toBe(false);
 });
 
+test("an expired card stays the open card: status shows it and answer answers it", async () => {
+  await tenbox(
+    ["ask", "T-1", "--question", "Which one?", "--timeout", "1"],
+    taskWorktree,
+    FAST_POLL,
+  );
+  const card = (await loggedEvents()).find((event) => event.type === "card.opened")?.id;
+
+  const status = await tenbox(["status", "T-1"], taskWorktree);
+  expect(status.json).toMatchObject({ card: { card, question: "Which one?" } });
+
+  const answer = await tenbox(["answer", "T-1", "--text", "a"], taskWorktree);
+  expect(answer.json).toMatchObject({ ok: true, card });
+  const answered = (await loggedEvents()).find((event) => event.type === "card.answered");
+  expect(answered).toMatchObject({ card, answer: "a" });
+});
+
 test("ask without a question is a usage error", async () => {
   const ask = await tenbox(["ask", "T-1"], taskWorktree);
 
