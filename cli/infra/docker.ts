@@ -2,7 +2,7 @@ import { dockerError } from "../../domain/errors/docker.ts";
 import { durations } from "../../domain/utils.ts";
 import { type ProcessResult, processes } from "./processes.ts";
 
-export const docker = { build, composeUp, composeDown };
+export const docker = { build, composeUp, composeDown, composeCopy, composeLogs };
 
 const BUILD_TIMEOUT_MINUTES = 10;
 const UP_TIMEOUT_MINUTES = 5;
@@ -37,6 +37,41 @@ async function composeUp(input: ComposeUpInput): Promise<void> {
 async function composeDown(project: string): Promise<void> {
   const result = await processes.run(["docker", "compose", "-p", project, "down", "-v"]);
   assertSucceeded("compose down", result);
+}
+
+interface ComposeCopyInput {
+  project: string;
+  service: string;
+  from: string;
+  to: string;
+}
+
+async function composeCopy(input: ComposeCopyInput): Promise<void> {
+  const { project, service, from, to } = input;
+  const result = await processes.run([
+    "docker",
+    "compose",
+    "-p",
+    project,
+    "cp",
+    `${service}:${from}`,
+    to,
+  ]);
+  assertSucceeded("compose cp", result);
+}
+
+interface ComposeLogsInput {
+  project: string;
+  since: string | undefined;
+}
+
+async function composeLogs(input: ComposeLogsInput): Promise<string> {
+  const { project, since } = input;
+  const sinceArgs = since === undefined ? [] : ["--since", since];
+  const cmd = ["docker", "compose", "-p", project, "logs", "--no-log-prefix", ...sinceArgs];
+  const result = await processes.run(cmd);
+  assertSucceeded("compose logs", result);
+  return result.stdout;
 }
 
 function assertSucceeded(subcommand: string, result: ProcessResult): void {

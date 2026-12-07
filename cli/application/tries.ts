@@ -3,16 +3,21 @@ import {
   composeAddress,
   composeProjectName,
   composeWithImage,
+  databaseFileInCopy,
+  databaseFolder,
   tryImage,
 } from "../../domain/compose.ts";
 import { composeUnsupportedError } from "../../domain/errors/docker.ts";
+import { noTryDatabaseError } from "../../domain/errors/tries.ts";
 import type { EventTask } from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
+import type { TryDatabase } from "../../domain/manifests.ts";
 import { taskDirLink, tryComposeFile, tryDir } from "../../domain/taskDirs.ts";
 import { docker } from "../infra/docker.ts";
 import { env } from "../infra/env.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
+import { sqlite } from "../infra/sqlite.ts";
 import { composes } from "./composes.ts";
 import { projects } from "./projects.ts";
 
@@ -21,6 +26,9 @@ export const tries = {
   startRuntime,
   stopRuntime,
   findAddress,
+  findDatabase,
+  queryDatabase,
+  readLogs,
   ensureDir,
   removeDir,
 };
@@ -60,8 +68,8 @@ async function startRuntime(target: TryTarget): Promise<string> {
 }
 
 async function stopRuntime(target: TryTarget): Promise<void> {
-  const { project } = await projects.get(target.taskWorktree);
-  await docker.composeDown(composeProjectName({ project: project.name, task: target.id }));
+  const project = await composeProjectOf(target);
+  await docker.composeDown(project);
 }
 
 async function ensureDir(task: EventTask): Promise<string> {
@@ -84,4 +92,50 @@ async function readCompose(target: TryTarget): Promise<Compose> {
   const text = await git.findFileAt(taskWorktree, sha, COMPOSE_FILE);
   if (text === null) throw composeUnsupportedError([`${COMPOSE_FILE} is not in ${sha}`]);
   return composes.ofYaml(text);
+}
+
+async function findDatabase(target: TryTarget): Promise<TryDatabase | null> {
+  const { manifest } = await projects.get(target.taskWorktree);
+  return manifest.try?.database ?? null;
+}
+
+interface DatabaseQuery {
+  target: TryTarget;
+  sql: string;
+}
+
+async function queryDatabase(query: DatabaseQuery): Promise<unknown[]> {
+  const { target, sql } = query;
+  const database = await findDatabase(target);
+  if (database === null) throw noTryDatabaseError();
+  const project = await composeProjectOf(target);
+  const copyDir = await files.makeTempDir("tenbox-try-db-");
+  try {
+    await docker.composeCopy({
+      project,
+      service: database.service,
+      from: databaseFolder(database),
+      to: copyDir,
+    });
+    return sqlite.query(databaseFileInCopy(copyDir, database), sql);
+  } finally {
+    await files.remove(copyDir);
+  }
+}
+
+interface LogsQuery {
+  target: TryTarget;
+  since: string | undefined;
+}
+
+async function readLogs(query: LogsQuery): Promise<string[]> {
+  const { target, since } = query;
+  const project = await composeProjectOf(target);
+  const text = await docker.composeLogs({ project, since });
+  return text.split("\n").filter((line) => line.length > 0);
+}
+
+async function composeProjectOf(target: TryTarget): Promise<string> {
+  const { project } = await projects.get(target.taskWorktree);
+  return composeProjectName({ project: project.name, task: target.id });
 }

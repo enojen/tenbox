@@ -13,7 +13,13 @@ import { type TryTarget, tries } from "../application/tries.ts";
 import { git } from "../infra/git.ts";
 import { startStepOfTask } from "./next.ts";
 import { getWorktreeTask, saveRecord, type WorktreeTask } from "./record.ts";
-import type { NextResult, RecordResult, TryShowResult } from "./results.ts";
+import type {
+  NextResult,
+  RecordResult,
+  TryDbResult,
+  TryLogsResult,
+  TryShowResult,
+} from "./results.ts";
 
 export interface NoTryInput {
   id: TaskId;
@@ -59,7 +65,30 @@ async function getGatedTask(id: TaskId): Promise<GatedTask> {
 export async function showTry(id: TaskId): Promise<TryShowResult> {
   const { state, target } = await getGatedTask(id);
   const address = await tries.findAddress(target);
-  return { ok: true, task: id, scenarios: tryScenarios(state), address };
+  const database = await tries.findDatabase(target);
+  return { ok: true, task: id, scenarios: tryScenarios(state), address, database };
+}
+
+export interface TryDbInput {
+  id: TaskId;
+  sql: string;
+}
+
+export async function queryTryDatabase(input: TryDbInput): Promise<TryDbResult> {
+  const { target } = await getGatedTask(input.id);
+  const rows = await tries.queryDatabase({ target, sql: input.sql });
+  return { ok: true, task: input.id, rows };
+}
+
+export interface TryLogsInput {
+  id: TaskId;
+  since: string | undefined;
+}
+
+export async function showTryLogs(input: TryLogsInput): Promise<TryLogsResult> {
+  const { target } = await getGatedTask(input.id);
+  const lines = await tries.readLogs({ target, since: input.since });
+  return { ok: true, task: input.id, lines };
 }
 
 export async function finishTry(input: TryDoneInput): Promise<NextResult> {

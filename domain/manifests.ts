@@ -63,6 +63,14 @@ const ChecksSchema = z
     }
   });
 
+const TryDatabaseSchema = z
+  .object({ service: z.string().min(1), path: z.string().startsWith("/") })
+  .strict();
+
+const TrySchema = z.object({ database: TryDatabaseSchema.optional() }).strict();
+
+export type TryDatabase = z.infer<typeof TryDatabaseSchema>;
+
 const ManifestSchema = z.object({
   id: z
     .string()
@@ -80,6 +88,7 @@ const ManifestSchema = z.object({
   model: z.string().min(1).default("sonnet"),
   checks: ChecksSchema.default({ fast: {}, full: {} }),
   names: NamesSchema.prefault({}),
+  try: TrySchema.optional(),
 });
 
 export type Manifest = z.infer<typeof ManifestSchema>;
