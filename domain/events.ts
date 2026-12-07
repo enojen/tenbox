@@ -21,6 +21,7 @@ const TENPORT_EVENT = {
   gatePassed: "gate.passed",
   cardOpened: "card.opened",
   cardAnswered: "card.answered",
+  cardExpired: "card.expired",
   pullRequestOpened: "pr.opened",
 } as const;
 
@@ -178,6 +179,12 @@ interface CardAnsweredBody extends EventTask {
   answer: string;
 }
 
+interface CardExpiredBody extends EventTask {
+  type: typeof TENPORT_EVENT.cardExpired;
+  card: string;
+  seconds: number;
+}
+
 interface GatePassedBody extends EventTask {
   type: typeof TENPORT_EVENT.gatePassed;
   sha: string;
@@ -204,6 +211,7 @@ export type TenportEventBody =
   | GatePassedBody
   | CardOpenedBody
   | CardAnsweredBody
+  | CardExpiredBody
   | PullRequestOpenedBody;
 
 interface Stamp {
@@ -240,6 +248,8 @@ export type PassedGate = Omit<GatePassedBody, "type">;
 export type OpenedCard = Omit<CardOpenedBody, "type">;
 
 export type AnsweredCard = Omit<CardAnsweredBody, "type">;
+
+export type ExpiredCard = Omit<CardExpiredBody, "type">;
 
 export type FinishedReview = Omit<ReviewFinishedBody, "type">;
 
@@ -326,6 +336,11 @@ export function cardOpened(opened: OpenedCard): TenportEventBody {
 export function cardAnswered(answered: AnsweredCard): TenportEventBody {
   const { project, task, card, answer } = answered;
   return { type: TENPORT_EVENT.cardAnswered, project, task, card, answer };
+}
+
+export function cardExpired(expired: ExpiredCard): TenportEventBody {
+  const { project, task, card, seconds } = expired;
+  return { type: TENPORT_EVENT.cardExpired, project, task, card, seconds };
 }
 
 const ReviewItemSchema = z.object({
@@ -457,6 +472,12 @@ const SingleShapeEventSchema = z.discriminatedUnion("type", [
     type: z.literal(TENPORT_EVENT.cardAnswered),
     card: z.string(),
     answer: z.string(),
+  }),
+  z.object({
+    ...TaskEventFields,
+    type: z.literal(TENPORT_EVENT.cardExpired),
+    card: z.string(),
+    seconds: z.number(),
   }),
   z.looseObject({ ...TaskEventFields, type: z.literal(TENPORT_EVENT.pullRequestOpened) }),
 ]);

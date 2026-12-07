@@ -1,10 +1,10 @@
 import { cardUnansweredError } from "../../domain/errors/cards.ts";
 import {
   cardAnswer,
+  cardExpired,
   cardOpened,
   type EventTask,
   foldEvents,
-  noteAdded,
 } from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
 import { taskDirLink } from "../../domain/taskDirs.ts";
@@ -40,7 +40,10 @@ export async function askCard(input: AskInput): Promise<AskResult> {
   const answer = await waitForAnswer(wait);
   if (answer !== null) return { ok: true, task: id, card: opened.id, answer };
   const error = cardUnansweredError(opened.id, timeoutSeconds);
-  await events.save({ taskDir, body: noteAdded({ ...task, text: error.message }) });
+  await events.save({
+    taskDir,
+    body: cardExpired({ ...task, card: opened.id, seconds: timeoutSeconds }),
+  });
   throw error;
 }
 
