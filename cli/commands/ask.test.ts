@@ -65,7 +65,7 @@ test("ask opens a card and prints the answer once a card.answered for its card a
   expect(opened).toMatchObject({ question: "Which one?", options: ["a", "b"] });
 });
 
-test("ask with a short timeout writes a note and fails with card-unanswered", async () => {
+test("ask with a short timeout writes card.expired, no note, and fails with card-unanswered", async () => {
   const ask = await tenbox(
     ["ask", "T-1", "--question", "Which one?", "--timeout", "1"],
     taskWorktree,
@@ -76,8 +76,9 @@ test("ask with a short timeout writes a note and fails with card-unanswered", as
   expect(ask.json).toMatchObject({ ok: false, code: "card-unanswered" });
   const events = await loggedEvents();
   const card = events.find((event) => event.type === "card.opened")?.id;
-  const note = events.find((event) => event.type === "note.added");
-  expect(note).toMatchObject({ text: `card ${card} had no answer in 1 s` });
+  const expired = events.find((event) => event.type === "card.expired");
+  expect(expired).toMatchObject({ card, seconds: 1 });
+  expect(events.some((event) => event.type === "note.added")).toBe(false);
 });
 
 test("ask without a question is a usage error", async () => {

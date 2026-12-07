@@ -265,7 +265,7 @@ Flags:
   --timeout <s>   seconds to wait, more than 0; default 1800
 
 Output: { ok, task, card, answer }.
-  With no answer in time it writes the event note.added ("card <card> had no answer in N s") and
+  With no answer in time it writes the event card.expired { card, seconds } and
   fails with card-unanswered; then stop.
 
 Example:
