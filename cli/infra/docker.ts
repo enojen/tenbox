@@ -16,6 +16,7 @@ interface BuildInput {
 interface ComposeUpInput {
   project: string;
   file: string;
+  services?: string[];
 }
 
 async function build(input: BuildInput): Promise<void> {
@@ -26,9 +27,9 @@ async function build(input: BuildInput): Promise<void> {
 }
 
 async function composeUp(input: ComposeUpInput): Promise<void> {
-  const { project, file } = input;
+  const { project, file, services = [] } = input;
   const timeoutMs = UP_TIMEOUT_MINUTES * durations.MS_PER_MINUTE;
-  const cmd = ["docker", "compose", "-p", project, "-f", file, "up", "-d", "--wait"];
+  const cmd = ["docker", "compose", "-p", project, "-f", file, "up", "-d", "--wait", ...services];
   const result = await processes.run(cmd, { timeoutMs });
   assertSucceeded("compose up", result);
 }
