@@ -44,3 +44,28 @@ function describeFailed(outcome: CheckOutcome): string {
 function describeFlaky(outcome: CheckOutcome): string {
   return `${outcome.name}: flaky, failed and then passed on the rerun, log ${outcome.log}`;
 }
+
+const OUTPUT_LINES_PER_CHECK = 200;
+const BYTES_PER_KIB = 1024;
+const OUTPUT_KIB = 32;
+const OUTPUT_BYTES = OUTPUT_KIB * BYTES_PER_KIB;
+
+export interface FailedCheckText {
+  name: string;
+  text: string;
+}
+
+export function failedOutput(failed: FailedCheckText[]): string {
+  const parts = failed.map((check) => `${check.name}:\n${lastLines(check.text)}`);
+  return lastBytes(parts.join("\n\n"));
+}
+
+function lastLines(text: string): string {
+  return text.trimEnd().split("\n").slice(-OUTPUT_LINES_PER_CHECK).join("\n");
+}
+
+function lastBytes(text: string): string {
+  const bytes = new TextEncoder().encode(text);
+  if (bytes.length <= OUTPUT_BYTES) return text;
+  return new TextDecoder().decode(bytes.slice(-OUTPUT_BYTES)).replace(/^\uFFFD+/, "");
+}

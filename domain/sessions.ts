@@ -302,7 +302,8 @@ function failedTryStep(failedTry: FailedTry): string {
 }
 
 function failedFullCheckStep(failed: LastCheck): string {
-  return `fix the failed full check at ${failed.sha} first: ${failed.summary}`;
+  const head = `fix the failed full check at ${failed.sha} first: ${failed.summary}`;
+  return failed.output === undefined ? head : `${head}\n${failed.output}`;
 }
 
 function gapStep(taskState: TaskState, gap: GateGap): string {

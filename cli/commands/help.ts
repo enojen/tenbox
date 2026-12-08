@@ -343,10 +343,10 @@ Example:
   "check-run": `Runs the full tier on a clean clone of one pushed sha. It clones the project at
 that sha into a new temporary directory (no untracked files, no node_modules of the task
 worktree), runs the manifest setup there, runs the full checks there as tenbox check does,
-writes the event check.finished { tier: full, sha, ok, summary }, removes the clone and then
+writes the event check.finished { tier: full, sha, ok, summary, output }, removes the clone and then
 does what tenbox next does. When the full checks are green and the last try.written has
 scenarios, it first runs docker build -t <project>:<sha> . in the clone. A failure of the clone,
-of the setup or of the build writes a red check.finished with the reason in summary. tenbox done and tenbox next start it in the background for the
+of the setup or of the build writes a red check.finished with the reason in summary. A red check.finished also has output: the last 200 lines of each failed check, at most 32 KB in all; a green one has none. tenbox done and tenbox next start it in the background for the
 step check, with its output in <task dir>/check-run-<sha>.log.
 
 Flags:

@@ -61,6 +61,7 @@ interface CheckFinishedBody {
   tier: CheckTier;
   ok: boolean;
   summary: string;
+  output?: string;
 }
 
 export interface EventTask {
@@ -340,8 +341,9 @@ export function taskClosed(closed: ClosedTask): TenportEventBody {
 }
 
 export function checkFinished(finished: FinishedCheck): TenportEventBody {
-  const { project, task, sha, tier, ok, summary } = finished;
-  return { type: TENPORT_EVENT.checkFinished, project, task, sha, tier, ok, summary };
+  const { project, task, sha, tier, ok, summary, output } = finished;
+  const body = { type: TENPORT_EVENT.checkFinished, project, task, sha, tier, ok, summary };
+  return output === undefined ? body : { ...body, output };
 }
 
 export function sessionStarted(started: StartedSession): TenportEventBody {
@@ -539,6 +541,7 @@ const SingleShapeEventSchema = z.discriminatedUnion("type", [
     tier: z.enum(CHECK_TIER),
     ok: z.boolean(),
     summary: z.string(),
+    output: z.string().exactOptional(),
   }),
   z.object({
     ...TaskEventFields,
@@ -704,6 +707,7 @@ export interface LastCheck {
   tier: CheckTier;
   ok: boolean;
   summary: string;
+  output?: string;
 }
 
 interface Card extends CardQuestion {
@@ -958,8 +962,8 @@ function hasReport(review: Review): boolean {
 }
 
 function lastCheckOf(finished: FinishedCheck): LastCheck {
-  const { sha, tier, ok, summary } = finished;
-  return { sha, tier, ok, summary };
+  const { sha, tier, ok, summary, output } = finished;
+  return output === undefined ? { sha, tier, ok, summary } : { sha, tier, ok, summary, output };
 }
 
 export type OpenCard = Omit<Card, "answer">;

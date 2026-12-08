@@ -1,4 +1,12 @@
-import { CHECK_TIER, type CheckResult } from "../../domain/checks.ts";
+import path from "node:path";
+import {
+  CHECK_TIER,
+  type CheckOutcome,
+  type CheckResult,
+  type FailedCheckText,
+  failedOutput,
+  hasFailed,
+} from "../../domain/checks.ts";
 import { TenboxError } from "../../domain/errors/index.ts";
 import { foldEvents, tryScenarios } from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
@@ -11,7 +19,13 @@ import { setups } from "../application/setups.ts";
 import { tries } from "../application/tries.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
-import { collectTier, prepareRun, saveCheckFinished, type TierRun } from "./check.ts";
+import {
+  collectTier,
+  type FinishedResult,
+  prepareRun,
+  saveCheckFinished,
+  type TierRun,
+} from "./check.ts";
 import { startNextStep } from "./next.ts";
 import type { NextResult } from "./results.ts";
 
@@ -50,7 +64,22 @@ async function runInClone(run: TierRun): Promise<void> {
   await setups.run({ taskWorktree: run.cwd, command: manifest.setup, wanted: true });
   const result = await collectWithBackingServices(run);
   if (result.ok) await buildTryImage(run);
-  await saveCheckFinished(run, result);
+  const finished = await withOutput(run, result);
+  await saveCheckFinished(run, finished);
+}
+
+async function withOutput(run: TierRun, result: CheckResult): Promise<FinishedResult> {
+  const { ok, summary } = result;
+  if (ok) return { ok, summary };
+  const failed = await Promise.all(
+    result.checks.filter(hasFailed).map((check) => readText(run, check)),
+  );
+  return { ok, summary, output: failedOutput(failed) };
+}
+
+async function readText(run: TierRun, check: CheckOutcome): Promise<FailedCheckText> {
+  const text = await files.read(path.join(run.taskWorktree, check.log));
+  return { name: check.name, text: text ?? "" };
 }
 
 async function collectWithBackingServices(run: TierRun): Promise<CheckResult> {

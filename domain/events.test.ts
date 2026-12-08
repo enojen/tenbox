@@ -628,3 +628,17 @@ test("taskStarted leaves runs_on out for a local task", () => {
 
   expect(body).not.toHaveProperty("runs_on");
 });
+
+test("the last check keeps the output of a check.finished", () => {
+  const full = checkFinished({
+    ...task,
+    sha,
+    tier: "full",
+    ok: false,
+    summary: "e2e: failed",
+    output: "e2e:\nboom",
+  });
+  const state = foldEvents([...readyEvents, logged(full)]);
+  expect(state.lastCheck).toMatchObject({ output: "e2e:\nboom" });
+  expect(state.lastFastCheck).not.toHaveProperty("output");
+});

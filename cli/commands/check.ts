@@ -120,12 +120,14 @@ function buildResult(run: TierRun, results: CheckOutcome[]): CheckResult {
 export interface FinishedResult {
   ok: boolean;
   summary: string;
+  output?: string;
 }
 
 export async function saveCheckFinished(run: TierRun, result: FinishedResult): Promise<void> {
   const { id, projectId, dir, head, tier } = run;
   if (projectId === undefined) return;
-  const { ok, summary } = result;
-  const body = checkFinished({ project: projectId, task: id, sha: head, tier, ok, summary });
+  const { ok, summary, output } = result;
+  const finished = { project: projectId, task: id, sha: head, tier, ok, summary };
+  const body = checkFinished(output === undefined ? finished : { ...finished, output });
   await events.save({ taskDir: dir, body });
 }

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { type CheckOutcome, hasFailed, summarizeChecks } from "./checks.ts";
+import { type CheckOutcome, failedOutput, hasFailed, summarizeChecks } from "./checks.ts";
 
 const RUN: CheckOutcome = {
   name: "unit",
@@ -29,4 +29,32 @@ test("the summary names each failed check with its log, then each flaky one", ()
       "unit: flaky, failed and then passed on the rerun, log .tenbox/checks/unit.log",
     ].join("\n"),
   );
+});
+
+const lines = (count: number, prefix = "line") =>
+  Array.from({ length: count }, (_, at) => `${prefix} ${at + 1}`).join("\n");
+
+test("the output of a failed check is its last 200 lines, under its name", () => {
+  const output = failedOutput([{ name: "unit", text: lines(250) }]);
+  expect(output).toStartWith("unit:\nline 51\n");
+  expect(output).toEndWith("line 250");
+  expect(output).not.toContain("line 50\n");
+});
+
+test("a short output stays whole, and each failed check has its own part", () => {
+  const output = failedOutput([
+    { name: "lint", text: "a\nb" },
+    { name: "unit", text: "c" },
+  ]);
+  expect(output).toBe("lint:\na\nb\n\nunit:\nc");
+});
+
+test("the whole output is at most 32 KB: the end stays", () => {
+  const output = failedOutput([{ name: "unit", text: `${"x".repeat(100_000)}\nthe end` }]);
+  expect(new TextEncoder().encode(output).length).toBeLessThanOrEqual(32 * 1024);
+  expect(output).toEndWith("the end");
+});
+
+test("no failed check gives no output", () => {
+  expect(failedOutput([])).toBe("");
 });
