@@ -1,3 +1,4 @@
+import path from "node:path";
 import { z } from "zod";
 import { ghError, isNoCommandError } from "../../domain/errors/tools.ts";
 import { jsons } from "../../domain/utils.ts";
@@ -9,6 +10,7 @@ export const gh = {
   findPullRequest,
   isMergedAt,
   countParents,
+  cloneRepo,
 };
 
 const PullRequestViewSchema = z.object({
@@ -44,4 +46,15 @@ async function countParents(dir: string, sha: string): Promise<number> {
   const parents = Number(out);
   if (!Number.isInteger(parents)) throw ghError("api", `not a parent count: ${out}`);
   return parents;
+}
+
+interface RepoClone {
+  repo: string;
+  dir: string;
+}
+
+async function cloneRepo(clone: RepoClone): Promise<void> {
+  const args = ["repo", "clone", clone.repo, clone.dir, "--", "--quiet"];
+  const result = await processes.run(["gh", ...args], { cwd: path.dirname(clone.dir) });
+  if (result.exitCode !== 0) throw ghError("repo clone", result.stderr.trim() || result.stdout);
 }

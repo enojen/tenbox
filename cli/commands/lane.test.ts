@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import path from "node:path";
-import { tenbox } from "../test/cli.ts";
+import { files } from "../infra/files.ts";
+import { git } from "../infra/git.ts";
+import { type FakeClaude, makeFakeClaude, tenbox } from "../test/cli.ts";
+import { fakeTool } from "../test/fakeTools.ts";
 import { exists } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
 import { type FakeTenport, startFakeTenport } from "../test/tenport.ts";
@@ -278,5 +281,104 @@ describe("tenbox lane show", () => {
     await openLane();
     const run = await tenbox(["lane", "show", LANE], cwd);
     expect(run.json).toMatchObject({ ok: true, phases: [], handoff: null });
+  });
+});
+
+describe("tenbox lane start", () => {
+  let claude: FakeClaude;
+  let savedPath: string | undefined;
+  let ghCalls: string[][];
+  let cloneDir: string;
+
+  const startLane = () => tenbox(["lane", "start", LANE], cwd);
+
+  const addTask = () =>
+    tenbox(
+      [
+        ...["task", "new", "--project", "demo", "--title", "t", "--description", "d"],
+        ...["--lane", LANE, "--phase", "1"],
+      ],
+      cwd,
+    );
+
+  const cloneFromMainCheckout = async (args: string[]) => {
+    ghCalls.push(args);
+    await git.run(["clone", "--quiet", project.mainDir, args[3] ?? ""], project.root);
+    return {};
+  };
+
+  beforeEach(async () => {
+    claude = await makeFakeClaude(project.root);
+    savedPath = process.env.PATH;
+    process.env.PATH = claude.env.PATH ?? "";
+    ghCalls = [];
+    fakeTool("gh", cloneFromMainCheckout);
+    cloneDir = path.join(laneDir, "demo");
+    await openLane();
+    await planPhase("Events");
+    await addTask();
+  });
+
+  afterEach(() => {
+    process.env.PATH = savedPath ?? "";
+  });
+
+  test("clones the repo of each project of the lane and starts the lane session in the lane dir", async () => {
+    const run = await startLane();
+    const real = await files.realPath(laneDir);
+    const calls = await claude.calls();
+    expect(run.json).toEqual({
+      ok: true,
+      organization: ORGANIZATION,
+      lane: LANE,
+      lane_dir: laneDir,
+      clones: [{ project: PROJECT_ID, repo: "enojen/demo", dir: cloneDir, state: "cloned" }],
+      agent: { session: `lane-${LANE}`, state: "started" },
+    });
+    expect(ghCalls).toEqual([["repo", "clone", "enojen/demo", cloneDir, "--", "--quiet"]]);
+    const cloned = await exists(path.join(cloneDir, "tenbox.yaml"));
+    expect(cloned).toBe(true);
+    expect(calls.at(-1)?.cwd).toBe(real);
+    expect(calls.at(-1)?.args).toEqual([
+      "--bg",
+      "--plugin-dir",
+      path.resolve(import.meta.dir, "..", ".."),
+      "--permission-mode",
+      "auto",
+      "-n",
+      `lane-${LANE}`,
+      "--",
+      `/tenbox:lane ${LANE}`,
+    ]);
+  });
+
+  test("a second start pulls the clone and keeps the running session: exists, no second claude --bg", async () => {
+    await startLane();
+    await files.write(path.join(project.mainDir, "later.txt"), "later\n");
+    await git.run(["add", "later.txt"], project.mainDir);
+    await git.run(["commit", "-q", "-m", "later"], project.mainDir);
+    const real = await files.realPath(laneDir);
+    await claude.setSessions([{ id: "bg1", cwd: real, kind: "background", startedAt: 1, pid: 11 }]);
+    const run = await startLane();
+    const calls = await claude.calls();
+    expect(run.json).toMatchObject({
+      clones: [{ state: "pulled" }],
+      agent: { session: `lane-${LANE}`, state: "exists" },
+    });
+    expect(ghCalls).toHaveLength(1);
+    const pulled = await exists(path.join(cloneDir, "later.txt"));
+    expect(pulled).toBe(true);
+    expect(calls.filter((call) => call.args[0] === "--bg")).toHaveLength(1);
+  });
+
+  test("a lane task in a project that Tenport does not list is no-project, and nothing starts", async () => {
+    const lane = tenport.lanes.lanes.find((one) => one.id === LANE);
+    lane?.phases[0]?.tasks.push({ project: "zz9zz9", task: "T-9", state: "not_started" });
+    const run = await startLane();
+    const calls = await claude.calls();
+    expect(run.exitCode).toBe(FAILURE_EXIT);
+    expect(run.json).toMatchObject({ ok: false, code: "no-project" });
+    expect(String(run.json.error)).toContain("zz9zz9");
+    expect(calls).toEqual([]);
   });
 });

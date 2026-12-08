@@ -54,7 +54,7 @@ export async function closeTask(input: CloseInput): Promise<CloseResult> {
   const closeTarget = { mainDir: project.mainDir, taskWorktree, branch, base };
   const mergedOnGithub = await assertSafe(closeTarget, force);
   const pull = await pullBase(closeTarget, mergedOnGithub);
-  const session = await stopSessions({ id, taskWorktree });
+  const session = await stopSessions({ dir: taskWorktree });
   const trySession = await stopTrySessions(projectId, id);
   const removed = await worktrees.remove({ project, taskWorktree, branch });
   const remote = await removeRemoteBranch(closeTarget, mergedOnGithub);
@@ -228,9 +228,9 @@ async function stopTrySessions(
 ): Promise<SessionState> {
   if (projectId === undefined) return "skipped";
   const task = { project: projectId, task: id };
-  const taskWorktree = await tries.ensureDir(task);
+  const dir = await tries.ensureDir(task);
   try {
-    return await stopSessions({ id, taskWorktree });
+    return await stopSessions({ dir });
   } finally {
     await tries.removeDir(task);
   }

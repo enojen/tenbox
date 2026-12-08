@@ -39,7 +39,7 @@ import {
   runStopHook,
   runSubagentStopHook,
 } from "./commands/hook.ts";
-import { openLane, showLane } from "./commands/lane.ts";
+import { openLane, showLane, startLane } from "./commands/lane.ts";
 import { startNextStep } from "./commands/next.ts";
 import { finishPhase, planPhase, startPhase } from "./commands/phase.ts";
 import { openPullRequest } from "./commands/pr.ts";
@@ -96,7 +96,7 @@ const TRY_USAGE =
 const TASK_USAGE =
   "tenbox task show <id> | tenbox task new --project P --title T --description D --lane L --phase N [--organization O]";
 const LANE_USAGE =
-  "tenbox lane open <lane> --goal G [--organization O] | tenbox lane show <lane> [--organization O]";
+  "tenbox lane open <lane> --goal G | tenbox lane start <lane> | tenbox lane show <lane>; each takes [--organization O]";
 const PHASE_USAGE =
   "tenbox phase plan <lane> --name N --done-when D | tenbox phase start <lane> <phase> | tenbox phase finish <lane> <phase> --evidence E; each takes [--organization O]";
 const HANDOFF_USAGE =
@@ -288,6 +288,7 @@ const COMMANDS: Record<CommandName, Command> = {
       if (lane === undefined || rest.length > 0) throw usageError(`usage: ${LANE_USAGE}`);
       const input = { lane: laneId(lane), organization: organizationValue(values) };
       if (action === "show") return showLane(input);
+      if (action === "start") return startLane(input);
       if (action !== "open") throw usageError(`usage: ${LANE_USAGE}`);
       return openLane({ ...input, goal: textValue({ values, name: "goal", usage: LANE_USAGE }) });
     },

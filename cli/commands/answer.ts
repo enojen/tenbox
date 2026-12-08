@@ -31,7 +31,7 @@ export async function answerCard(input: AnswerInput): Promise<AnswerResult> {
   const hasFullChecks = await worktreeHasFullChecks(taskWorktree);
   const step = nextStep({ state, hasFullChecks });
   const agent = await sessions.ensure({
-    target: { id, taskWorktree },
+    target: { dir: taskWorktree },
     start: workerStart(worktreeTask),
     enabled: step !== NEXT_STEP.none,
   });

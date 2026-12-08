@@ -20,7 +20,7 @@ import {
   tryFailureAtGate,
   unprovedBehaviours,
 } from "./events.ts";
-import type { TaskId } from "./ids.ts";
+import type { LaneId, TaskId } from "./ids.ts";
 import { fillNameTemplate, type Names } from "./manifests.ts";
 import { jsons } from "./utils.ts";
 
@@ -31,6 +31,14 @@ export const PLUGIN_AGENT = {
 } as const;
 
 export const WORKER_PROMPT_COMMAND = "/tenbox:tenbox";
+
+export const LANE_PROMPT_COMMAND = "/tenbox:lane";
+
+const LANE_SESSION_PREFIX = "lane-";
+
+export function laneSessionName(lane: LaneId): string {
+  return `${LANE_SESSION_PREFIX}${lane}`;
+}
 
 export function sessionName(names: Names, id: TaskId): string {
   return fillNameTemplate(names.session, id);

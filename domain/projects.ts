@@ -25,6 +25,7 @@ export const TenportProjectSchema = z.looseObject({
   id: z.string(),
   organization: z.string(),
   name: z.string(),
+  repo: z.string(),
 });
 
 export type TenportProject = z.infer<typeof TenportProjectSchema>;

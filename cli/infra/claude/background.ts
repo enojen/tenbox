@@ -4,10 +4,10 @@ import { jsons } from "../../../domain/utils.ts";
 import { processes } from "../processes.ts";
 
 export interface ClaudeStart {
-  model: string;
-  addDir: string;
+  model?: string;
+  addDir?: string;
   pluginDir: string;
-  agent: string;
+  agent?: string;
   name: string;
   prompt: string;
 }
@@ -61,11 +61,18 @@ function find(): string | null {
 
 async function startBackground(run: ClaudeRun, start: ClaudeStart): Promise<void> {
   const args = [
-    ...["--bg", "--model", start.model, "--add-dir", start.addDir],
-    ...["--plugin-dir", start.pluginDir, "--agent", start.agent],
+    "--bg",
+    ...optionalFlag("--model", start.model),
+    ...optionalFlag("--add-dir", start.addDir),
+    ...["--plugin-dir", start.pluginDir],
+    ...optionalFlag("--agent", start.agent),
     ...["--permission-mode", PERMISSION_MODE, "-n", start.name, "--", start.prompt],
   ];
   await runChecked(run, args);
+}
+
+function optionalFlag(flag: string, value: string | undefined): string[] {
+  return value === undefined ? [] : [flag, value];
 }
 
 async function listBackground(run: ClaudeRun): Promise<BackgroundSession[]> {

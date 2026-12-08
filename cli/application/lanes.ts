@@ -1,4 +1,4 @@
-import { newEventId, taskId } from "../../domain/ids.ts";
+import { newEventId, projectId, taskId } from "../../domain/ids.ts";
 import {
   type AddedTask,
   type EventLane,
@@ -6,10 +6,14 @@ import {
   type FinishedPhase,
   type FoldedLane,
   handoffWritten,
+  LANE_CLONE_STATE,
+  type LaneClone,
   type LaneEvent,
   type LaneEventBody,
+  laneCloneDir,
   laneDir,
   laneOpened,
+  laneProjects,
   lastHandoff,
   nextPhase,
   type OpenedLane,
@@ -21,12 +25,23 @@ import {
   taskAdded,
   type WrittenHandoff,
 } from "../../domain/lanes.ts";
-import { projectIdOfName } from "../../domain/projects.ts";
+import { projectIdOfName, type TenportProject } from "../../domain/projects.ts";
 import { env } from "../infra/env.ts";
 import { files } from "../infra/files.ts";
+import { gh } from "../infra/gh.ts";
+import { git } from "../infra/git.ts";
 import { tenport } from "../infra/tenport.ts";
 
-export const lanes = { open, get, planPhase, startPhase, finishPhase, addTask, writeHandoff };
+export const lanes = {
+  open,
+  get,
+  ensureClones,
+  planPhase,
+  startPhase,
+  finishPhase,
+  addTask,
+  writeHandoff,
+};
 
 async function open(opened: OpenedLane): Promise<string> {
   await send(laneOpened(opened));
@@ -41,6 +56,34 @@ async function get(lane: EventLane): Promise<FoldedLane> {
     tenport.listLaneEvents({ lane, after: null }),
   ]);
   return { ...found, handoff: lastHandoff(events) };
+}
+
+interface LaneClones {
+  dir: string;
+  clones: LaneClone[];
+}
+
+async function ensureClones(lane: EventLane): Promise<LaneClones> {
+  const [found, projects] = await Promise.all([tenport.getLane(lane), tenport.listProjects()]);
+  const dir = laneDir(env().tenboxHome, lane.lane);
+  await files.mkdir(dir);
+  const clones = await Promise.all(
+    laneProjects(found, projects).map((project) => ensureClone(dir, project)),
+  );
+  return { dir, clones };
+}
+
+async function ensureClone(dir: string, project: TenportProject): Promise<LaneClone> {
+  const { repo } = project;
+  const clone = laneCloneDir(dir, project.name);
+  const base = { project: projectId(project.id), repo, dir: clone };
+  const exists = await files.isDir(clone);
+  if (exists) {
+    await git.pullCurrentBranch(clone);
+    return { ...base, state: LANE_CLONE_STATE.pulled };
+  }
+  await gh.cloneRepo({ repo, dir: clone });
+  return { ...base, state: LANE_CLONE_STATE.cloned };
 }
 
 interface PhasePlan extends EventLane {

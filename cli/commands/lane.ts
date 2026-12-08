@@ -1,7 +1,11 @@
 import type { LaneId } from "../../domain/ids.ts";
+import { LANE_PROMPT_COMMAND, laneSessionName } from "../../domain/sessions.ts";
 import { lanes } from "../application/lanes.ts";
 import { organizations } from "../application/organizations.ts";
-import type { LaneOpenResult, LaneShowResult } from "./results.ts";
+import { sessions } from "../application/sessions.ts";
+import type { ClaudeStart } from "../infra/claude/background.ts";
+import { env } from "../infra/env.ts";
+import type { LaneOpenResult, LaneShowResult, LaneStartResult } from "./results.ts";
 
 export interface LaneInput {
   lane: LaneId;
@@ -23,4 +27,24 @@ export async function showLane(input: LaneInput): Promise<LaneShowResult> {
   const organization = await organizations.get(input.organization);
   const { id, ...folded } = await lanes.get({ organization, lane: input.lane });
   return { ok: true, ...folded, lane: id };
+}
+
+export async function startLane(input: LaneInput): Promise<LaneStartResult> {
+  const { lane } = input;
+  const organization = await organizations.get(input.organization);
+  const { dir, clones } = await lanes.ensureClones({ organization, lane });
+  const agent = await sessions.ensure({
+    target: { dir },
+    start: laneStart(lane),
+    enabled: true,
+  });
+  return { ok: true, organization, lane, lane_dir: dir, clones, agent };
+}
+
+function laneStart(lane: LaneId): ClaudeStart {
+  return {
+    pluginDir: env().tenboxRoot,
+    name: laneSessionName(lane),
+    prompt: `${LANE_PROMPT_COMMAND} ${lane}`,
+  };
 }

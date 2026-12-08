@@ -67,7 +67,7 @@ export async function startTask(input: StartInput): Promise<StartResult> {
     await events.save({ taskDir: dir, body });
   }
   const agent = await sessions.ensure({
-    target: { id, taskWorktree },
+    target: { dir: taskWorktree },
     start: claudeStart({ manifest, taskDir: dir, id }),
     enabled: input.claude,
   });
