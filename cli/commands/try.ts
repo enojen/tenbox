@@ -22,6 +22,7 @@ import type { TaskId } from "../../domain/ids.ts";
 import { taskDirLink } from "../../domain/taskDirs.ts";
 import {
   bodyText,
+  linesOfRequest,
   newRecords,
   SIDECAR_RECORD_KIND,
   type SidecarRecord,
@@ -93,30 +94,42 @@ export async function showTry(id: TaskId): Promise<TryShowResult> {
 async function sendNewRecords(gated: GatedTask): Promise<SidecarRecord[]> {
   const { task, target, state, taskWorktree } = gated;
   const taken = await tries.takeRecords(target);
-  for (const record of newRecords(taken, state.tryRecordTimesSinceGate)) {
-    const body = recordEvent({ ...task, sha: target.sha, record });
+  const fresh = newRecords(taken, state.tryRecordTimesSinceGate);
+  const logLines = await logLinesFor(target, fresh);
+  for (const record of fresh) {
+    const body = recordEvent({ ...task, sha: target.sha, record, logLines });
     await events.save({ taskDir: taskDirLink(taskWorktree), body });
   }
   return taken;
 }
 
+async function logLinesFor(target: TryTarget, records: SidecarRecord[]): Promise<string[]> {
+  const tied = records.some((record) => "request_id" in record);
+  if (!tied) return [];
+  return await tries.readLogs({ target, since: undefined });
+}
+
 interface RecordOfTask extends EventTask {
   sha: string;
   record: SidecarRecord;
+  logLines: string[];
 }
 
 function recordEvent(input: RecordOfTask): TenportEventBody {
-  const { record, ...task } = input;
+  const { record, logLines, ...task } = input;
   const { started_at, duration_ms, scenario } = record;
   const times = { started_at, duration_ms, scenario };
   if (record.kind === SIDECAR_RECORD_KIND.query) {
     const { sql, rows = [], error = null } = record;
     return tryDbQueried({ ...task, sql, rows, error, ...times });
   }
-  const { method, path, status } = record;
+  const { method, path, status, request_id } = record;
   const body = bodyText(record.body);
   const answer = bodyText(record.answer) ?? "";
-  return tryCallMade({ ...task, method, path, body, status, answer, ...times });
+  const call = { ...task, method, path, body, status, answer, ...times };
+  if (request_id === undefined) return tryCallMade(call);
+  const request = { request_id, logs: linesOfRequest(logLines, request_id) };
+  return tryCallMade({ ...call, request });
 }
 
 export interface TryLogsInput {
@@ -180,6 +193,13 @@ export async function reportScenario(input: TryScenarioInput): Promise<RecordRes
   return { ok: true, task: id, event };
 }
 
+async function recordWholeLog(gated: GatedTask): Promise<void> {
+  const { task, target, taskWorktree } = gated;
+  const lines = await tries.readLogs({ target, since: undefined });
+  const body = tryLogsRead({ ...task, sha: target.sha, since: null, lines, scenario: null });
+  await events.save({ taskDir: taskDirLink(taskWorktree), body });
+}
+
 export async function finishTry(input: TryDoneInput): Promise<NextResult> {
   const { id, errors } = input;
   const gated = await getGatedTask(id);
@@ -189,6 +209,7 @@ export async function finishTry(input: TryDoneInput): Promise<NextResult> {
     const outcome = scenarioOutcome(state, target.sha);
     if (outcome.unreported.length > 0) throw unreportedScenariosError(outcome.unreported);
     await sendNewRecords(gated);
+    await recordWholeLog(gated);
     const found = [...outcome.errors, ...errors];
     const body = tryFinished({ ...task, sha: target.sha, ok: found.length === 0, errors: found });
     await events.save({ taskDir: taskDirLink(taskWorktree), body });

@@ -248,9 +248,13 @@ database with its `-wal` and `-shm` files), and `GET /records` gives them in ord
 Tenbox does not trust the try agent's own report alone: it records each step of the agent as an
 event of the task, so the report can be checked against what the agent did. `tenbox try scenario`
 first takes the records of the try sidecar and writes each new one, a call as `try.call_made`
-`{ sha, method, path, body, status, answer, started_at, duration_ms, scenario }` and a query as
-`try.db_queried` `{ sha, sql, rows, error?, started_at, duration_ms, scenario }`; `tenbox try done` writes
-the ones left before `try.finished`. A record is new when no `try.call_made` or `try.db_queried`
+`{ sha, method, path, body, status, answer, started_at, duration_ms, scenario, request_id?, logs? }`
+and a query as `try.db_queried` `{ sha, sql, rows, error?, started_at, duration_ms, scenario }`;
+`tenbox try done` writes the ones left before `try.finished`. The sidecar gives each call the
+header `x-request-id` and records it as `request_id`; Tenbox then reads the project's log once and
+gives each call the lines whose `span.request_id` is its own (`logs`). A sidecar that gives no
+`request_id` gives a call neither field. `tenbox try done` also writes the whole log of the
+project as `try.logs_read` with `since` and `scenario` null, before `try.finished`. A record is new when no `try.call_made` or `try.db_queried`
 since the last `gate.passed` has its `started_at` (`tryRecordTimesSinceGate`), so a restarted
 runtime loses nothing. A sidecar that gives no records is `try-records` (exit 1), and the report
 is not written. `tenbox try logs` writes `try.logs_read`. Each record has the `sha` of the last
@@ -304,7 +308,7 @@ check`, with `sha` (the full `HEAD` of the task worktree), `tier` (`fast` or `fu
 last step; `session.started` from `tenbox hook session-start`; `session.stopped` `{ session, reason }` from `tenbox hook session-end`; `review.finished` `{ items, new_words,
 findings, text?, sha, agent? }` from `tenbox hook subagent-stop`; `intent.written`,
 `decision.made` and `note.added` from `tenbox record`; `proof.recorded` from `tenbox proof`;
-`try.written` `{ scenarios }` or `{ none, reason }` from `tenbox try write`; `try.finished` `{ sha, ok, errors }` from `tenbox try done`; the Try records `try.call_made` `{ sha, method, path, body, status, answer, started_at, duration_ms, scenario }` and `try.db_queried` `{ sha, sql, rows, error?, started_at, duration_ms, scenario }` from `tenbox try scenario` and `tenbox try done` (the records of the try sidecar) and `try.logs_read` `{ sha, since, lines, scenario }` from `tenbox try logs`, and `try.scenario_finished` `{ sha, scenario, text, ok, errors }` from `tenbox try scenario`; `runtime.failed` `{ sha, reason }` from `tenbox next`; `card.opened` `{ question, options }` from `tenbox ask` and `card.answered` `{ card, answer }` from `tenbox answer`; `card.expired` `{ card, seconds }` from `tenbox ask`; and `gate.passed` `{ sha }` from `tenbox done`. A check, a close or a session start without a project id
+`try.written` `{ scenarios }` or `{ none, reason }` from `tenbox try write`; `try.finished` `{ sha, ok, errors }` from `tenbox try done`; the Try records `try.call_made` `{ sha, method, path, body, status, answer, started_at, duration_ms, scenario, request_id?, logs? }` and `try.db_queried` `{ sha, sql, rows, error?, started_at, duration_ms, scenario }` from `tenbox try scenario` and `tenbox try done` (the records of the try sidecar) and `try.logs_read` `{ sha, since, lines, scenario }` from `tenbox try logs`, and `try.scenario_finished` `{ sha, scenario, text, ok, errors }` from `tenbox try scenario`; `runtime.failed` `{ sha, reason }` from `tenbox next`; `card.opened` `{ question, options }` from `tenbox ask` and `card.answered` `{ card, answer }` from `tenbox answer`; `card.expired` `{ card, seconds }` from `tenbox ask`; and `gate.passed` `{ sha }` from `tenbox done`. A check, a close or a session start without a project id
 writes nothing. Each event goes first to the
 event log of the task, `events/<event id>.json` in the task dir (`.tenbox/events/` from the task
 worktree), with or without Tenport. The close keeps the task dir, so the event log keeps

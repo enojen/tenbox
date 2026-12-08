@@ -216,7 +216,11 @@ test("try done writes try.finished green, runs compose down and starts the next 
   expect(logged.filter((event) => event?.type === "try.finished")).toMatchObject([
     { sha, ok: true, errors: [] },
   ]);
-  expect(calls).toEqual([PORT_CALL, ["compose", "-p", "tenbox-demo-t-1", "down", "-v"]]);
+  expect(calls).toEqual([
+    PORT_CALL,
+    ["compose", "-p", "tenbox-demo-t-1", "logs", "--no-log-prefix"],
+    ["compose", "-p", "tenbox-demo-t-1", "down", "-v"],
+  ]);
   const starts = await backgroundStarts(claude);
   expect(starts).toHaveLength(1);
 });
@@ -793,6 +797,57 @@ test("try done sends the records left after the last scenario report", async () 
   const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
   const types = logged.map((event) => event?.type);
   expect(types.indexOf("try.call_made")).toBeLessThan(types.indexOf("try.finished"));
+});
+
+test("a call record gets its request_id and the log lines of its request", async () => {
+  await setup();
+  await writeGatedState();
+  const error = '{"level":"ERROR","span":{"request_id":"r-1"}}';
+  const warning = '{"level":"WARN","span":{"request_id":"r-2"}}';
+  fakeSidecar({
+    records: [
+      callRecord({ request_id: "r-1" }),
+      callRecord({ request_id: "r-2", started_at: "2026-12-08T11:54:49Z" }),
+    ],
+    logs: `${error}\n{"level":"INFO"}\nnot json\n${warning}\n`,
+  });
+
+  await tenbox(["try", "scenario", "T-1", "1"], taskWorktree);
+
+  const [first, second] = await loggedRecords();
+  expect(first).toMatchObject({ request_id: "r-1", logs: [error] });
+  expect(second).toMatchObject({ request_id: "r-2", logs: [warning] });
+});
+
+test("a call record of a sidecar without request ids gets no request_id and no logs", async () => {
+  await setup();
+  await writeGatedState();
+  fakeSidecar({ records: [callRecord()], logs: '{"level":"INFO"}\n' });
+
+  await tenbox(["try", "scenario", "T-1", "1"], taskWorktree);
+
+  const [call] = await loggedRecords();
+  expect(call).not.toHaveProperty("request_id");
+  expect(call).not.toHaveProperty("logs");
+});
+
+test("try done records the whole log as a try.logs_read with no scenario, before try.finished", async () => {
+  await setup();
+  await writeTryState();
+  fakeSidecar({ records: [], logs: '{"level":"INFO"}\n{"level":"WARN"}\n' });
+  const claude = await makeFakeClaude(project.root);
+
+  await tenbox(["try", "done", "T-1"], taskWorktree, claude.env);
+
+  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
+  const types = logged.map((event) => event?.type);
+  const read = logged.findLast((event) => event?.type === "try.logs_read");
+  expect(read).toMatchObject({
+    since: null,
+    scenario: null,
+    lines: ['{"level":"INFO"}', '{"level":"WARN"}'],
+  });
+  expect(types.lastIndexOf("try.logs_read")).toBeLessThan(types.indexOf("try.finished"));
 });
 
 test("try scenario when the try sidecar does not answer is try-records and writes no report", async () => {
