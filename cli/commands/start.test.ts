@@ -423,9 +423,11 @@ test("a cluster task whose branch is not on origin starts a new branch from the 
   const r = await startTask(input({ setup: false }));
   const logged = await readEventLog(dir);
   const started = logged.filter((event) => event?.type === "task.started");
-  const state = foldEvents(
-    await events.list({ taskDir: dir, task: { project: projectId, task: taskId("T-1") } }),
-  );
+  const joined = await events.list({
+    taskDir: dir,
+    task: { project: projectId, task: taskId("T-1") },
+  });
+  const state = foldEvents(joined);
   expect(r.created).toBe(true);
   expect(started).toHaveLength(1);
   expect(isClusterTask(state)).toBe(true);
