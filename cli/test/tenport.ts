@@ -39,10 +39,20 @@ export interface FakeTenport {
   lanes: FakeLanes;
   requests(): TenportRequest[];
   events(): Record<string, unknown>[];
-  answerNext(status: number): void;
+  answerNext(status: number, problem?: AnswerProblem): void;
   beforeAnswer(step: () => Promise<void>): void;
   use(): void;
   stop(): void;
+}
+
+export interface AnswerProblem {
+  code: string;
+  detail: string;
+}
+
+interface PlannedAnswer {
+  status: number;
+  problem?: AnswerProblem | undefined;
 }
 
 const NewAgentSchema = z.object({ name: z.string() });
@@ -65,7 +75,7 @@ export function startFakeTenport(): FakeTenport {
   const busyTasks: string[] = [];
   const pullRequests: OpenPullRequest[] = [];
   const lanes = newFakeLanes();
-  const answers: number[] = [];
+  const answers: PlannedAnswer[] = [];
   const steps: (() => Promise<void>)[] = [];
   const server = Bun.serve({
     port: 0,
@@ -100,7 +110,7 @@ export function startFakeTenport(): FakeTenport {
     lanes,
     requests: () => requests,
     events: () => requests.filter((sent) => sent.path === "/events").flatMap(eventsOf),
-    answerNext: (status) => answers.push(status),
+    answerNext: (status, problem) => answers.push({ status, problem }),
     beforeAnswer: (step) => steps.push(step),
     use: () => {
       process.env.TENPORT_URL = url;
@@ -124,8 +134,9 @@ interface FakeState {
   lanes: FakeLanes;
 }
 
-function answer(state: FakeState, status = HTTP_OK): Response {
-  if (status !== HTTP_OK) return Response.json({ status }, { status });
+function answer(state: FakeState, planned: PlannedAnswer = { status: HTTP_OK }): Response {
+  const { status, problem } = planned;
+  if (status !== HTTP_OK) return Response.json({ status, ...problem }, { status });
   const { request, agents, pullRequests } = state;
   const { method, path } = request;
   const laneAnswer = answerLanes(state.lanes, { ...request, query: state.query });

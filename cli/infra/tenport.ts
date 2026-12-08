@@ -28,7 +28,14 @@ import { type TenportProject, TenportProjectSchema } from "../../domain/projects
 import { type NewReport, type Report, ReportSchema } from "../../domain/reports.ts";
 import type { NewRun } from "../../domain/runs.ts";
 import { env } from "./env.ts";
-import { failedStatus, HTTP_STATUS, type HttpAnswer, type HttpClient, http } from "./http.ts";
+import {
+  failedStatus,
+  HTTP_STATUS,
+  type HttpAnswer,
+  type HttpClient,
+  http,
+  isEventRefused,
+} from "./http.ts";
 
 interface AgentLogin {
   agent: string;
@@ -108,7 +115,7 @@ async function sendEvents(events: unknown[]): Promise<void> {
   try {
     await api().post("events", events, RecordedEventsSchema);
   } catch (e) {
-    if (failedStatus(e) !== HTTP_STATUS.conflict) throw e;
+    if (failedStatus(e) !== HTTP_STATUS.conflict || isEventRefused(e)) throw e;
   }
 }
 

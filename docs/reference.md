@@ -314,8 +314,10 @@ JSON array of one event. Then the send sends every file of the outbox, one at a 
 UUID v7 file names sort by time), as it is: a file of a type this tenbox does not know goes too.
 A file Tenport takes is removed. At the first that fails (no answer, or any answer but 2xx, 400 and 409)
 that event and every later one stay, with one stderr line (`task event kept in the outbox:
-...`). A 409 answer means Tenport knows the task's state already (a start of an open task, a
-close of a closed one): the file is removed. A 400 answer, or a file that is not JSON, means
+...`). A 409 answer means Tenport knows the event already (problem code `event-conflict`): the
+file is removed. A 409 answer with the problem code `event-refused` means Tenport refused an event
+that does not fit the state of the task (a start of an open task, a close of a closed one), so the
+file is dropped like a 400 answer, with the detail in the stderr line. A 400 answer, or a file that is not JSON, means
 Tenport will never take it: the file is removed with one stderr line (`task event dropped:
 ...`); the event log file of the event stays. Two commands at the same time may send the same event; Tenport skips it by its id. The command's JSON and exit code stay the same.
 
