@@ -99,8 +99,7 @@ const LANE_USAGE =
   "tenbox lane open <lane> --goal G | tenbox lane start <lane> | tenbox lane show <lane>; each takes [--organization O]";
 const PHASE_USAGE =
   "tenbox phase plan <lane> --name N --done-when D | tenbox phase start <lane> <phase> | tenbox phase finish <lane> <phase> --evidence E; each takes [--organization O]";
-const HANDOFF_USAGE =
-  "tenbox handoff --summary S --next N [--trap T]... [--question Q]... [--organization O]";
+const HANDOFF_USAGE = "tenbox handoff --summary S --next N [--trap T]... [--question Q]...";
 const HOOK_USAGE = "tenbox hook session-start|session-end|subagent-stop|pre-tool-use|stop";
 const PR_USAGE = "tenbox pr <id> [--ready]";
 const DONE_USAGE = "tenbox done <id>";
@@ -310,7 +309,6 @@ const COMMANDS: Record<CommandName, Command> = {
       next: { type: "string" },
       trap: { type: "string", multiple: true },
       question: { type: "string", multiple: true },
-      organization: { type: "string" },
     },
     run: (positionals, values) => {
       if (positionals.length !== 0) throw usageError(`usage: ${HANDOFF_USAGE}`);
@@ -319,7 +317,6 @@ const COMMANDS: Record<CommandName, Command> = {
         next: textValue({ values, name: "next", usage: HANDOFF_USAGE }),
         traps: textListValue({ values, name: "trap", usage: HANDOFF_USAGE }),
         open_questions: textListValue({ values, name: "question", usage: HANDOFF_USAGE }),
-        organization: organizationValue(values),
       });
     },
   },

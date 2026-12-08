@@ -208,8 +208,9 @@ Example:
 piece of work: its goal, its phases in order and their tasks, and its last handoff. Tenbox keeps
 no lane data.
 
-open <lane>     writes lane.opened and makes the lane dir <TENBOX_HOME>/lanes/<lane>; the lane id
-                takes a-z, 0-9 and -, and Tenport refuses one that exists (HTTP 409)
+open <lane>     writes lane.opened and makes the lane dir
+                <TENBOX_HOME>/lanes/<organization>/<lane>; the lane id takes a-z, 0-9 and -,
+                and Tenport refuses one that exists (HTTP 409)
 start <lane>    makes the lane dir when it is missing, clones the repo of each project of the
                 lane's tasks into it (the repo of GET /projects, with gh repo clone, as
                 <lane dir>/<project name>) or pulls the clone that exists, then starts the lane
@@ -256,14 +257,14 @@ Example:
   tenbox phase finish thin-tenbox 1 --evidence "PR #12 is merged"`,
 
   handoff: `Writes the handoff of the lane of the current directory, the lane dir: what the session did and
-what comes next, for the session that continues.
+what comes next, for the session that continues. The lane dir names the organization and the
+lane, so it needs no --organization.
 
 Flags:
   --summary S       what the session did, in plain words
   --next N          what comes next
   --trap T          a trap for the next session; one flag per trap
   --question Q      an open question for the user; one flag per question
-  --organization O  the organization of the lane; needed when you are in more than one
 
 Output: { ok, lane, handoff: { summary, next, traps, open_questions } }
   Outside a lane dir it is not-in-lane-dir.
@@ -407,8 +408,11 @@ session-start   writes the event session.started { session, source } from the se
                 source of the input, and prints the title and the description of the task
                 (from Tenport, as tenbox task show), the folded state of the task's events and
                 the next step in hookSpecificOutput.additionalContext. When the task cannot
-                be read, the text says so and the hook goes on. Outside a task worktree
-                (the cwd of the input) it prints {} and writes nothing.
+                be read, the text says so and the hook goes on. In a lane dir it writes
+                nothing and prints the lane as tenbox lane show reads it: the goal, the last
+                handoff, then each phase with its tasks; when the lane cannot be read, one
+                line says why. Elsewhere outside a task worktree (the cwd of the input) it
+                prints {} and writes nothing.
 session-end     writes the event session.stopped { session, reason } from the session_id and
                 reason of the SessionEnd input. Outside a task worktree, and on its own
                 errors, it prints {} and writes nothing; it never fails the session.

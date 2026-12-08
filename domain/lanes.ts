@@ -158,7 +158,7 @@ export const LaneSchema = z.looseObject({
 
 export type Lane = z.infer<typeof LaneSchema>;
 
-type Phase = z.infer<typeof PhaseSchema>;
+export type Phase = z.infer<typeof PhaseSchema>;
 
 export interface FoldedLane extends Lane {
   handoff: Handoff | null;
@@ -210,14 +210,15 @@ function lanesDir(tenboxHome: string): string {
   return path.join(tenboxHome, "lanes");
 }
 
-export function laneDir(tenboxHome: string, lane: LaneId): string {
-  return path.join(lanesDir(tenboxHome), lane);
+export function laneDir(tenboxHome: string, lane: EventLane): string {
+  return path.join(lanesDir(tenboxHome), lane.organization, lane.lane);
 }
 
-export function laneOfDir(tenboxHome: string, dir: string): LaneId | null {
+export function laneOfDir(tenboxHome: string, dir: string): EventLane | null {
   const name = path.basename(dir);
-  if (path.dirname(dir) !== lanesDir(tenboxHome) || !isLaneId(name)) return null;
-  return laneId(name);
+  const organizationDir = path.dirname(dir);
+  if (path.dirname(organizationDir) !== lanesDir(tenboxHome) || !isLaneId(name)) return null;
+  return { organization: path.basename(organizationDir), lane: laneId(name) };
 }
 
 export function laneCloneDir(laneDir: string, projectName: string): string {

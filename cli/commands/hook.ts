@@ -10,8 +10,11 @@ import {
   sessionStopped,
 } from "../../domain/events.ts";
 import { type TaskId, taskId } from "../../domain/ids.ts";
+import { type EventLane, laneOfDir } from "../../domain/lanes.ts";
 import {
   GIT_STASH_DENIED,
+  laneSessionContext,
+  laneUnreadContext,
   PLUGIN_AGENT,
   readPreToolUseInput,
   readSessionEndInput,
@@ -27,8 +30,10 @@ import {
 } from "../../domain/sessions.ts";
 import { taskDirLink } from "../../domain/taskDirs.ts";
 import { events } from "../application/events.ts";
+import { lanes } from "../application/lanes.ts";
 import { projects } from "../application/projects.ts";
 import { claudeTranscripts } from "../infra/claude/transcripts.ts";
+import { env } from "../infra/env.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
 import { httpFailureMessage } from "../infra/http.ts";
@@ -46,6 +51,8 @@ export async function runSessionStartHook(
   text: string,
 ): Promise<SessionStartHookResult | NoHookOutput> {
   const input = readSessionStartInput(text);
+  const lane = laneOfDir(env().tenboxHome, input.cwd);
+  if (lane !== null) return await laneSessionStart(lane);
   const taskWorktree = await findTaskWorktree(input.cwd);
   if (taskWorktree === null) return {};
   const id = taskId(path.basename(taskWorktree));
@@ -58,8 +65,21 @@ export async function runSessionStartHook(
   const taskText = await findTaskText(task);
   const hasFullChecks = await worktreeHasFullChecks(taskWorktree);
   const taskState = { ...worktreeHead, task: id, state, taskText, hasFullChecks };
-  const additionalContext = sessionStartContext(taskState);
+  return sessionStartOutput(sessionStartContext(taskState));
+}
+
+function sessionStartOutput(additionalContext: string): SessionStartHookResult {
   return { hookSpecificOutput: { hookEventName: SESSION_START_EVENT, additionalContext } };
+}
+
+async function laneSessionStart(lane: EventLane): Promise<SessionStartHookResult> {
+  try {
+    const folded = await lanes.get(lane);
+    return sessionStartOutput(laneSessionContext(folded));
+  } catch (e) {
+    const reason = httpFailureMessage(e) ?? errorMessage(e);
+    return sessionStartOutput(laneUnreadContext(lane.lane, reason));
+  }
 }
 
 export async function runSessionEndHook(text: string): Promise<NoHookOutput> {

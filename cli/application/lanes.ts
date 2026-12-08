@@ -45,7 +45,7 @@ export const lanes = {
 
 async function open(opened: OpenedLane): Promise<string> {
   await send(laneOpened(opened));
-  const dir = laneDir(env().tenboxHome, opened.lane);
+  const dir = laneDir(env().tenboxHome, opened);
   await files.mkdir(dir);
   return dir;
 }
@@ -65,7 +65,7 @@ interface LaneClones {
 
 async function ensureClones(lane: EventLane): Promise<LaneClones> {
   const [found, projects] = await Promise.all([tenport.getLane(lane), tenport.listProjects()]);
-  const dir = laneDir(env().tenboxHome, lane.lane);
+  const dir = laneDir(env().tenboxHome, lane);
   await files.mkdir(dir);
   const clones = await Promise.all(
     laneProjects(found, projects).map((project) => ensureClone(dir, project)),
