@@ -35,6 +35,7 @@ const empty: FoldedState = {
   tryRuns: [],
   runtimeFailures: [],
   tryRunsSinceGate: [],
+  scenarioReportsSinceGate: [],
   runtimeFailuresSinceGate: [],
   reviews: [],
   gates: [],

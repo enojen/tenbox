@@ -2,6 +2,7 @@ import path from "node:path";
 import { z } from "zod";
 import { CHECK_TIER, type CheckTier } from "./checks.ts";
 import { isProjectId, isSafeName, type ProjectId, projectId, type TaskId, taskId } from "./ids.ts";
+import { limitAnswer, limitItems, truncatedField } from "./tries.ts";
 import { jsons } from "./utils.ts";
 
 const TENPORT_EVENT = {
@@ -16,6 +17,10 @@ const TENPORT_EVENT = {
   proofRecorded: "proof.recorded",
   tryWritten: "try.written",
   tryFinished: "try.finished",
+  tryCallMade: "try.call_made",
+  tryDbQueried: "try.db_queried",
+  tryLogsRead: "try.logs_read",
+  tryScenarioFinished: "try.scenario_finished",
   runtimeFailed: "runtime.failed",
   reviewFinished: "review.finished",
   gatePassed: "gate.passed",
@@ -129,6 +134,44 @@ interface TryFinishedBody extends EventTask, TryRun {
   type: typeof TENPORT_EVENT.tryFinished;
 }
 
+interface TryRecordFields extends EventTask {
+  sha: string;
+  truncated?: true;
+}
+
+interface TryCallMadeBody extends TryRecordFields {
+  type: typeof TENPORT_EVENT.tryCallMade;
+  method: string;
+  path: string;
+  body: string | null;
+  status: number;
+  answer: unknown;
+}
+
+interface TryDbQueriedBody extends TryRecordFields {
+  type: typeof TENPORT_EVENT.tryDbQueried;
+  sql: string;
+  rows: unknown[];
+}
+
+interface TryLogsReadBody extends TryRecordFields {
+  type: typeof TENPORT_EVENT.tryLogsRead;
+  since: string | null;
+  lines: string[];
+}
+
+interface ScenarioReport {
+  sha: string;
+  scenario: number;
+  ok: boolean;
+  errors: string[];
+}
+
+interface TryScenarioFinishedBody extends EventTask, ScenarioReport {
+  type: typeof TENPORT_EVENT.tryScenarioFinished;
+  text: string;
+}
+
 interface RuntimeFailure {
   sha: string;
   reason: string;
@@ -211,6 +254,10 @@ export type TenportEventBody =
   | ProofRecordedBody
   | TryWrittenBody
   | TryFinishedBody
+  | TryCallMadeBody
+  | TryDbQueriedBody
+  | TryLogsReadBody
+  | TryScenarioFinishedBody
   | RuntimeFailedBody
   | ReviewFinishedBody
   | GatePassedBody
@@ -245,6 +292,29 @@ export type RecordedProof = Omit<ProofRecordedBody, "type">;
 export type WrittenTry = EventTask & TryRecord;
 
 export type FinishedTry = Omit<TryFinishedBody, "type">;
+
+export interface MadeTryCall extends EventTask {
+  sha: string;
+  method: string;
+  path: string;
+  body: string | null;
+  status: number;
+  answer: string;
+}
+
+export interface QueriedTryDb extends EventTask {
+  sha: string;
+  sql: string;
+  rows: unknown[];
+}
+
+export interface ReadTryLogs extends EventTask {
+  sha: string;
+  since: string | null;
+  lines: string[];
+}
+
+export type FinishedScenario = Omit<TryScenarioFinishedBody, "type">;
 
 export type FailedRuntime = Omit<RuntimeFailedBody, "type">;
 
@@ -317,6 +387,59 @@ function tryRecordOf(record: TryRecord): TryRecord {
 export function tryFinished(finished: FinishedTry): TenportEventBody {
   const { project, task, sha, ok, errors } = finished;
   return { type: TENPORT_EVENT.tryFinished, project, task, sha, ok, errors };
+}
+
+export function tryCallMade(made: MadeTryCall): TenportEventBody {
+  const { project, task, sha, method, path, body, status } = made;
+  const answer = limitAnswer(made.answer);
+  return {
+    type: TENPORT_EVENT.tryCallMade,
+    project,
+    task,
+    sha,
+    method,
+    path,
+    body,
+    status,
+    answer: answer.value,
+    ...truncatedField(answer.truncated),
+  };
+}
+
+export function tryDbQueried(queried: QueriedTryDb): TenportEventBody {
+  const { project, task, sha, sql } = queried;
+  const rows = limitItems(queried.rows);
+  const type = TENPORT_EVENT.tryDbQueried;
+  return { type, project, task, sha, sql, rows: rows.value, ...truncatedField(rows.truncated) };
+}
+
+export function tryLogsRead(read: ReadTryLogs): TenportEventBody {
+  const { project, task, sha, since } = read;
+  const lines = limitItems(read.lines);
+  const type = TENPORT_EVENT.tryLogsRead;
+  return {
+    type,
+    project,
+    task,
+    sha,
+    since,
+    lines: lines.value,
+    ...truncatedField(lines.truncated),
+  };
+}
+
+export function tryScenarioFinished(finished: FinishedScenario): TenportEventBody {
+  const { project, task, sha, scenario, text, ok, errors } = finished;
+  return {
+    type: TENPORT_EVENT.tryScenarioFinished,
+    project,
+    task,
+    sha,
+    scenario,
+    text,
+    ok,
+    errors,
+  };
 }
 
 export function runtimeFailed(failed: FailedRuntime): TenportEventBody {
@@ -394,6 +517,12 @@ const TaskEventFields = {
   task: z.string().refine(isSafeName).transform(taskId),
 };
 
+const TryRecordSchemaFields = {
+  ...TaskEventFields,
+  sha: z.string(),
+  truncated: z.literal(true).exactOptional(),
+};
+
 const SingleShapeEventSchema = z.discriminatedUnion("type", [
   z.object({
     ...TaskEventFields,
@@ -450,6 +579,36 @@ const SingleShapeEventSchema = z.discriminatedUnion("type", [
     ...TaskEventFields,
     type: z.literal(TENPORT_EVENT.tryFinished),
     sha: z.string(),
+    ok: z.boolean(),
+    errors: z.array(z.string()),
+  }),
+  z.object({
+    ...TryRecordSchemaFields,
+    type: z.literal(TENPORT_EVENT.tryCallMade),
+    method: z.string(),
+    path: z.string(),
+    body: z.string().nullable(),
+    status: z.number(),
+    answer: z.unknown(),
+  }),
+  z.object({
+    ...TryRecordSchemaFields,
+    type: z.literal(TENPORT_EVENT.tryDbQueried),
+    sql: z.string(),
+    rows: z.array(z.unknown()),
+  }),
+  z.object({
+    ...TryRecordSchemaFields,
+    type: z.literal(TENPORT_EVENT.tryLogsRead),
+    since: z.string().nullable(),
+    lines: z.array(z.string()),
+  }),
+  z.object({
+    ...TaskEventFields,
+    type: z.literal(TENPORT_EVENT.tryScenarioFinished),
+    sha: z.string(),
+    scenario: z.number(),
+    text: z.string(),
     ok: z.boolean(),
     errors: z.array(z.string()),
   }),
@@ -565,6 +724,7 @@ export interface FoldedState {
   tryRuns: TryRun[];
   runtimeFailures: RuntimeFailure[];
   tryRunsSinceGate: TryRun[];
+  scenarioReportsSinceGate: ScenarioReport[];
   runtimeFailuresSinceGate: RuntimeFailure[];
   reviews: Review[];
   gates: string[];
@@ -589,6 +749,7 @@ const EMPTY_STATE: FoldedState = {
   tryRuns: [],
   runtimeFailures: [],
   tryRunsSinceGate: [],
+  scenarioReportsSinceGate: [],
   runtimeFailuresSinceGate: [],
   reviews: [],
   gates: [],
@@ -642,6 +803,11 @@ function foldEvent(state: FoldedState, event: TenportEvent): FoldedState {
       return { ...state, tryRecord: tryRecordOf(event) };
     case TENPORT_EVENT.tryFinished:
       return withTryRun(state, tryRunOf(event));
+    case TENPORT_EVENT.tryScenarioFinished:
+      return {
+        ...state,
+        scenarioReportsSinceGate: [...state.scenarioReportsSinceGate, scenarioReportOf(event)],
+      };
     case TENPORT_EVENT.runtimeFailed:
       return withRuntimeFailure(state, runtimeFailureOf(event));
     case TENPORT_EVENT.reviewFinished:
@@ -668,6 +834,7 @@ type SinceGate = Pick<
   | "reviewSinceGate"
   | "pullRequestSinceGate"
   | "tryRunsSinceGate"
+  | "scenarioReportsSinceGate"
   | "runtimeFailuresSinceGate"
   | "fullCheckSinceGate"
 >;
@@ -677,6 +844,7 @@ function sinceGateCleared(): SinceGate {
     reviewSinceGate: false,
     pullRequestSinceGate: false,
     tryRunsSinceGate: [],
+    scenarioReportsSinceGate: [],
     runtimeFailuresSinceGate: [],
     fullCheckSinceGate: null,
   };
@@ -734,6 +902,11 @@ function tryRunOf(finished: FinishedTry): TryRun {
   return { sha, ok, errors };
 }
 
+function scenarioReportOf(finished: FinishedScenario): ScenarioReport {
+  const { sha, scenario, ok, errors } = finished;
+  return { sha, scenario, ok, errors };
+}
+
 function runtimeFailureOf(failed: FailedRuntime): RuntimeFailure {
   const { sha, reason } = failed;
   return { sha, reason };
@@ -742,6 +915,25 @@ function runtimeFailureOf(failed: FailedRuntime): RuntimeFailure {
 export function tryScenarios(state: FoldedState): string[] {
   const { tryRecord } = state;
   return tryRecord !== null && "scenarios" in tryRecord ? tryRecord.scenarios : [];
+}
+
+export interface ScenarioOutcome {
+  unreported: number[];
+  errors: string[];
+}
+
+export function scenarioOutcome(state: FoldedState, sha: string): ScenarioOutcome {
+  const scenarios = tryScenarios(state);
+  const reports = state.scenarioReportsSinceGate.filter((report) => report.sha === sha);
+  const unreported: number[] = [];
+  const errors: string[] = [];
+  scenarios.forEach((text, index) => {
+    const scenario = index + 1;
+    const report = reports.findLast((found) => found.scenario === scenario);
+    if (report === undefined) unreported.push(scenario);
+    else errors.push(...report.errors.map((error) => `scenario ${scenario} (${text}): ${error}`));
+  });
+  return { unreported, errors };
 }
 
 function reviewOf(review: Review): Review {

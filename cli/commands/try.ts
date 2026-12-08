@@ -1,21 +1,31 @@
 import { noGateError } from "../../domain/errors/events.ts";
+import { unreportedScenariosError } from "../../domain/errors/tries.ts";
+import { usageError } from "../../domain/errors/usage.ts";
 import {
   type FoldedState,
   foldEvents,
+  scenarioOutcome,
+  type TenportEventBody,
+  tryCallMade,
+  tryDbQueried,
   tryFinished,
+  tryLogsRead,
+  tryScenarioFinished,
   tryScenarios,
   tryWritten,
 } from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
 import { taskDirLink } from "../../domain/taskDirs.ts";
+import { answerOf } from "../../domain/tries.ts";
 import { events } from "../application/events.ts";
-import { type TryTarget, tries } from "../application/tries.ts";
+import { type ProjectRequest, type TryTarget, tries } from "../application/tries.ts";
 import { git } from "../infra/git.ts";
 import { startStepOfTask } from "./next.ts";
 import { getWorktreeTask, saveRecord, type WorktreeTask } from "./record.ts";
 import type {
   NextResult,
   RecordResult,
+  TryCallResult,
   TryDbResult,
   TryLogsResult,
   TryShowResult,
@@ -75,10 +85,17 @@ export interface TryDbInput {
   sql: string;
 }
 
+async function saveTryRecord(gated: GatedTask, body: TenportEventBody): Promise<void> {
+  await events.save({ taskDir: taskDirLink(gated.taskWorktree), body });
+}
+
 export async function queryTryDatabase(input: TryDbInput): Promise<TryDbResult> {
-  const { target } = await getGatedTask(input.id);
-  const rows = await tries.queryDatabase({ target, sql: input.sql });
-  return { ok: true, task: input.id, rows };
+  const { id, sql } = input;
+  const gated = await getGatedTask(id);
+  const { task, target } = gated;
+  const rows = await tries.queryDatabase({ target, sql });
+  await saveTryRecord(gated, tryDbQueried({ ...task, sha: target.sha, sql, rows }));
+  return { ok: true, task: id, rows };
 }
 
 export interface TryLogsInput {
@@ -87,9 +104,51 @@ export interface TryLogsInput {
 }
 
 export async function showTryLogs(input: TryLogsInput): Promise<TryLogsResult> {
-  const { target } = await getGatedTask(input.id);
-  const lines = await tries.readLogs({ target, since: input.since });
-  return { ok: true, task: input.id, lines };
+  const { id, since } = input;
+  const gated = await getGatedTask(id);
+  const { task, target } = gated;
+  const lines = await tries.readLogs({ target, since });
+  await saveTryRecord(
+    gated,
+    tryLogsRead({ ...task, sha: target.sha, since: since ?? null, lines }),
+  );
+  return { ok: true, task: id, lines };
+}
+
+export interface TryCallInput {
+  id: TaskId;
+  request: ProjectRequest;
+}
+
+export async function callTry(input: TryCallInput): Promise<TryCallResult> {
+  const { id, request } = input;
+  const gated = await getGatedTask(id);
+  const { task, target } = gated;
+  const { status, text } = await tries.callProject({ target, request });
+  const { method, path, body } = request;
+  const made = { ...task, sha: target.sha, method, path, body, status, answer: text };
+  await saveTryRecord(gated, tryCallMade(made));
+  return { ok: true, task: id, status, answer: answerOf(text) };
+}
+
+export interface TryScenarioInput {
+  id: TaskId;
+  scenario: number;
+  errors: string[];
+}
+
+export async function reportScenario(input: TryScenarioInput): Promise<RecordResult> {
+  const { id, scenario, errors } = input;
+  const gated = await getGatedTask(id);
+  const { task, target, state } = gated;
+  const scenarios = tryScenarios(state);
+  const text = scenarios[scenario - 1];
+  if (text === undefined)
+    throw usageError(`try scenario takes a number from 1 to ${scenarios.length}`);
+  const ok = errors.length === 0;
+  const body = tryScenarioFinished({ ...task, sha: target.sha, scenario, text, ok, errors });
+  const event = await events.save({ taskDir: taskDirLink(gated.taskWorktree), body });
+  return { ok: true, task: id, event };
 }
 
 export async function finishTry(input: TryDoneInput): Promise<NextResult> {
@@ -97,10 +156,13 @@ export async function finishTry(input: TryDoneInput): Promise<NextResult> {
   const gated = await getGatedTask(id);
   const { task, taskWorktree, state, target } = gated;
   const ran = state.tryRunsSinceGate.some((run) => run.sha === target.sha);
-  const body = tryFinished({ ...task, sha: target.sha, ok: errors.length === 0, errors });
-  if (!ran) await events.save({ taskDir: taskDirLink(taskWorktree), body });
+  if (!ran) {
+    const outcome = scenarioOutcome(state, target.sha);
+    if (outcome.unreported.length > 0) throw unreportedScenariosError(outcome.unreported);
+    const found = [...outcome.errors, ...errors];
+    const body = tryFinished({ ...task, sha: target.sha, ok: found.length === 0, errors: found });
+    await events.save({ taskDir: taskDirLink(taskWorktree), body });
+  }
   await tries.stopRuntime(target);
-  const next = await startStepOfTask(id);
-  await tries.removeDir(task);
-  return next;
+  return await startStepOfTask(id);
 }

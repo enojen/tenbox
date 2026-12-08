@@ -199,6 +199,13 @@ export interface TryDbResult {
   rows: unknown[];
 }
 
+export interface TryCallResult {
+  ok: true;
+  task: string;
+  status: number;
+  answer: unknown;
+}
+
 export interface TryLogsResult {
   ok: true;
   task: string;

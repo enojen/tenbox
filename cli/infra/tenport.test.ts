@@ -13,6 +13,10 @@ import {
   type TenportEventBody,
   taskClosed,
   taskStarted,
+  tryCallMade,
+  tryDbQueried,
+  tryLogsRead,
+  tryScenarioFinished,
   tryWritten,
 } from "../../domain/events.ts";
 import { laneId, projectId, taskId } from "../../domain/ids.ts";
@@ -103,6 +107,10 @@ const sentTaskEvents: TenportEventBody[] = [
   noteAdded({ ...task, text: "n" }),
   proofRecorded({ ...task, behaviour: "b", file: "a.test.ts", test: "t", failure: "f" }),
   tryWritten({ ...task, none: true, reason: "r" }),
+  tryCallMade({ ...task, sha, method: "GET", path: "/", body: null, status: 200, answer: "a" }),
+  tryDbQueried({ ...task, sha, sql: "select 1", rows: [] }),
+  tryLogsRead({ ...task, sha, since: null, lines: [] }),
+  tryScenarioFinished({ ...task, sha, scenario: 1, text: "s", ok: true, errors: [] }),
   gatePassed({ ...task, sha }),
 ];
 

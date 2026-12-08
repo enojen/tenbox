@@ -8,7 +8,8 @@ import {
   tryImage,
 } from "../../domain/compose.ts";
 import { composeUnsupportedError } from "../../domain/errors/docker.ts";
-import { noTryDatabaseError } from "../../domain/errors/tries.ts";
+import { errorMessage } from "../../domain/errors/index.ts";
+import { noTryDatabaseError, tryCallError } from "../../domain/errors/tries.ts";
 import type { EventTask } from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
 import type { TryDatabase } from "../../domain/manifests.ts";
@@ -17,6 +18,7 @@ import { docker } from "../infra/docker.ts";
 import { env } from "../infra/env.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
+import { http, type PlainAnswer } from "../infra/http.ts";
 import { sqlite } from "../infra/sqlite.ts";
 import { composes } from "./composes.ts";
 import { projects } from "./projects.ts";
@@ -30,6 +32,7 @@ export const tries = {
   findGuide,
   queryDatabase,
   readLogs,
+  callProject,
   ensureDir,
   removeDir,
 };
@@ -144,4 +147,26 @@ async function readLogs(query: LogsQuery): Promise<string[]> {
 async function composeProjectOf(target: TryTarget): Promise<string> {
   const { project } = await projects.get(target.taskWorktree);
   return composeProjectName({ project: project.name, task: target.id });
+}
+
+export interface ProjectRequest {
+  method: string;
+  path: string;
+  headers: Record<string, string>;
+  body: string | null;
+}
+
+interface ProjectCall {
+  target: TryTarget;
+  request: ProjectRequest;
+}
+
+async function callProject(projectCall: ProjectCall): Promise<PlainAnswer> {
+  const { target, request } = projectCall;
+  const address = await findAddress(target);
+  try {
+    return await http.call({ ...request, url: `${address}${request.path}` });
+  } catch (e) {
+    throw tryCallError(errorMessage(e));
+  }
 }

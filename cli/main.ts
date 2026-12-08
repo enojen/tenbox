@@ -53,6 +53,7 @@ import type {
   PhasePlanResult,
   RecordResult,
   TaskNewResult,
+  TryCallResult,
   TryDbResult,
 } from "./commands/results.ts";
 import { startTask } from "./commands/start.ts";
@@ -60,8 +61,10 @@ import { startClusterTask } from "./commands/startCluster.ts";
 import { showStatus } from "./commands/status.ts";
 import { newTask, showTask } from "./commands/task.ts";
 import {
+  callTry,
   finishTry,
   queryTryDatabase,
+  reportScenario,
   showTry,
   showTryLogs,
   writeNoTry,
@@ -89,7 +92,7 @@ const RECORD_USAGE =
   "tenbox record intent <id> --goal G [--behaviour B]... [--new-file P]... | tenbox record decision <id> --text T | tenbox record note <id> --text T";
 const PROOF_USAGE = "tenbox proof <id> --behaviour B --file F --test T --failure X";
 const TRY_USAGE =
-  "tenbox try write <id> --scenario S [--scenario S]... | tenbox try write <id> --none --reason R | tenbox try show <id> | tenbox try db <id> --sql S | tenbox try logs <id> [--since T] | tenbox try done <id> [--error E]...";
+  "tenbox try write <id> --scenario S [--scenario S]... | tenbox try write <id> --none --reason R | tenbox try show <id> | tenbox try db <id> --sql S | tenbox try logs <id> [--since T] | tenbox try call <id> METHOD PATH [--body B] [--header H]... | tenbox try scenario <id> <number> [--error E]... | tenbox try done <id> [--error E]...";
 const TASK_USAGE =
   "tenbox task show <id> | tenbox task new --project P --title T --description D --lane L --phase N [--organization O]";
 const LANE_USAGE =
@@ -241,10 +244,15 @@ const COMMANDS: Record<CommandName, Command> = {
       error: { type: "string", multiple: true },
       sql: { type: "string" },
       since: { type: "string" },
+      body: { type: "string" },
+      header: { type: "string", multiple: true },
     },
     run: (positionals, values) => {
       const [action, id, ...rest] = positionals;
-      if (id === undefined || rest.length > 0) throw usageError(`usage: ${TRY_USAGE}`);
+      if (id === undefined) throw usageError(`usage: ${TRY_USAGE}`);
+      if (action === "call") return runTryCall(taskId(id), rest, values);
+      if (action === "scenario") return runTryScenario(taskId(id), rest, values);
+      if (rest.length > 0) throw usageError(`usage: ${TRY_USAGE}`);
       if (action === "write") return runTryWrite(taskId(id), values);
       if (action === "show") return showTry(taskId(id));
       if (action === "db") return runTryDb(taskId(id), values);
@@ -397,6 +405,39 @@ function runTryWrite(id: TaskId, values: Values): Promise<RecordResult> {
 
 function runTryDb(id: TaskId, values: Values): Promise<TryDbResult> {
   return queryTryDatabase({ id, sql: textValue({ values, name: "sql", usage: TRY_USAGE }) });
+}
+
+const HTTP_METHOD = /^[A-Z]+$/;
+
+function runTryCall(id: TaskId, rest: string[], values: Values): Promise<TryCallResult> {
+  const [method, path, ...extra] = rest;
+  if (method === undefined || path === undefined || extra.length > 0)
+    throw usageError(`try call takes a METHOD and a PATH; usage: ${TRY_USAGE}`);
+  if (!HTTP_METHOD.test(method)) throw usageError(`the METHOD must be upper case, as GET`);
+  if (!path.startsWith("/")) throw usageError(`the PATH must start with /`);
+  const headers = headersOf(stringListValue(values, "header"));
+  const body = stringValue(values, "body") ?? null;
+  return callTry({ id, request: { method, path, headers, body } });
+}
+
+function headersOf(lines: string[]): Record<string, string> {
+  const headers: Record<string, string> = {};
+  for (const line of lines) {
+    const colon = line.indexOf(":");
+    if (colon < 1) throw usageError(`--header takes "Name: value", not ${line}`);
+    headers[line.slice(0, colon).trim()] = line.slice(colon + 1).trim();
+  }
+  return headers;
+}
+
+function runTryScenario(id: TaskId, rest: string[], values: Values): Promise<RecordResult> {
+  const [number, ...extra] = rest;
+  if (number === undefined || extra.length > 0)
+    throw usageError(`try scenario takes the number of one scenario; usage: ${TRY_USAGE}`);
+  const scenario = positiveIntValue({ scenario: number }, "scenario");
+  if (scenario === undefined) throw usageError(`usage: ${TRY_USAGE}`);
+  const errors = textListValue({ values, name: "error", usage: TRY_USAGE });
+  return reportScenario({ id, scenario, errors });
 }
 
 function runTryDone(id: TaskId, values: Values): Promise<NextResult> {
