@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { tryRecordsError } from "./errors/tries.ts";
+import { tryRecordsError, trySidecarError } from "./errors/tries.ts";
 import { jsons } from "./utils.ts";
 
 const RECORD_ITEMS = 50;
@@ -52,7 +52,11 @@ export function truncatedField(truncated: boolean): { truncated?: true } {
 
 export const SIDECAR_RECORD_KIND = { call: "call", query: "query" } as const;
 
-const RecordTimeFields = { started_at: z.string(), duration_ms: z.number() };
+const RecordTimeFields = {
+  started_at: z.string(),
+  duration_ms: z.number(),
+  scenario: z.number().nullable(),
+};
 
 const CallRecordSchema = z.object({
   kind: z.literal(SIDECAR_RECORD_KIND.call),
@@ -82,6 +86,14 @@ export function readSidecarRecords(text: string): SidecarRecord[] {
   const checked = jsons.check(SidecarRecordsSchema, text);
   if (!checked.ok) throw tryRecordsError(checked.issues.join("; "));
   return checked.value.records;
+}
+
+const StartedScenarioSchema = z.object({ scenario: z.number().nullable() });
+
+export function readStartedScenario(text: string): number | null {
+  const checked = jsons.check(StartedScenarioSchema, text);
+  if (!checked.ok) throw trySidecarError(checked.issues.join("; "));
+  return checked.value.scenario;
 }
 
 export function bodyText(body: unknown): string | null {

@@ -9,17 +9,17 @@ import {
 } from "../../domain/compose.ts";
 import { composeUnsupportedError } from "../../domain/errors/docker.ts";
 import { errorMessage } from "../../domain/errors/index.ts";
-import { tryRecordsError } from "../../domain/errors/tries.ts";
+import { tryRecordsError, trySidecarError } from "../../domain/errors/tries.ts";
 import type { EventTask } from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
 import type { TryDatabase } from "../../domain/manifests.ts";
 import { taskDirLink, tryComposeFile, tryDir } from "../../domain/taskDirs.ts";
-import { readSidecarRecords, type SidecarRecord } from "../../domain/tries.ts";
+import { readSidecarRecords, readStartedScenario, type SidecarRecord } from "../../domain/tries.ts";
 import { docker } from "../infra/docker.ts";
 import { env } from "../infra/env.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
-import { http } from "../infra/http.ts";
+import { HTTP_STATUS, http, type PlainAnswer, type PlainRequest } from "../infra/http.ts";
 import { composes } from "./composes.ts";
 import { projects } from "./projects.ts";
 
@@ -32,6 +32,8 @@ export const tries = {
   findGuide,
   findSidecarAddress,
   takeRecords,
+  startScenario,
+  findScenario,
   readLogs,
   ensureDir,
   removeDir,
@@ -132,6 +134,37 @@ async function readRecords(address: string): Promise<string> {
     return answer.text;
   } catch (e) {
     throw tryRecordsError(errorMessage(e));
+  }
+}
+
+interface ScenarioStart {
+  target: TryTarget;
+  scenario: number;
+}
+
+async function startScenario(start: ScenarioStart): Promise<void> {
+  const { target, scenario } = start;
+  const address = await findSidecarAddress(target);
+  const headers = { "Content-Type": "application/json" };
+  const body = JSON.stringify({ scenario });
+  const request = { url: `${address}/scenario`, method: "POST", headers, body };
+  const answer = await callSidecar(request);
+  if (answer.status !== HTTP_STATUS.noContent)
+    throw trySidecarError(`POST /scenario answered ${answer.status}`);
+}
+
+async function findScenario(target: TryTarget): Promise<number | null> {
+  const address = await findSidecarAddress(target);
+  const request = { url: `${address}/scenario`, method: "GET", headers: {}, body: null };
+  const answer = await callSidecar(request);
+  return readStartedScenario(answer.text);
+}
+
+async function callSidecar(request: PlainRequest): Promise<PlainAnswer> {
+  try {
+    return await http.call(request);
+  } catch (e) {
+    throw trySidecarError(errorMessage(e));
   }
 }
 

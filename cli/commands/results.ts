@@ -194,6 +194,12 @@ export interface TryShowResult {
   guide: string | null;
 }
 
+export interface ScenarioStartResult {
+  ok: true;
+  task: string;
+  scenario: number;
+}
+
 export interface TryLogsResult {
   ok: true;
   task: string;
