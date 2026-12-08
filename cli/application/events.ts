@@ -18,7 +18,7 @@ import { newEventId } from "../../domain/ids.ts";
 import { projectHome } from "../../domain/projects.ts";
 import { env } from "../infra/env.ts";
 import { files } from "../infra/files.ts";
-import { failedStatus, HTTP_STATUS, httpFailureMessage } from "../infra/http.ts";
+import { failedStatus, HTTP_STATUS, httpFailureMessage, isEventRefused } from "../infra/http.ts";
 import { log } from "../infra/log.ts";
 import { tenport } from "../infra/tenport.ts";
 
@@ -106,12 +106,16 @@ async function sendOne(file: string): Promise<boolean> {
     await tenport.sendEvents([event]);
   } catch (e) {
     const reason = httpFailureMessage(e) ?? errorMessage(e);
-    if (failedStatus(e) === HTTP_STATUS.badRequest) return drop(file, reason);
+    if (isNeverTaken(e)) return drop(file, reason);
     log(`task event kept in the outbox: ${reason}`);
     return false;
   }
   await files.remove(file);
   return true;
+}
+
+function isNeverTaken(error: unknown): boolean {
+  return failedStatus(error) === HTTP_STATUS.badRequest || isEventRefused(error);
 }
 
 async function drop(file: string, reason: string): Promise<boolean> {

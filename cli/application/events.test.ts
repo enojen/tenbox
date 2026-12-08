@@ -182,10 +182,22 @@ test("an event Tenport cannot reach waits in the outbox", async () => {
 test("a 409 answer means Tenport knows it already: the event is not kept", async () => {
   await setup();
   tenport.use();
-  tenport.answerNext(HTTP_CONFLICT);
+  tenport.answerNext(HTTP_CONFLICT, { code: "event-conflict", detail: "the event is known" });
   await save(started);
   const waiting = await outboxTypes();
   expect(waiting).toEqual([]);
+});
+
+test("a 409 event-refused answer drops the event with a stderr line that gives the detail", async () => {
+  await setup();
+  tenport.use();
+  tenport.answerNext(HTTP_CONFLICT, { code: "event-refused", detail: "the task is closed" });
+  const lines = stderrLines();
+  await save(started);
+  const waiting = await outboxTypes();
+  expect(waiting).toEqual([]);
+  expect(lines.join("")).toContain("task event dropped: ");
+  expect(lines.join("")).toContain("the task is closed");
 });
 
 test("a 400 answer drops the event with a stderr line, and the later events still go", async () => {
