@@ -2,8 +2,9 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import path from "node:path";
 import type { LoggedEvent } from "../../domain/events.ts";
 import { files } from "../infra/files.ts";
+import { git } from "../infra/git.ts";
 import { type FakeClaude, makeFakeClaude, tenbox } from "../test/cli.ts";
-import { readEventLog, writeTaskEvent } from "../test/helpers.ts";
+import { readEventLog, waitFor, writeTaskEvent } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
 
 const USAGE_EXIT = 2;
@@ -110,6 +111,29 @@ test("answer starts a worker when the session that asked is idle", async () => {
   expect(answer.json).toMatchObject({ ok: true, agent: { state: "started" } });
   const starts = await backgroundStarts();
   expect(starts).toHaveLength(1);
+});
+
+test("answer starts the next step of the task: after a gate with no full check, the check run", async () => {
+  await files.write(
+    path.join(taskWorktree, ".tenbox", "override.yaml"),
+    'checks:\n  fast:\n    unit: "true"\n  full:\n    e2e: "true"\n',
+  );
+  const sha = await git.run(["rev-parse", "HEAD"], taskWorktree);
+  await writeTaskEvent(taskWorktree, {
+    id: "019a0000-0000-7000-8000-00000000ga7e",
+    type: "gate.passed",
+    sha,
+  });
+  await openCard();
+
+  const answer = await run(["answer", "T-1", "--text", "b"]);
+
+  expect(answer.json).toMatchObject({ ok: true, agent: { state: "skipped" } });
+  const finished = await waitFor(async () => {
+    const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
+    return logged.find((event) => event?.type === "check.finished");
+  });
+  expect(finished).toMatchObject({ tier: "full", sha });
 });
 
 test("answer without a text is a usage error", async () => {
