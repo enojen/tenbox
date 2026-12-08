@@ -108,8 +108,8 @@ A 503 without such a header, and any other failed answer, fails at once (`http`)
 
 The repo root is a Claude Code plugin named `tenbox`: `.claude-plugin/plugin.json` (the name, no
 version), `.claude-plugin/marketplace.json` (a marketplace with this one plugin), `agents/`,
-`skills/` and `hooks/hooks.json`. Its names are namespaced: the skill `/tenbox:tenbox`, the agents
-`tenbox:worker`, `tenbox:reviewer` and `tenbox:try`. `tenbox start` and `tenbox next` load it in place with
+`skills/` and `hooks/hooks.json`. Its names are namespaced: the skills `/tenbox:tenbox`, `/tenbox:lane` and `/tenbox:handoff`, the agents
+`tenbox:worker`, `tenbox:reviewer` and `tenbox:try`. `tenbox start`, `tenbox next` and `tenbox lane start` load it in place with
 `--plugin-dir <tenbox checkout>`, the checkout of the tenbox that runs, so a session uses the
 plugin of the same commit as the CLI. No tenbox command installs it.
 
@@ -123,7 +123,7 @@ environment, `TENPORT_URL` and `TENPORT_TOKEN` too, to its hooks.
 `worker.md` is the worker agent: the main session of a task (`--agent tenbox:worker`), with the
 rules to prove first, the general rules and the code shape. It sets no model (`start` passes
 `--model`) and no `permissionMode` (plugin agents ignore it; `start` passes
-`--permission-mode auto`). `reviewer.md` is the reviewer, a subagent with no edit tools:
+`--permission-mode auto`). It also tells the worker to end each piece of work with what it did, in plain words, as to a new teammate: what, why, and one example only when it helps. `reviewer.md` is the reviewer, a subagent with no edit tools:
 it reads the events and the diff of the task, writes items only for lines of the diff, and ends
 its last message with one JSON block `{ items, new_words, findings }`, which
 `tenbox hook subagent-stop` records as `review.finished`.
@@ -134,6 +134,26 @@ constant, a field, an event type, a config key, a CLI flag, a CI job, a section 
 A name the task names as decided stays as it is. A local variable, a closure, a private helper
 inside one function's file and a name only in test code need no ask. Every new name goes into
 the PR as a new word.
+
+## The lane skills: `skills/lane/` and `skills/handoff/`
+
+`tenbox lane start` starts the lane session with the prompt `/tenbox:lane <lane>`, the skill of
+`skills/lane/SKILL.md`. It tells the session to read the lane from the `SessionStart` context
+(or `tenbox lane show`), the handoff first, and to tell the user in plain words where the lane
+stands: the started phase, its closed and open tasks, the next step of the handoff and its open
+questions. Then the session works on the started phase: it splits new work into phases and
+tasks (`tenbox phase plan`, `tenbox task new`), never into a Markdown plan, asks the user who
+builds each task (a worker session with `tenbox start <id>` in the lane clone of its project,
+or the user), and finishes a phase with its evidence when every task is closed. It reads code in
+the lane clones and never changes them. It ends each piece of work with what it did, in plain
+words, as to a new teammate, and runs `/tenbox:handoff` before the context is full. Its
+`allowed-tools` let `tenbox help *` and `tenbox lane show *` run without a permission rule.
+
+`skills/handoff/SKILL.md`, `/tenbox:handoff`, hands the lane over: the session ends the small
+step it is in (never a half edit), writes the summary, the next step, the traps and the open
+questions in plain words, runs `tenbox handoff` in the lane dir, and tells the user what it did
+and the command that continues, `tenbox lane start <lane>`, after this session ends. Its
+`allowed-tools` let `tenbox handoff *` run without a permission rule.
 
 ## The skill: `skills/tenbox/`
 
@@ -346,7 +366,8 @@ cli/          the tenbox CLI; entry cli/main.ts (layers: see CLAUDE.md)
   test/         temporary projects and the CLI runner for tests
 .claude-plugin/  plugin.json, marketplace.json: the repo root is the plugin `tenbox`
 agents/       worker.md, reviewer.md
-skills/       tenbox/SKILL.md, the skill for a session in any project
+skills/       tenbox/SKILL.md, the skill for a session in any project; lane/ and handoff/, the
+              skills of a lane session
 hooks/        hooks.json: the hooks of the plugin
 rules/        the Biome GritQL plugins of the lint check
 machines/     the login sync (login/); see machines/README.md
