@@ -135,12 +135,17 @@ write <id>      --scenario S, once for each scenario: writes try.written { scena
 show <id>       Prints what the try agent needs; it needs a gate.passed (else no-gate).
 logs <id>       [--since T]: the log lines of the running project (docker compose logs);
                 --since takes what docker takes, such as 2m or a timestamp. Writes
-                try.logs_read { sha, since, lines }.
+                try.logs_read { sha, since, lines, scenario }, scenario the started one.
+scenario <id> <number> --start
+                starts the scenario on the try sidecar (POST <sidecar>/scenario): every
+                call, query and log read after it belongs to it. Writes no event.
 scenario <id> <number>
                 [--error E]...: the report of one scenario, 1 for the first. First sends
                 the new records of the try sidecar, then writes try.scenario_finished
-                { sha, scenario, text, ok, errors }. A sidecar that gives no records is
-                try-records.
+                { sha, scenario, text, ok, errors }. A scenario with no call, query or log
+                read of its own is scenario-without-records and is not written. A sidecar
+                that gives no records is try-records; one that does not answer a start or
+                a log read is try-sidecar.
 done <id>       [--error E]..., only for an error outside every scenario. Needs a report of
                 each scenario (else unreported-scenarios). Writes try.finished { sha, ok,
                 errors } (once for a sha), after the records left in the try sidecar,
@@ -150,8 +155,9 @@ done <id>       [--error E]..., only for an error outside every scenario. Needs 
 
 The try sidecar stands in front of the project: the agent calls the address with curl and sends
 SQL to <sidecar>/db, and the sidecar records each call (try.call_made { sha, method, path, body,
-status, answer, started_at, duration_ms }) and each query (try.db_queried { sha, sql, rows,
-error, started_at, duration_ms }). A record (also try.logs_read) keeps at most 50 rows or lines
+status, answer, started_at, duration_ms, scenario }) and each query (try.db_queried { sha, sql,
+rows, error, started_at, duration_ms, scenario }), scenario the one started when it started, or
+null. A record (also try.logs_read) keeps at most 50 rows or lines
 and 64 KiB; a record that was cut has truncated: true. tenbox try logs still prints all of it.
 
 Output of write: { ok, task, event }.
@@ -161,7 +167,7 @@ Output of show: { ok, task, scenarios, address, sidecar, database, guide }; addr
   try.database of tenbox.yaml ({ service, path }, the path of a SQLite file) or null; guide is
   the text of docs/try.md of the last gate.passed, the Try guide of the project, or null.
 Output of logs: { ok, task, lines }.
-Output of scenario: { ok, task, event }.
+Output of scenario: { ok, task, event }; with --start { ok, task, scenario }.
 Output of done: the output of tenbox next.
 
 With scenarios, the check run builds the image <project>:<sha> after a green full check, and
@@ -175,7 +181,7 @@ compose-unsupported.
 Example:
   tenbox try write TEN-301 --scenario "list the bookings" --scenario "cancel a booking"
   tenbox try write TEN-301 --none --reason "no HTTP change"
-  tenbox try call TEN-301 POST /bookings --body '{"slot":"9:00"}' --header "Authorization: Bearer t"
+  tenbox try scenario TEN-301 2 --start
   tenbox try scenario TEN-301 2 --error "DELETE /bookings/1 answered 500"`,
 
   task: `Reads a task from the tracker of the project, or opens a new one in a phase of a lane,

@@ -75,7 +75,7 @@ function isPublished(port: PortPair): port is PublishedPort {
 
 export const TRY_SIDECAR = {
   image:
-    "ghcr.io/enojen/tenport-try-sidecar:f9364cf925952f98f4969ecaeae7727c23a0787c@sha256:b71a5a587adc566c90629dab549a871ab281300585637e44b1042f39cfcb8d85",
+    "ghcr.io/enojen/tenport-try-sidecar:1b67ff2347ce740df3e636e167e4caa11868374c@sha256:0376355fce204fca7ac4c8d7d688a8b5978c2d45882a64a45cb898d455a3397d",
   service: "try-sidecar",
   proxyPort: "7700",
   port: "7701",

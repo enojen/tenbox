@@ -47,6 +47,8 @@ the record.
    that it names.
 3. Follow the scenarios one at a time, in order, with real calls. Finish one scenario before you
    start the next. For each scenario:
+   - start it: `tenbox try scenario <id> <number> --start`. Every call, query and log read from
+     now on belongs to this scenario;
    - note the time, then send the requests that the scenario needs;
    - check each answer (status code and body) against the scenario;
    - when the scenario names rows, a schema or a side effect, check them in the database or
@@ -56,8 +58,8 @@ the record.
      does not expect, is an error;
    - report it: `tenbox try scenario <id> <number>`, with one `--error E` for each error found in
      it, or no `--error` when it passed. `<number>` is its place in the list, 1 for the first.
-     The records made since your last report belong to this scenario, so report each scenario
-     before you start the next.
+     A scenario with no call, query or log read of its own since its start is refused with
+     `scenario-without-records`: start it, try it, then report it.
 4. Do not stop at the first error. Go on with the next scenario. Report every scenario, also one
    that you could not follow (report why, as an error).
 5. End with `tenbox try done <id>`. It takes the errors of your scenario reports. Add
@@ -76,8 +78,8 @@ the record.
   (the answer, the rows or the log line) and what you expected.
 - When `tenbox try done` fails with `unreported-scenarios`, report the scenarios that its
   `details.scenarios` names, then run `tenbox try done` again.
-- When `tenbox try scenario` or `tenbox try done` fails with `try-records`, the sidecar did not
-  give its records: run the command once more, and when it fails again, answer with its `code`
-  and `error` and stop. When `tenbox try show` or `tenbox try done` fails with another code,
+- When `tenbox try scenario` or `tenbox try done` fails with `try-records`, or a `tenbox try`
+  command fails with `try-sidecar`, the sidecar did not answer: run the command once more, and
+  when it fails again, answer with its `code` and `error` and stop. When `tenbox try show` or `tenbox try done` fails with another code,
   answer with its `code` and `error` and stop. A project that does not answer a call is an error
   of the scenario.

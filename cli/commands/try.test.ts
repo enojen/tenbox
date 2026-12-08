@@ -35,10 +35,29 @@ afterEach(async () => {
 
 const PORT_CALL = ["compose", "-p", "tenbox-demo-t-1", "port", "api", "7701"];
 
-function fakeSidecar(records: unknown[] = []): string[][] {
-  const server = Bun.serve({ port: 0, fetch: () => Response.json({ records }) });
+let startedScenarios: number[] = [];
+
+interface FakeSidecarInput {
+  records?: unknown[];
+  logs?: string;
+}
+
+function fakeSidecar(input: FakeSidecarInput = {}): string[][] {
+  const { records = [], logs = "" } = input;
+  startedScenarios = [];
+  const server = Bun.serve({ port: 0, fetch: (request) => sidecarAnswer(request, records) });
   sidecar = server;
-  return fakeDocker((args) => (args[3] === "port" ? { stdout: `127.0.0.1:${server.port}\n` } : {}));
+  return fakeDocker((args) =>
+    args[3] === "port" ? { stdout: `127.0.0.1:${server.port}\n` } : { stdout: logs },
+  );
+}
+
+async function sidecarAnswer(request: Request, records: unknown[]): Promise<Response> {
+  if (new URL(request.url).pathname !== "/scenario") return Response.json({ records });
+  if (request.method === "GET") return Response.json({ scenario: startedScenarios.at(-1) ?? null });
+  const text = await request.text();
+  startedScenarios.push(Number(JSON.parse(text).scenario));
+  return new Response(null, { status: 204 });
 }
 
 test("try write --none writes try.written with the reason", async () => {
@@ -464,7 +483,7 @@ test("try show prints database null when the manifest has no try database", asyn
 test("try logs prints the log lines of the project, and only the newer ones with --since", async () => {
   await setup();
   await writeTryState();
-  const calls = fakeDocker(() => ({ stdout: '{"level":"INFO"}\n{"level":"WARN"}\n' }));
+  const calls = fakeSidecar({ logs: '{"level":"INFO"}\n{"level":"WARN"}\n' });
   const run = await tenbox(["try", "logs", "T-1"], taskWorktree);
   expect(run.json).toEqual({
     ok: true,
@@ -472,7 +491,8 @@ test("try logs prints the log lines of the project, and only the newer ones with
     lines: ['{"level":"INFO"}', '{"level":"WARN"}'],
   });
   await tenbox(["try", "logs", "T-1", "--since", "2m"], taskWorktree);
-  expect(calls).toEqual([
+  const logCalls = calls.filter((args) => args[3] === "logs");
+  expect(logCalls).toEqual([
     ["compose", "-p", "tenbox-demo-t-1", "logs", "--no-log-prefix"],
     ["compose", "-p", "tenbox-demo-t-1", "logs", "--no-log-prefix", "--since", "2m"],
   ]);
@@ -503,7 +523,7 @@ async function lastLogged() {
 test("try logs records try.logs_read with its since and its lines", async () => {
   await setup();
   const sha = await writeTryState();
-  fakeDocker(() => ({ stdout: '{"level":"INFO"}\n' }));
+  fakeSidecar({ logs: '{"level":"INFO"}\n' });
   await tenbox(["try", "logs", "T-1"], taskWorktree);
   const first = await lastLogged();
   expect(first).toMatchObject({
@@ -511,16 +531,81 @@ test("try logs records try.logs_read with its since and its lines", async () => 
     sha,
     since: null,
     lines: ['{"level":"INFO"}'],
+    scenario: null,
   });
+  await tenbox(["try", "scenario", "T-1", "2", "--start"], taskWorktree);
   await tenbox(["try", "logs", "T-1", "--since", "2m"], taskWorktree);
   const second = await lastLogged();
-  expect(second).toMatchObject({ type: "try.logs_read", since: "2m" });
+  expect(second).toMatchObject({ type: "try.logs_read", since: "2m", scenario: 2 });
+});
+
+test("try scenario --start starts the scenario on the try sidecar and writes no event", async () => {
+  await setup();
+  await writeGatedState();
+  fakeSidecar();
+  const before = await eventTypes();
+
+  const run = await tenbox(["try", "scenario", "T-1", "2", "--start"], taskWorktree);
+
+  expect(run.exitCode).toBe(0);
+  expect(run.json).toEqual({ ok: true, task: "T-1", scenario: 2 });
+  expect(startedScenarios).toEqual([2]);
+  const after = await eventTypes();
+  expect(after).toEqual(before);
+});
+
+test("try scenario --start takes the number of a written scenario and no --error", async () => {
+  await setup();
+  await writeGatedState();
+  fakeSidecar();
+  const argsList = [
+    ["try", "scenario", "T-1", "3", "--start"],
+    ["try", "scenario", "T-1", "1", "--start", "--error", "e"],
+  ];
+  const codes = await failureCodes(argsList, taskWorktree);
+  expect(codes).toEqual(argsList.map(() => [2, "usage"]));
+  expect(startedScenarios).toEqual([]);
+});
+
+test("try scenario with no record of its own is scenario-without-records and writes no report", async () => {
+  await setup();
+  await writeGatedState();
+  fakeSidecar({ records: [callRecord({ scenario: null }), queryRecord({ scenario: 2 })] });
+
+  const run = await tenbox(["try", "scenario", "T-1", "1"], taskWorktree);
+
+  expect(run.exitCode).toBe(1);
+  expect(run.json).toMatchObject({
+    ok: false,
+    code: "scenario-without-records",
+    details: { scenario: 1 },
+  });
+  const types = await eventTypes();
+  expect(types).not.toContain("try.scenario_finished");
+  expect(types.filter((type) => type === "try.call_made")).toHaveLength(1);
+});
+
+test("try scenario counts a log read made while the scenario was started as its record", async () => {
+  await setup();
+  await writeGatedState();
+  fakeSidecar();
+  await tenbox(["try", "scenario", "T-1", "1", "--start"], taskWorktree);
+  await tenbox(["try", "logs", "T-1"], taskWorktree);
+
+  const run = await tenbox(["try", "scenario", "T-1", "1"], taskWorktree);
+
+  expect(run.json).toMatchObject({ ok: true, event: { scenario: 1 } });
 });
 
 test("try scenario records try.scenario_finished with the text of the scenario and its errors", async () => {
   await setup();
   const sha = await writeGatedState();
-  fakeSidecar();
+  fakeSidecar({
+    records: [
+      callRecord({ scenario: 1 }),
+      callRecord({ scenario: 2, started_at: "2026-12-08T11:54:50Z" }),
+    ],
+  });
   const green = await tenbox(["try", "scenario", "T-1", "1"], taskWorktree);
   expect(green.json).toMatchObject({
     ok: true,
@@ -551,7 +636,7 @@ test("try scenario takes the number of a written scenario", async () => {
 test("try done with a scenario that has no report is unreported-scenarios and writes no try.finished", async () => {
   await setup();
   await writeGatedState();
-  const calls = fakeSidecar();
+  const calls = fakeSidecar({ records: [callRecord({ scenario: 1 })] });
   await tenbox(["try", "scenario", "T-1", "1"], taskWorktree);
   calls.length = 0;
 
@@ -571,7 +656,9 @@ test("try done with a scenario that has no report is unreported-scenarios and wr
 test("try done writes the errors of the scenario reports, the last report of a scenario counting", async () => {
   await setup();
   const sha = await writeGatedState();
-  fakeSidecar();
+  fakeSidecar({
+    records: [callRecord(), callRecord({ scenario: 2, started_at: "2026-12-08T11:54:50Z" })],
+  });
   const claude = await makeFakeClaude(project.root);
   await tenbox(["try", "scenario", "T-1", "1", "--error", "first look"], taskWorktree);
   await tenbox(["try", "scenario", "T-1", "1"], taskWorktree);
@@ -605,6 +692,7 @@ function callRecord(fields: Record<string, unknown> = {}) {
     answer: { items: [1] },
     started_at: STARTED,
     duration_ms: 3,
+    scenario: 1,
     ...fields,
   };
 }
@@ -617,6 +705,7 @@ function queryRecord(fields: Record<string, unknown> = {}) {
     rows: [{ 1: 1 }],
     started_at,
     duration_ms: 1,
+    scenario: 1,
     ...fields,
   };
 }
@@ -632,7 +721,7 @@ test("try scenario sends the new records of the try sidecar before its report, e
   await setup();
   const sha = await writeGatedState();
   const records: unknown[] = [callRecord(), queryRecord()];
-  fakeSidecar(records);
+  fakeSidecar({ records });
 
   await tenbox(["try", "scenario", "T-1", "1"], taskWorktree);
   records.push(
@@ -641,6 +730,7 @@ test("try scenario sends the new records of the try sidecar before its report, e
       rows: undefined,
       error: "no such column: x",
       started_at: "2026-12-08T11:54:48Z",
+      scenario: 2,
     }),
   );
   await tenbox(["try", "scenario", "T-1", "2"], taskWorktree);
@@ -666,9 +756,10 @@ test("try scenario sends the new records of the try sidecar before its report, e
       answer: { items: [1] },
       started_at: STARTED,
       duration_ms: 3,
+      scenario: 1,
     },
-    { sha, sql: "select 1", rows: [{ 1: 1 }], duration_ms: 1 },
-    { sha, sql: "select x", rows: [], error: "no such column: x" },
+    { sha, sql: "select 1", rows: [{ 1: 1 }], duration_ms: 1, scenario: 1 },
+    { sha, sql: "select x", rows: [], error: "no such column: x", scenario: 2 },
   ]);
 });
 
@@ -676,10 +767,12 @@ test("a call record keeps an answer that is not JSON as text and cuts a large on
   await setup();
   await writeGatedState();
   const large = "a".repeat(70 * 1024);
-  fakeSidecar([
-    callRecord({ body: null, status: 404, answer: "not found" }),
-    callRecord({ answer: large, started_at: "2026-12-08T11:54:49Z" }),
-  ]);
+  fakeSidecar({
+    records: [
+      callRecord({ body: null, status: 404, answer: "not found" }),
+      callRecord({ answer: large, started_at: "2026-12-08T11:54:49Z" }),
+    ],
+  });
 
   await tenbox(["try", "scenario", "T-1", "1"], taskWorktree);
 
@@ -692,7 +785,7 @@ test("a call record keeps an answer that is not JSON as text and cuts a large on
 test("try done sends the records left after the last scenario report", async () => {
   await setup();
   await writeTryState();
-  fakeSidecar([callRecord()]);
+  fakeSidecar({ records: [callRecord()] });
   const claude = await makeFakeClaude(project.root);
 
   await tenbox(["try", "done", "T-1"], taskWorktree, claude.env);

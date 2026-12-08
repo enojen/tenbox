@@ -23,6 +23,7 @@ const MAX_RETRY_AFTER_SECONDS = 300;
 
 export const HTTP_STATUS = {
   created: 201,
+  noContent: 204,
   badRequest: 400,
   conflict: 409,
   serviceUnavailable: 503,
@@ -60,14 +61,14 @@ type HttpRequest = Omit<HttpCall<unknown>, "schema">;
 
 export const http = { client, call };
 
-interface PlainRequest {
+export interface PlainRequest {
   url: string;
   method: string;
   headers: Record<string, string>;
   body: string | null;
 }
 
-interface PlainAnswer {
+export interface PlainAnswer {
   status: number;
   text: string;
 }

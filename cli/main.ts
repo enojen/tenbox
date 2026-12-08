@@ -52,6 +52,7 @@ import type {
   PhaseMoveResult,
   PhasePlanResult,
   RecordResult,
+  ScenarioStartResult,
   TaskNewResult,
 } from "./commands/results.ts";
 import { startTask } from "./commands/start.ts";
@@ -63,6 +64,7 @@ import {
   reportScenario,
   showTry,
   showTryLogs,
+  startScenario,
   writeNoTry,
   writeScenarios,
 } from "./commands/try.ts";
@@ -88,7 +90,7 @@ const RECORD_USAGE =
   "tenbox record intent <id> --goal G [--behaviour B]... [--new-file P]... | tenbox record decision <id> --text T | tenbox record note <id> --text T";
 const PROOF_USAGE = "tenbox proof <id> --behaviour B --file F --test T --failure X";
 const TRY_USAGE =
-  "tenbox try write <id> --scenario S [--scenario S]... | tenbox try write <id> --none --reason R | tenbox try show <id> | tenbox try logs <id> [--since T] | tenbox try scenario <id> <number> [--error E]... | tenbox try done <id> [--error E]...";
+  "tenbox try write <id> --scenario S [--scenario S]... | tenbox try write <id> --none --reason R | tenbox try show <id> | tenbox try logs <id> [--since T] | tenbox try scenario <id> <number> --start | tenbox try scenario <id> <number> [--error E]... | tenbox try done <id> [--error E]...";
 const TASK_USAGE =
   "tenbox task show <id> | tenbox task new --project P --title T --description D --lane L --phase N [--organization O]";
 const LANE_USAGE =
@@ -234,6 +236,7 @@ const COMMANDS: Record<CommandName, Command> = {
     usage: TRY_USAGE,
     options: {
       none: { type: "boolean", default: false },
+      start: { type: "boolean", default: false },
       reason: { type: "string" },
       scenario: { type: "string", multiple: true },
       error: { type: "string", multiple: true },
@@ -392,14 +395,21 @@ function runTryWrite(id: TaskId, values: Values): Promise<RecordResult> {
   return writeScenarios({ id, scenarios: textListValue(flag("scenario")) });
 }
 
-function runTryScenario(id: TaskId, rest: string[], values: Values): Promise<RecordResult> {
+function runTryScenario(
+  id: TaskId,
+  rest: string[],
+  values: Values,
+): Promise<RecordResult | ScenarioStartResult> {
   const [number, ...extra] = rest;
   if (number === undefined || extra.length > 0)
     throw usageError(`try scenario takes the number of one scenario; usage: ${TRY_USAGE}`);
   const scenario = positiveIntValue({ scenario: number }, "scenario");
   if (scenario === undefined) throw usageError(`usage: ${TRY_USAGE}`);
   const errors = textListValue({ values, name: "error", usage: TRY_USAGE });
-  return reportScenario({ id, scenario, errors });
+  if (!flagValue(values, "start")) return reportScenario({ id, scenario, errors });
+  if (errors.length > 0)
+    throw usageError(`try scenario --start takes no --error; usage: ${TRY_USAGE}`);
+  return startScenario({ id, scenario });
 }
 
 function runTryDone(id: TaskId, values: Values): Promise<NextResult> {
