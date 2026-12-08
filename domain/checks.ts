@@ -52,11 +52,14 @@ const OUTPUT_BYTES = OUTPUT_KIB * BYTES_PER_KIB;
 
 export interface FailedCheckText {
   name: string;
+  exit_code: number;
   text: string;
 }
 
 export function failedOutput(failed: FailedCheckText[]): string {
-  const parts = failed.map((check) => `${check.name}:\n${lastLines(check.text)}`);
+  const parts = failed.map(
+    (check) => `check ${check.name}: exit ${check.exit_code}\n${lastLines(check.text)}`,
+  );
   return lastBytes(parts.join("\n\n"));
 }
 
