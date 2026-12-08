@@ -1,18 +1,7 @@
 import { TenboxError } from "./index.ts";
 
-export function noTryDatabaseError(): TenboxError {
-  return new TenboxError(
-    "the manifest has no try database: add try.database { service, path } to tenbox.yaml",
-    "no-try-database",
-  );
-}
-
-export function tryDbError(reason: string): TenboxError {
-  return new TenboxError(`the query failed: ${reason}`, "try-db");
-}
-
-export function tryCallError(reason: string): TenboxError {
-  return new TenboxError(`the call got no answer: ${reason}`, "try-call");
+export function tryRecordsError(reason: string): TenboxError {
+  return new TenboxError(`the try sidecar gave no records: ${reason}`, "try-records");
 }
 
 export function unreportedScenariosError(scenarios: number[]): TenboxError {

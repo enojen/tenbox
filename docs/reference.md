@@ -50,10 +50,8 @@ names the commands and keeps their behaviour.
 | `tenbox record` | The records of the worker agent, each written as an event (see "Tenport events") in the task worktree of `<id>`: `tenbox record intent <id> --goal G [--behaviour B]… [--new-file P]…` writes `intent.written` `{ goal, behaviours, new_files }` (empty lists without the flags); `tenbox record decision <id> --text T` writes `decision.made` `{ text }`; `tenbox record note <id> --text T` writes `note.added` `{ text }`. A missing or blank flag, a blank `--behaviour` or `--new-file`, or another kind is a usage error (exit 2) and writes nothing; a task with no worktree is `no-worktree`, a `tenbox.yaml` without `id` is `manifest` (exit 1). Prints `{ ok, task, event }`, `event` the event as written to the event log |
 | `tenbox proof` | `tenbox proof <id> --behaviour B --file F --test T --failure X`: the proof of one behaviour of the intent, the test that failed before the change (`--failure`, how it failed) and passes after it. Writes `proof.recorded` `{ behaviour, file, test, failure }`; all four flags are required and not blank (else usage, exit 2). Errors and output as `tenbox record` |
 | `tenbox try write` | `tenbox try write <id> --scenario S [--scenario S]...` writes `try.written` `{ scenarios }`; `tenbox try write <id> --none --reason R` writes `try.written` `{ none: true, reason }`, the Try record "no Try". Give one of the two forms: both together, or neither, is a usage error (exit 2). Errors and output as `tenbox record` |
-| `tenbox try show` | `tenbox try show <id>`: what the try agent needs; it reads the events of the task and, from `compose.yaml` at the `sha` of the last `gate.passed`, the address. Prints `{ ok, task, scenarios, address, database, guide }`; `database` is the `try.database` of the manifest (`{ service, path }`) or null; `guide` is the text of `docs/try.md` at the same `sha`, the Try guide of the project (its keys, users and Try paths), or null when the project has none; `address` is `http://localhost:<port>` of the first host port that a service with `build:` in `compose.yaml` publishes (a service with `ports` `"8080:3000"` gives `8080`; a service with `image:` only, such as a database, never gives the address). It finds the task worktree from any directory, so the try agent runs it outside the project. With no `gate.passed` it is `no-gate` (exit 1) |
-| `tenbox try db` | `tenbox try db <id> --sql S`: what the try agent reads in the database of the running project. Needs `try.database` `{ service, path }` in the manifest (else `no-try-database`, exit 1), `path` the absolute path of a SQLite file in the service. It copies the folder of `path` out of the service with `docker compose -p tenbox-<project>-<id> cp <service>:<folder> <temporary dir>` (the whole folder, so that the `-wal` and `-shm` files of a database in WAL mode come with it), opens the copy read only, runs S, removes the copy and prints `{ ok, task, rows }`, one object per row, and writes `try.db_queried` `{ sha, sql, rows }` (a Try record, see "Try records"). A query that fails, or one that writes, is `try-db` (exit 1) and writes no record; a failed `docker` is `docker`. Finds the task worktree from any directory. With no `gate.passed` it is `no-gate` (exit 1) |
+| `tenbox try show` | `tenbox try show <id>`: what the try agent needs; it reads the events of the task and, from `compose.yaml` at the `sha` of the last `gate.passed`, the address. Prints `{ ok, task, scenarios, address, sidecar, database, guide }`; `sidecar` is `http://<host>:<port>` of the try sidecar's own paths, the port that Docker published for it (`docker compose -p tenbox-<project>-<id> port <service> 7701`); `database` is the `try.database` of the manifest (`{ service, path }`) or null; `guide` is the text of `docs/try.md` at the same `sha`, the Try guide of the project (its keys, users and Try paths), or null when the project has none; `address` is `http://localhost:<port>` of the first host port that a service with `build:` in `compose.yaml` publishes (a service with `ports` `"8080:3000"` gives `8080`; a service with `image:` only, such as a database, never gives the address). It finds the task worktree from any directory, so the try agent runs it outside the project. With no `gate.passed` it is `no-gate` (exit 1) |
 | `tenbox try logs` | `tenbox try logs <id> [--since T]`: the log lines of the running project, `docker compose -p tenbox-<project>-<id> logs --no-log-prefix [--since T]`; `T` as docker takes it (`2m`, a timestamp). Prints `{ ok, task, lines }` and writes `try.logs_read` `{ sha, since, lines }` (`since` null without `--since`; a Try record). Finds the task worktree from any directory. With no `gate.passed` it is `no-gate` (exit 1) |
-| `tenbox try call` | `tenbox try call <id> METHOD PATH [--body B] [--header H]...`: the only way the try agent calls the running project. It sends the request to the address of `tenbox try show` followed by `PATH` (`METHOD` upper case, as `GET`; `PATH` starts with `/` and may have a query; `H` is `"Name: value"`; else `usage`, exit 2), waits 30 seconds at most, prints `{ ok, task, status, answer }` (`answer` the body as JSON, or as text when it is not JSON; a 4xx or 5xx status is still `ok: true`) and writes `try.call_made` `{ sha, method, path, body, status, answer }` (`body` the request body or null; a Try record). A project that does not answer is `try-call` (exit 1) and writes no record. Finds the task worktree from any directory. With no `gate.passed` it is `no-gate` (exit 1) |
 | `tenbox try scenario` | `tenbox try scenario <id> <number> [--error E]...`: the report of one scenario, `<number>` its place in the last `try.written`, 1 for the first (another number is `usage`, exit 2). Writes `try.scenario_finished` `{ sha, scenario, text, ok, errors }` (`text` the scenario, `ok` true with no `--error`) and prints `{ ok, task, event }`. A scenario may be reported again; `tenbox try done` takes the last report. With no `gate.passed` it is `no-gate` (exit 1) |
 | `tenbox try done` | `tenbox try done <id> [--error E]...`: the end of a Try run. Each scenario of the last `try.written` needs a `try.scenario_finished` for the `sha` of the last `gate.passed`, written after that gate; else it is `unreported-scenarios` (exit 1, `details` `{ scenarios }`, the numbers with no report) and writes nothing. Then it writes `try.finished` `{ sha, ok, errors }`: `errors` are the errors of the last report of each scenario, each as `scenario <number> (<text>): <error>`, followed by each `--error` (an error outside every scenario); `ok` is true when there is none; one `try.finished` for a `sha`, a second call writes none and checks no report. It runs `docker compose -p tenbox-<project>-<id> down -v`, then does what `tenbox next` does and prints its output. It keeps the try directory, so the shell of the try agent that runs it keeps its working directory: the next Try of the task empties the directory, and `tenbox close` removes it. With no `gate.passed` it is `no-gate` (exit 1) |
 | `tenbox task show` | `tenbox task show <id>`: reads the task from the tracker of the project through Tenport, `GET <TENPORT_URL>/tasks/<id>?project=<project id>`, the project id from `tenbox.yaml` of the checkout it runs in. Tenbox never reads the tracker itself. Prints `{ ok, task, title, description, url, comments }`, `description` null when the task has none and `comments` as Tenport gives them (`{ author, date, body }`, oldest first). Without `TENPORT_URL` and `TENPORT_TOKEN` it is `no-tenport`; a failed answer of Tenport is `http` (exit 1); a `tenbox.yaml` without `id` is `manifest`; another action or no id is a usage error (exit 2) |
@@ -192,6 +190,8 @@ exist, the step is `try` and `tenbox next` (also at the end of the check run) do
    `environment`, `ports`, `healthcheck` and `depends_on` (`ports` as strings or numbers); a service
    with `build:` must publish a host port. Anything else, or a missing `compose.yaml`, is
    `compose-unsupported`, and a failed `docker` is `docker`.
+   The file also has the try sidecar (see "The try sidecar"), and the service with `build:` that
+   publishes the address publishes it through the sidecar.
 2. It starts the try agent with `claude --bg`, in the empty directory
    `<TENBOX_HOME>/try/<project id>-<id>` (`~/.tenbox/try/`; a second `tenbox next` reuses it), with the agent `tenbox:try`, the session name `<session name>-try`, and a
    prompt with the task id and the address. Claude Code trusts the children of a trusted directory, so
@@ -207,10 +207,11 @@ and says: fix it when the cause is in the project (for example `compose.yaml`), 
 end, takes the same way.
 
 The try agent (`agents/try.md`, tools: Bash) runs `tenbox try show <id>`, reads the Try guide
-of the project (`guide`, from `docs/try.md`) when there is one, reads `<address>/openapi.json`, follows the scenarios one at a time with HTTP calls only (`tenbox try call`, never `curl`), checks for each scenario
-the answers, the database (`tenbox try db`, when the manifest has `try.database`), the logs
+of the project (`guide`, from `docs/try.md`) when there is one, reads `<address>/openapi.json`, follows the scenarios one at a time with HTTP calls (`curl` and the tools it likes, to the
+address), checks for each scenario
+the answers, the database (`POST <sidecar>/db`, when the manifest has `try.database`), the logs
 (`tenbox try logs`: an `ERROR` or an unexpected `WARN` line is an error) and the Try paths of the
-project when its API has them, never reads the code and never filters or changes an output,
+project when its API has them, never reads the code,
 reports each scenario with `tenbox try scenario <id> <number> [--error E]...` and ends with `tenbox try done <id>`, which runs `docker compose down -v`. The step after
 `try.finished` of a green run is `pr-worker`. After a first red run it is `worker`: the context of
 the session shows each Try run with its errors, the worker fixes them and passes the gate again,
@@ -223,17 +224,38 @@ run the step is `pr-worker`. The PR's `## Try` shows the scenarios and the last 
 or its errors). `tenbox status` and the session-start context list the Try runs with their errors
 and each `runtime.failed` with its reason.
 
+### The try sidecar
+
+The try sidecar (`ghcr.io/enojen/tenport-try-sidecar`, from the Tenport repo; pinned by tag and
+digest in `TRY_SIDECAR` of `domain/compose.ts`) stands next to the project and knows nothing of it.
+The try compose adds it as the service `try-sidecar` with `network_mode: "service:<service>"`, so
+it shares the network of the service with `build:` that publishes the address. That service no
+longer publishes its own port: the address's host port goes to the sidecar's proxy port `7700`,
+which passes every path on to the container port, and `127.0.0.1::7701` publishes the sidecar's
+own paths on a port that Docker picks. Its other published ports stay. With `try.database` in the
+manifest, the named volume `try-database` holds the folder of the database in its service and is
+mounted read only in the sidecar at the same path; `docker compose down -v` removes it with the
+runtime.
+
+The sidecar records each call through the proxy and each `POST /db` query (on a new copy of the
+database with its `-wal` and `-shm` files), and `GET /records` gives them in order, each with
+`started_at` and `duration_ms`.
+
 ### Try records
 
 Tenbox does not trust the try agent's own report alone: it records each step of the agent as an
-event of the task, so the report can be checked against what the agent did. `tenbox try call`
-writes `try.call_made`, `tenbox try db` writes `try.db_queried` and `tenbox try logs` writes
-`try.logs_read`, each with the `sha` of the last `gate.passed`. The command prints all of its
-result, but the record keeps at most 50 rows or lines (the first ones) and 64 KiB: a record that
-was cut has `truncated: true`, and a cut answer of `try call` is kept as text. A command that
-fails writes no record. The order of the events ties the records to their scenario: the records
-after the previous `try.scenario_finished` belong to the next one. The records go to the event log
-and to Tenport like every Tenport event.
+event of the task, so the report can be checked against what the agent did. `tenbox try scenario`
+first takes the records of the try sidecar and writes each new one, a call as `try.call_made`
+`{ sha, method, path, body, status, answer, started_at, duration_ms }` and a query as
+`try.db_queried` `{ sha, sql, rows, error?, started_at, duration_ms }`; `tenbox try done` writes
+the ones left before `try.finished`. A record is new when no `try.call_made` or `try.db_queried`
+since the last `gate.passed` has its `started_at` (`tryRecordTimesSinceGate`), so a restarted
+runtime loses nothing. A sidecar that gives no records is `try-records` (exit 1), and the report
+is not written. `tenbox try logs` writes `try.logs_read`. Each record has the `sha` of the last
+`gate.passed` and keeps at most 50 rows or lines (the first ones) and 64 KiB: a record that was
+cut has `truncated: true`, and a cut answer is kept as text. The order of the events ties the
+records to their scenario: the records before a `try.scenario_finished` and after the previous
+one belong to it. The records go to the event log and to Tenport like every Tenport event.
 
 ## Task files: `.tenbox/`
 
@@ -269,7 +291,7 @@ checks:                          # name: command; tenbox check runs them all (th
 model: sonnet                    # optional: the --model of the task's claude session; default sonnet
 names: { branch: "feat/{id}", session: "tenbox-{id}" }   # optional; these are the defaults; session is the claude -n name; an unknown key such as the old tmux is an error
 try:                             # optional: what the try agent may read
-  database: { service: api, path: /data/app.db }   # the compose.yaml service and the absolute path of its SQLite file, for tenbox try db
+  database: { service: api, path: /data/app.db }   # the compose.yaml service and the absolute path of its SQLite file, for the try sidecar's POST /db
 ```
 
 **Tenport events.** Tenbox writes these events of a task, each `{ id, at, type, project, task,
@@ -280,7 +302,7 @@ check`, with `sha` (the full `HEAD` of the task worktree), `tier` (`fast` or `fu
 last step; `session.started` from `tenbox hook session-start`; `session.stopped` `{ session, reason }` from `tenbox hook session-end`; `review.finished` `{ items, new_words,
 findings, text?, sha, agent? }` from `tenbox hook subagent-stop`; `intent.written`,
 `decision.made` and `note.added` from `tenbox record`; `proof.recorded` from `tenbox proof`;
-`try.written` `{ scenarios }` or `{ none, reason }` from `tenbox try write`; `try.finished` `{ sha, ok, errors }` from `tenbox try done`; the Try records `try.call_made` `{ sha, method, path, body, status, answer }` from `tenbox try call`, `try.db_queried` `{ sha, sql, rows }` from `tenbox try db` and `try.logs_read` `{ sha, since, lines }` from `tenbox try logs`, and `try.scenario_finished` `{ sha, scenario, text, ok, errors }` from `tenbox try scenario`; `runtime.failed` `{ sha, reason }` from `tenbox next`; `card.opened` `{ question, options }` from `tenbox ask` and `card.answered` `{ card, answer }` from `tenbox answer`; `card.expired` `{ card, seconds }` from `tenbox ask`; and `gate.passed` `{ sha }` from `tenbox done`. A check, a close or a session start without a project id
+`try.written` `{ scenarios }` or `{ none, reason }` from `tenbox try write`; `try.finished` `{ sha, ok, errors }` from `tenbox try done`; the Try records `try.call_made` `{ sha, method, path, body, status, answer, started_at, duration_ms }` and `try.db_queried` `{ sha, sql, rows, error?, started_at, duration_ms }` from `tenbox try scenario` and `tenbox try done` (the records of the try sidecar) and `try.logs_read` `{ sha, since, lines }` from `tenbox try logs`, and `try.scenario_finished` `{ sha, scenario, text, ok, errors }` from `tenbox try scenario`; `runtime.failed` `{ sha, reason }` from `tenbox next`; `card.opened` `{ question, options }` from `tenbox ask` and `card.answered` `{ card, answer }` from `tenbox answer`; `card.expired` `{ card, seconds }` from `tenbox ask`; and `gate.passed` `{ sha }` from `tenbox done`. A check, a close or a session start without a project id
 writes nothing. Each event goes first to the
 event log of the task, `events/<event id>.json` in the task dir (`.tenbox/events/` from the task
 worktree), with or without Tenport. The close keeps the task dir, so the event log keeps
@@ -305,7 +327,7 @@ shape, or that does not end in `.json`, is left out, and so is such an event fro
 event of a type this tenbox does not know is kept). When Tenport does not answer or fails, the
 events are the event log alone, with one stderr line (`events of Tenport not read, the event log
 alone is used: ...`). The fold of the events (`foldEvents`) keeps the last intent, every
-decision and proof, the last check, the last check of the `fast` tier, the last check of the `full` tier (`lastFullCheck`), the last one since the last `gate.passed` (`fullCheckSinceGate`: it decides whether a red check counts), the last note, the last Try record, the Try runs (`tryRuns`: each `try.finished` with its `sha`, `ok` and `errors`), the runtime failures (`runtimeFailures`: each `runtime.failed` with its `sha` and `reason`), the Try runs and the runtime failures since the last `gate.passed` (`tryRunsSinceGate`, `runtimeFailuresSinceGate`: they decide the step), the scenario reports since the last `gate.passed` (`scenarioReportsSinceGate`: `tenbox try done` reads them), the reviews (one per `agent`: the last of an agent that has a JSON report, else its last one; each review without `agent` counts alone), the `sha` of every
+decision and proof, the last check, the last check of the `fast` tier, the last check of the `full` tier (`lastFullCheck`), the last one since the last `gate.passed` (`fullCheckSinceGate`: it decides whether a red check counts), the last note, the last Try record, the Try runs (`tryRuns`: each `try.finished` with its `sha`, `ok` and `errors`), the runtime failures (`runtimeFailures`: each `runtime.failed` with its `sha` and `reason`), the Try runs and the runtime failures since the last `gate.passed` (`tryRunsSinceGate`, `runtimeFailuresSinceGate`: they decide the step), the scenario reports since the last `gate.passed` (`scenarioReportsSinceGate`: `tenbox try done` reads them), the `started_at` of each Try record since the last `gate.passed` (`tryRecordTimesSinceGate`), the reviews (one per `agent`: the last of an agent that has a JSON report, else its last one; each review without `agent` counts alone), the `sha` of every
 `gate.passed`, the sessions that have a `session.started` and no later `session.stopped` (`runningSessions`), the cards (`cards`: each `card.opened` with its `card.answered` answer, or `null`; the open card is the last one with no answer), and whether a `review.finished` and a `pr.opened` came after the last
 `gate.passed`. An open card makes the next step `none`. Tenport writes `pr.opened`.
 

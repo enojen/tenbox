@@ -2,7 +2,7 @@ import { dockerError } from "../../domain/errors/docker.ts";
 import { durations } from "../../domain/utils.ts";
 import { type ProcessResult, processes } from "./processes.ts";
 
-export const docker = { build, composeUp, composeDown, composeCopy, composeLogs };
+export const docker = { build, composeUp, composeDown, composePort, composeLogs };
 
 const BUILD_TIMEOUT_MINUTES = 10;
 const UP_TIMEOUT_MINUTES = 5;
@@ -39,25 +39,17 @@ async function composeDown(project: string): Promise<void> {
   assertSucceeded("compose down", result);
 }
 
-interface ComposeCopyInput {
+interface ComposePortInput {
   project: string;
   service: string;
-  from: string;
-  to: string;
+  port: string;
 }
 
-async function composeCopy(input: ComposeCopyInput): Promise<void> {
-  const { project, service, from, to } = input;
-  const result = await processes.run([
-    "docker",
-    "compose",
-    "-p",
-    project,
-    "cp",
-    `${service}:${from}`,
-    to,
-  ]);
-  assertSucceeded("compose cp", result);
+async function composePort(input: ComposePortInput): Promise<string> {
+  const { project, service, port } = input;
+  const result = await processes.run(["docker", "compose", "-p", project, "port", service, port]);
+  assertSucceeded("compose port", result);
+  return result.stdout.trim();
 }
 
 interface ComposeLogsInput {

@@ -1,3 +1,5 @@
+import { z } from "zod";
+import { tryRecordsError } from "./errors/tries.ts";
 import { jsons } from "./utils.ts";
 
 const RECORD_ITEMS = 50;
@@ -34,7 +36,7 @@ function limitText(text: string): Limited<string> {
   return { value: kept, truncated: true };
 }
 
-export function answerOf(text: string): unknown {
+function answerOf(text: string): unknown {
   return jsons.parse(text) ?? text;
 }
 
@@ -46,4 +48,48 @@ export function limitAnswer(text: string): Limited<unknown> {
 
 export function truncatedField(truncated: boolean): { truncated?: true } {
   return truncated ? { truncated: true } : {};
+}
+
+export const SIDECAR_RECORD_KIND = { call: "call", query: "query" } as const;
+
+const RecordTimeFields = { started_at: z.string(), duration_ms: z.number() };
+
+const CallRecordSchema = z.object({
+  kind: z.literal(SIDECAR_RECORD_KIND.call),
+  method: z.string(),
+  path: z.string(),
+  body: z.unknown(),
+  status: z.number(),
+  answer: z.unknown(),
+  ...RecordTimeFields,
+});
+
+const QueryRecordSchema = z.object({
+  kind: z.literal(SIDECAR_RECORD_KIND.query),
+  sql: z.string(),
+  rows: z.array(z.unknown()).exactOptional(),
+  error: z.string().exactOptional(),
+  ...RecordTimeFields,
+});
+
+const SidecarRecordSchema = z.discriminatedUnion("kind", [CallRecordSchema, QueryRecordSchema]);
+
+export type SidecarRecord = z.infer<typeof SidecarRecordSchema>;
+
+const SidecarRecordsSchema = z.object({ records: z.array(SidecarRecordSchema) });
+
+export function readSidecarRecords(text: string): SidecarRecord[] {
+  const checked = jsons.check(SidecarRecordsSchema, text);
+  if (!checked.ok) throw tryRecordsError(checked.issues.join("; "));
+  return checked.value.records;
+}
+
+export function bodyText(body: unknown): string | null {
+  if (body === null || body === undefined) return null;
+  return typeof body === "string" ? body : JSON.stringify(body);
+}
+
+export function newRecords(records: SidecarRecord[], sentTimes: string[]): SidecarRecord[] {
+  const sent = new Set(sentTimes);
+  return records.filter((record) => !sent.has(record.started_at));
 }

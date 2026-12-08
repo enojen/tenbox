@@ -97,6 +97,7 @@ const task = { project: projectId("k7f3qa"), task: taskId("TEN-1") };
 const started = { ...task, branch: "feat/TEN-1", base: "main" };
 const sha = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 const finished = { ...task, sha, tier: CHECK_TIER.fast, ok: true, summary: "all 1 check(s) pass" };
+const timed = { started_at: "2026-12-08T11:54:46.254008376Z", duration_ms: 3 };
 const sentTaskEvents: TenportEventBody[] = [
   taskStarted(started),
   taskClosed(task),
@@ -107,8 +108,18 @@ const sentTaskEvents: TenportEventBody[] = [
   noteAdded({ ...task, text: "n" }),
   proofRecorded({ ...task, behaviour: "b", file: "a.test.ts", test: "t", failure: "f" }),
   tryWritten({ ...task, none: true, reason: "r" }),
-  tryCallMade({ ...task, sha, method: "GET", path: "/", body: null, status: 200, answer: "a" }),
-  tryDbQueried({ ...task, sha, sql: "select 1", rows: [] }),
+  tryCallMade({
+    ...task,
+    sha,
+    method: "GET",
+    path: "/",
+    body: null,
+    status: 200,
+    answer: "a",
+    ...timed,
+  }),
+  tryDbQueried({ ...task, sha, sql: "select 1", rows: [], error: null, ...timed }),
+  tryDbQueried({ ...task, sha, sql: "select", rows: [], error: "syntax error", ...timed }),
   tryLogsRead({ ...task, sha, since: null, lines: [] }),
   tryScenarioFinished({ ...task, sha, scenario: 1, text: "s", ok: true, errors: [] }),
   gatePassed({ ...task, sha }),

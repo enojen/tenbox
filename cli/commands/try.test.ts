@@ -1,9 +1,8 @@
-import { Database } from "bun:sqlite";
 import { afterEach, expect, test } from "bun:test";
-import { mkdirSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { TRY_SIDECAR } from "../../domain/compose.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
 import { type FakeClaude, failureCodes, makeFakeClaude, tenbox } from "../test/cli.ts";
@@ -26,9 +25,21 @@ async function setup(): Promise<void> {
   taskWorktree = path.join(project.wtRoot, "demo", "T-1");
 }
 
+let sidecar: ReturnType<typeof Bun.serve> | undefined;
+
 afterEach(async () => {
+  sidecar?.stop(true);
+  sidecar = undefined;
   await project.remove();
 });
+
+const PORT_CALL = ["compose", "-p", "tenbox-demo-t-1", "port", "api", "7701"];
+
+function fakeSidecar(records: unknown[] = []): string[][] {
+  const server = Bun.serve({ port: 0, fetch: () => Response.json({ records }) });
+  sidecar = server;
+  return fakeDocker((args) => (args[3] === "port" ? { stdout: `127.0.0.1:${server.port}\n` } : {}));
+}
 
 test("try write --none writes try.written with the reason", async () => {
   await setup();
@@ -140,6 +151,7 @@ async function emptyDir(): Promise<string> {
 test("try show prints the scenarios and the address, also from a directory outside the project", async () => {
   await setup();
   await writeTryState();
+  fakeSidecar();
   const outside = await emptyDir();
   try {
     const run = await tenbox(["try", "show", "T-1"], outside);
@@ -148,6 +160,7 @@ test("try show prints the scenarios and the address, also from a directory outsi
       task: "T-1",
       scenarios: ["s1", "s2"],
       address: "http://localhost:8080",
+      sidecar: `http://127.0.0.1:${sidecar?.port}`,
       database: null,
       guide: null,
     });
@@ -174,7 +187,7 @@ test("try show and try done without a gate.passed are no-gate", async () => {
 test("try done writes try.finished green, runs compose down and starts the next step", async () => {
   await setup();
   const sha = await writeTryState();
-  const calls = fakeDocker();
+  const calls = fakeSidecar();
   const claude = await makeFakeClaude(project.root);
 
   const run = await tenbox(["try", "done", "T-1"], taskWorktree, claude.env);
@@ -184,7 +197,7 @@ test("try done writes try.finished green, runs compose down and starts the next 
   expect(logged.filter((event) => event?.type === "try.finished")).toMatchObject([
     { sha, ok: true, errors: [] },
   ]);
-  expect(calls).toEqual([["compose", "-p", "tenbox-demo-t-1", "down", "-v"]]);
+  expect(calls).toEqual([PORT_CALL, ["compose", "-p", "tenbox-demo-t-1", "down", "-v"]]);
   const starts = await backgroundStarts(claude);
   expect(starts).toHaveLength(1);
 });
@@ -192,7 +205,7 @@ test("try done writes try.finished green, runs compose down and starts the next 
 test("try done with --error writes try.finished red with every error", async () => {
   await setup();
   const sha = await writeTryState();
-  fakeDocker();
+  fakeSidecar();
   const claude = await makeFakeClaude(project.root);
 
   const run = await tenbox(
@@ -211,7 +224,7 @@ test("try done with --error writes try.finished red with every error", async () 
 test("try done twice writes one try.finished for the sha", async () => {
   await setup();
   await writeTryState();
-  fakeDocker();
+  fakeSidecar();
   const claude = await makeFakeClaude(project.root);
 
   await tenbox(["try", "done", "T-1", "--error", "e"], taskWorktree, claude.env);
@@ -224,7 +237,7 @@ test("try done twice writes one try.finished for the sha", async () => {
 test("next on the step try starts the project from the compose.yaml with the image, then the try agent", async () => {
   await setup();
   const sha = await writeTryState();
-  const calls = fakeDocker();
+  const calls = fakeSidecar();
   const claude = await makeFakeClaude(project.root);
 
   const run = await tenbox(["next", "T-1"], taskWorktree, claude.env);
@@ -238,7 +251,14 @@ test("next on the step try starts the project from the compose.yaml with the ima
   const composeFile = call?.[4] ?? "";
   const written = await files.read(composeFile);
   expect(JSON.parse(written ?? "")).toEqual({
-    services: { api: { image: `demo:${sha}`, ports: ["8080:3000"] } },
+    services: {
+      api: { image: `demo:${sha}`, ports: ["8080:7700", "127.0.0.1::7701"] },
+      "try-sidecar": {
+        image: TRY_SIDECAR.image,
+        network_mode: "service:api",
+        command: expect.arrayContaining(["--project", "127.0.0.1:3000"]),
+      },
+    },
   });
   const starts = await backgroundStarts(claude);
   expect(starts).toHaveLength(1);
@@ -255,7 +275,7 @@ test("next on the step try starts the project from the compose.yaml with the ima
 test("next on the step try takes the compose project of the task down with its volumes before it starts, and empties the try dir", async () => {
   await setup();
   await writeTryState();
-  const calls = fakeDocker();
+  const calls = fakeSidecar();
   const claude = await makeFakeClaude(project.root);
   const leftover = path.join(project.tenboxHome, "try", "k7f3qa-T-1", "booking.json");
   await files.write(leftover, "Ali");
@@ -281,7 +301,7 @@ async function setupWithBadCompose(): Promise<string> {
 
 test("next on the step try with a compose.yaml outside the subset writes runtime.failed, runs down and starts a worker", async () => {
   const sha = await setupWithBadCompose();
-  const calls = fakeDocker();
+  const calls = fakeSidecar();
   const claude = await makeFakeClaude(project.root);
 
   const run = await tenbox(["next", "T-1"], taskWorktree, claude.env);
@@ -318,7 +338,7 @@ test("next on the step try when docker fails writes runtime.failed with its reas
 
 test("next on the step try twice after a runtime.failed starts a worker again and writes no second one", async () => {
   await setupWithBadCompose();
-  fakeDocker();
+  fakeSidecar();
   const claude = await makeFakeClaude(project.root);
 
   await tenbox(["next", "T-1"], taskWorktree, claude.env);
@@ -332,7 +352,7 @@ test("next on the step try twice after a runtime.failed starts a worker again an
 test("next on the step try twice keeps one try directory under the Tenbox home", async () => {
   await setup();
   await writeTryState();
-  fakeDocker();
+  fakeSidecar();
   const claude = await makeFakeClaude(project.root);
 
   await tenbox(["next", "T-1"], taskWorktree, claude.env);
@@ -345,7 +365,7 @@ test("next on the step try twice keeps one try directory under the Tenbox home",
 test("try done keeps the try directory, also when it runs twice", async () => {
   await setup();
   await writeTryState();
-  fakeDocker();
+  fakeSidecar();
   const claude = await makeFakeClaude(project.root);
   await tenbox(["next", "T-1"], taskWorktree, claude.env);
   const [start] = await backgroundStarts(claude);
@@ -361,7 +381,7 @@ test("try done keeps the try directory, also when it runs twice", async () => {
 test("try done run from the try directory starts the next step and keeps the directory, so the shell of the try agent keeps its working directory", async () => {
   await setup();
   await writeTryState();
-  fakeDocker();
+  fakeSidecar();
   const claude = await makeFakeClaude(project.root);
   await tenbox(["next", "T-1"], taskWorktree, claude.env);
   const [tryStart] = await backgroundStarts(claude);
@@ -379,7 +399,7 @@ test("try done run from the try directory starts the next step and keeps the dir
 test("try done starts the next step while its own try agent session still runs", async () => {
   await setup();
   await writeTryState();
-  fakeDocker();
+  fakeSidecar();
   const claude = await makeFakeClaude(project.root);
   await tenbox(["next", "T-1"], taskWorktree, claude.env);
   const [tryStart] = await backgroundStarts(claude);
@@ -395,7 +415,7 @@ test("try done starts the next step while its own try agent session still runs",
 test("try done after a new gate at the same sha writes a second try.finished", async () => {
   await setup();
   const sha = await writeTryState();
-  fakeDocker();
+  fakeSidecar();
   const claude = await makeFakeClaude(project.root);
 
   await tenbox(["try", "done", "T-1", "--error", "e1"], taskWorktree, claude.env);
@@ -425,24 +445,10 @@ async function setupWithDatabase(): Promise<void> {
   taskWorktree = path.join(project.wtRoot, "demo", "T-1");
 }
 
-function writeDatabase(dir: string): void {
-  mkdirSync(dir, { recursive: true });
-  const db = new Database(path.join(dir, "app.db"));
-  db.run("pragma journal_mode = wal");
-  db.run("create table items (id integer primary key, name text)");
-  db.run("insert into items (name) values ('first'), ('second')");
-}
-
-function copyingDocker(): string[][] {
-  return fakeDocker((args) => {
-    if (args[3] === "cp") writeDatabase(path.join(args[5] ?? "", "data"));
-    return {};
-  });
-}
-
 test("try show prints the database of the manifest, and null without one", async () => {
   await setupWithDatabase();
   await writeTryState();
+  fakeSidecar();
   const run = await tenbox(["try", "show", "T-1"], taskWorktree);
   expect(run.json).toMatchObject({ database: { service: "api", path: "/data/app.db" } });
 });
@@ -450,67 +456,9 @@ test("try show prints the database of the manifest, and null without one", async
 test("try show prints database null when the manifest has no try database", async () => {
   await setup();
   await writeTryState();
+  fakeSidecar();
   const run = await tenbox(["try", "show", "T-1"], taskWorktree);
   expect(run.json).toMatchObject({ database: null });
-});
-
-test("try db copies the folder of the database out of the service and prints the rows of the query", async () => {
-  await setupWithDatabase();
-  await writeTryState();
-  const calls = copyingDocker();
-  const outside = await emptyDir();
-  try {
-    const sql = "select name from items order by id";
-    const run = await tenbox(["try", "db", "T-1", "--sql", sql], outside);
-    expect(run.json).toEqual({
-      ok: true,
-      task: "T-1",
-      rows: [{ name: "first" }, { name: "second" }],
-    });
-    expect(calls).toHaveLength(1);
-    expect(calls[0]?.slice(0, 5)).toEqual(["compose", "-p", "tenbox-demo-t-1", "cp", "api:/data"]);
-  } finally {
-    await files.remove(outside);
-  }
-});
-
-test("try db does not change the database of the running project", async () => {
-  await setupWithDatabase();
-  await writeTryState();
-  copyingDocker();
-  const run = await tenbox(["try", "db", "T-1", "--sql", "delete from items"], taskWorktree);
-  expect(run.exitCode).toBe(1);
-  expect(run.json).toMatchObject({ ok: false, code: "try-db" });
-});
-
-test("try db with a query that fails is try-db, with the reason of SQLite", async () => {
-  await setupWithDatabase();
-  await writeTryState();
-  copyingDocker();
-  const run = await tenbox(
-    ["try", "db", "T-1", "--sql", "select * from missing_items"],
-    taskWorktree,
-  );
-  expect(run.exitCode).toBe(1);
-  expect(run.json).toMatchObject({ ok: false, code: "try-db" });
-  expect(run.json.error).toContain("no such table: missing_items");
-});
-
-test("try db without a try database in the manifest is no-try-database", async () => {
-  await setup();
-  await writeTryState();
-  const calls = fakeDocker();
-  const run = await tenbox(["try", "db", "T-1", "--sql", "select 1"], taskWorktree);
-  expect(run.exitCode).toBe(1);
-  expect(run.json).toMatchObject({ ok: false, code: "no-try-database" });
-  expect(calls).toEqual([]);
-});
-
-test("try db without --sql is a usage error", async () => {
-  await setupWithDatabase();
-  await writeTryState();
-  const codes = await failureCodes([["try", "db", "T-1"]], taskWorktree);
-  expect(codes).toEqual([[2, "usage"]]);
 });
 
 test("try logs prints the log lines of the project, and only the newer ones with --since", async () => {
@@ -541,162 +489,16 @@ test("try show prints the guide, docs/try.md at the sha of the last gate.passed"
   await tenbox(["start", "T-1", "--no-claude", "--no-setup"], project.mainDir);
   taskWorktree = path.join(project.wtRoot, "demo", "T-1");
   await writeTryState();
+  fakeSidecar();
   await Bun.write(path.join(taskWorktree, "docs", "try.md"), "# Changed after the gate\n");
   const run = await tenbox(["try", "show", "T-1"], taskWorktree);
   expect(run.json).toMatchObject({ ok: true, guide: GUIDE });
 });
 
-interface SeenRequest {
-  method: string;
-  path: string;
-  body: string;
-  header: string | null;
-}
-
-async function setupWithServer(
-  answer: (request: Request) => Response,
-): Promise<{ seen: SeenRequest[]; stop: () => void }> {
-  const seen: SeenRequest[] = [];
-  const server = Bun.serve({
-    port: 0,
-    fetch: async (request) => {
-      const url = new URL(request.url);
-      const body = await request.text();
-      seen.push({
-        method: request.method,
-        path: url.pathname,
-        body,
-        header: request.headers.get("x-try"),
-      });
-      return answer(request);
-    },
-  });
-  project = await makeTempProject({
-    "tenbox.yaml": MANIFEST,
-    "compose.yaml": `services:\n  api:\n    build: .\n    ports:\n      - "${server.port}:3000"\n`,
-  });
-  await tenbox(["start", "T-1", "--no-claude", "--no-setup"], project.mainDir);
-  taskWorktree = path.join(project.wtRoot, "demo", "T-1");
-  return { seen, stop: () => server.stop(true) };
-}
-
 async function lastLogged() {
   const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
   return logged.at(-1);
 }
-
-test("try call sends the request to the address, prints the status and the answer, and records try.call_made", async () => {
-  const server = await setupWithServer(() => Response.json({ items: [1] }, { status: 201 }));
-  try {
-    const sha = await writeTryState();
-    const outside = await emptyDir();
-    const run = await tenbox(
-      ["try", "call", "T-1", "POST", "/items", "--body", '{"name":"a"}', "--header", "x-try: yes"],
-      outside,
-    );
-    await files.remove(outside);
-
-    expect(run.json).toEqual({ ok: true, task: "T-1", status: 201, answer: { items: [1] } });
-    expect(server.seen).toEqual([
-      { method: "POST", path: "/items", body: '{"name":"a"}', header: "yes" },
-    ]);
-    const logged = await lastLogged();
-    expect(logged).toMatchObject({
-      type: "try.call_made",
-      sha,
-      method: "POST",
-      path: "/items",
-      body: '{"name":"a"}',
-      status: 201,
-      answer: { items: [1] },
-    });
-    expect(logged).not.toHaveProperty("truncated");
-  } finally {
-    server.stop();
-  }
-});
-
-test("try call prints an answer that is not JSON as text, and an error status is still ok", async () => {
-  const server = await setupWithServer(() => new Response("not found", { status: 404 }));
-  try {
-    await writeTryState();
-    const run = await tenbox(["try", "call", "T-1", "GET", "/missing"], taskWorktree);
-    expect(run.exitCode).toBe(0);
-    expect(run.json).toEqual({ ok: true, task: "T-1", status: 404, answer: "not found" });
-    const logged = await lastLogged();
-    expect(logged).toMatchObject({ body: null, status: 404, answer: "not found" });
-  } finally {
-    server.stop();
-  }
-});
-
-test("try call prints a large answer whole and records it cut to 64 KiB with truncated", async () => {
-  const large = "a".repeat(70 * 1024);
-  const server = await setupWithServer(() => new Response(large));
-  try {
-    await writeTryState();
-    const run = await tenbox(["try", "call", "T-1", "GET", "/large"], taskWorktree);
-    expect(run.json.answer).toBe(large);
-    const logged = await lastLogged();
-    expect(logged).toMatchObject({ type: "try.call_made", truncated: true });
-    expect(logged).toHaveProperty("answer", "a".repeat(64 * 1024));
-  } finally {
-    server.stop();
-  }
-});
-
-test("try call takes an upper case METHOD and a PATH that starts with /", async () => {
-  await setup();
-  await writeTryState();
-  const argsList = [
-    ["try", "call", "T-1", "get", "/items"],
-    ["try", "call", "T-1", "GET", "http://example.com/items"],
-    ["try", "call", "T-1", "GET"],
-    ["try", "call", "T-1", "GET", "/items", "--header", "no colon"],
-  ];
-  const codes = await failureCodes(argsList, taskWorktree);
-  expect(codes).toEqual(argsList.map(() => [2, "usage"]));
-});
-
-test("try call to a project that does not answer is try-call and records nothing", async () => {
-  const server = await setupWithServer(() => new Response("never"));
-  server.stop();
-  await writeTryState();
-  const run = await tenbox(["try", "call", "T-1", "GET", "/items"], taskWorktree);
-  expect(run.exitCode).toBe(1);
-  expect(run.json).toMatchObject({ ok: false, code: "try-call" });
-  const types = await eventTypes();
-  expect(types).not.toContain("try.call_made");
-});
-
-test("try db records try.db_queried with the query and its rows", async () => {
-  await setupWithDatabase();
-  const sha = await writeTryState();
-  copyingDocker();
-  const sql = "select name from items order by id";
-  await tenbox(["try", "db", "T-1", "--sql", sql], taskWorktree);
-  const logged = await lastLogged();
-  expect(logged).toMatchObject({
-    type: "try.db_queried",
-    sha,
-    sql,
-    rows: [{ name: "first" }, { name: "second" }],
-  });
-  expect(logged).not.toHaveProperty("truncated");
-});
-
-test("try db prints every row and records the first 50 with truncated", async () => {
-  await setupWithDatabase();
-  await writeTryState();
-  copyingDocker();
-  const sql =
-    "with recursive n(x) as (select 1 union all select x + 1 from n where x < 60) select x from n";
-  const run = await tenbox(["try", "db", "T-1", "--sql", sql], taskWorktree);
-  expect(run.json.rows).toHaveLength(60);
-  const logged = await lastLogged();
-  expect(logged).toMatchObject({ type: "try.db_queried", truncated: true });
-  expect(logged).toHaveProperty("rows.length", 50);
-});
 
 test("try logs records try.logs_read with its since and its lines", async () => {
   await setup();
@@ -718,6 +520,7 @@ test("try logs records try.logs_read with its since and its lines", async () => 
 test("try scenario records try.scenario_finished with the text of the scenario and its errors", async () => {
   await setup();
   const sha = await writeGatedState();
+  fakeSidecar();
   const green = await tenbox(["try", "scenario", "T-1", "1"], taskWorktree);
   expect(green.json).toMatchObject({
     ok: true,
@@ -748,8 +551,9 @@ test("try scenario takes the number of a written scenario", async () => {
 test("try done with a scenario that has no report is unreported-scenarios and writes no try.finished", async () => {
   await setup();
   await writeGatedState();
-  const calls = fakeDocker();
+  const calls = fakeSidecar();
   await tenbox(["try", "scenario", "T-1", "1"], taskWorktree);
+  calls.length = 0;
 
   const run = await tenbox(["try", "done", "T-1"], taskWorktree);
 
@@ -767,7 +571,7 @@ test("try done with a scenario that has no report is unreported-scenarios and wr
 test("try done writes the errors of the scenario reports, the last report of a scenario counting", async () => {
   await setup();
   const sha = await writeGatedState();
-  fakeDocker();
+  fakeSidecar();
   const claude = await makeFakeClaude(project.root);
   await tenbox(["try", "scenario", "T-1", "1", "--error", "first look"], taskWorktree);
   await tenbox(["try", "scenario", "T-1", "1"], taskWorktree);
@@ -787,4 +591,126 @@ test("try done writes the errors of the scenario reports, the last report of a s
       errors: ["scenario 2 (s2): POST /items gives 500", "the server wrote an ERROR"],
     },
   ]);
+});
+
+const STARTED = "2026-12-08T11:54:46.254008376Z";
+
+function callRecord(fields: Record<string, unknown> = {}) {
+  return {
+    kind: "call",
+    method: "POST",
+    path: "/items",
+    body: { name: "a" },
+    status: 201,
+    answer: { items: [1] },
+    started_at: STARTED,
+    duration_ms: 3,
+    ...fields,
+  };
+}
+
+function queryRecord(fields: Record<string, unknown> = {}) {
+  const started_at = "2026-12-08T11:54:47.1Z";
+  return {
+    kind: "query",
+    sql: "select 1",
+    rows: [{ 1: 1 }],
+    started_at,
+    duration_ms: 1,
+    ...fields,
+  };
+}
+
+async function loggedRecords() {
+  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
+  return logged.filter(
+    (event) => event?.type === "try.call_made" || event?.type === "try.db_queried",
+  );
+}
+
+test("try scenario sends the new records of the try sidecar before its report, each once", async () => {
+  await setup();
+  const sha = await writeGatedState();
+  const records: unknown[] = [callRecord(), queryRecord()];
+  fakeSidecar(records);
+
+  await tenbox(["try", "scenario", "T-1", "1"], taskWorktree);
+  records.push(
+    queryRecord({
+      sql: "select x",
+      rows: undefined,
+      error: "no such column: x",
+      started_at: "2026-12-08T11:54:48Z",
+    }),
+  );
+  await tenbox(["try", "scenario", "T-1", "2"], taskWorktree);
+
+  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
+  const types = logged.map((event) => event?.type).filter((type) => type?.startsWith("try."));
+  expect(types).toEqual([
+    "try.written",
+    "try.call_made",
+    "try.db_queried",
+    "try.scenario_finished",
+    "try.db_queried",
+    "try.scenario_finished",
+  ]);
+  const recorded = await loggedRecords();
+  expect(recorded).toMatchObject([
+    {
+      sha,
+      method: "POST",
+      path: "/items",
+      body: '{"name":"a"}',
+      status: 201,
+      answer: { items: [1] },
+      started_at: STARTED,
+      duration_ms: 3,
+    },
+    { sha, sql: "select 1", rows: [{ 1: 1 }], duration_ms: 1 },
+    { sha, sql: "select x", rows: [], error: "no such column: x" },
+  ]);
+});
+
+test("a call record keeps an answer that is not JSON as text and cuts a large one to 64 KiB", async () => {
+  await setup();
+  await writeGatedState();
+  const large = "a".repeat(70 * 1024);
+  fakeSidecar([
+    callRecord({ body: null, status: 404, answer: "not found" }),
+    callRecord({ answer: large, started_at: "2026-12-08T11:54:49Z" }),
+  ]);
+
+  await tenbox(["try", "scenario", "T-1", "1"], taskWorktree);
+
+  const [notFound, cut] = await loggedRecords();
+  expect(notFound).toMatchObject({ body: null, status: 404, answer: "not found" });
+  expect(notFound).not.toHaveProperty("truncated");
+  expect(cut).toMatchObject({ truncated: true, answer: "a".repeat(64 * 1024) });
+});
+
+test("try done sends the records left after the last scenario report", async () => {
+  await setup();
+  await writeTryState();
+  fakeSidecar([callRecord()]);
+  const claude = await makeFakeClaude(project.root);
+
+  await tenbox(["try", "done", "T-1"], taskWorktree, claude.env);
+
+  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
+  const types = logged.map((event) => event?.type);
+  expect(types.indexOf("try.call_made")).toBeLessThan(types.indexOf("try.finished"));
+});
+
+test("try scenario when the try sidecar does not answer is try-records and writes no report", async () => {
+  await setup();
+  await writeGatedState();
+  fakeSidecar();
+  sidecar?.stop(true);
+
+  const run = await tenbox(["try", "scenario", "T-1", "1"], taskWorktree);
+
+  expect(run.json).toMatchObject({ ok: false, code: "try-records" });
+  const types = await eventTypes();
+  expect(types).not.toContain("try.scenario_finished");
 });
