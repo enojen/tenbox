@@ -28,7 +28,7 @@ export function composeOf(value: unknown): Compose {
   return result.data;
 }
 
-export function composeWithImage(compose: Compose, image: string): Compose {
+function composeWithImage(compose: Compose, image: string): Compose {
   const services = Object.entries(compose.services).map(([name, service]) => [
     name,
     withImage(service, image),
@@ -43,13 +43,110 @@ function withImage(service: Service, image: string): Service {
 }
 
 export function composeAddress(compose: Compose): string {
-  const built = Object.values(compose.services).filter((service) => service.build !== undefined);
-  const published = built.flatMap((service) => service.ports ?? []);
-  const hostPort = published.map(portOf).find((port) => port.host !== null)?.host;
-  if (hostPort === undefined) {
-    throw composeUnsupportedError(["no service with build publishes a host port"]);
+  return `http://localhost:${frontService(compose).port.host}`;
+}
+
+interface FrontService {
+  name: string;
+  port: PublishedPort;
+}
+
+interface PublishedPort {
+  host: string;
+  container: string;
+}
+
+function frontService(compose: Compose): FrontService {
+  for (const [name, service] of Object.entries(compose.services)) {
+    if (service.build === undefined) continue;
+    const port = (service.ports ?? []).map(portOf).find(isPublished);
+    if (port !== undefined) return { name, port };
   }
-  return `http://localhost:${hostPort}`;
+  throw composeUnsupportedError(["no service with build publishes a host port"]);
+}
+
+export function frontServiceName(compose: Compose): string {
+  return frontService(compose).name;
+}
+
+function isPublished(port: PortPair): port is PublishedPort {
+  return port.host !== null;
+}
+
+export const TRY_SIDECAR = {
+  image:
+    "ghcr.io/enojen/tenport-try-sidecar:f9364cf925952f98f4969ecaeae7727c23a0787c@sha256:b71a5a587adc566c90629dab549a871ab281300585637e44b1042f39cfcb8d85",
+  service: "try-sidecar",
+  proxyPort: "7700",
+  port: "7701",
+  volume: "try-database",
+} as const;
+
+type TryService = Service & {
+  command?: string[];
+  network_mode?: string;
+  volumes?: string[];
+};
+
+export interface TryCompose {
+  services: Record<string, TryService>;
+  volumes?: Record<string, Record<string, never>>;
+}
+
+export interface TryComposeInput {
+  compose: Compose;
+  image: string;
+  sidecarImage: string;
+  database: TryDatabase | null;
+}
+
+export function tryCompose(input: TryComposeInput): TryCompose {
+  const { compose, image, database } = input;
+  const front = frontService(compose);
+  const services: Record<string, TryService> = { ...composeWithImage(compose, image).services };
+  services[front.name] = withSidecarPorts(services[front.name] ?? {}, front.port);
+  if (database !== null) {
+    services[database.service] = withVolume(services[database.service] ?? {}, database);
+  }
+  services[TRY_SIDECAR.service] = sidecarService({ ...input, front });
+  if (database === null) return { services };
+  return { services, volumes: { [TRY_SIDECAR.volume]: {} } };
+}
+
+function withSidecarPorts(service: TryService, front: PublishedPort): TryService {
+  const ports = (service.ports ?? []).filter((port) => !isSamePort(portOf(port), front));
+  const proxied = [`${front.host}:${TRY_SIDECAR.proxyPort}`, `127.0.0.1::${TRY_SIDECAR.port}`];
+  return { ...service, ports: [...proxied, ...ports] };
+}
+
+function isSamePort(port: PortPair, front: PublishedPort): boolean {
+  return port.host === front.host && port.container === front.container;
+}
+
+function withVolume(service: TryService, database: TryDatabase): TryService {
+  const volume = `${TRY_SIDECAR.volume}:${databaseFolder(database)}`;
+  return { ...service, volumes: [...(service.volumes ?? []), volume] };
+}
+
+interface SidecarInput extends TryComposeInput {
+  front: FrontService;
+}
+
+function sidecarService(input: SidecarInput): TryService {
+  const { sidecarImage, database, front } = input;
+  const command = [
+    "--proxy-listen",
+    `0.0.0.0:${TRY_SIDECAR.proxyPort}`,
+    "--listen",
+    `0.0.0.0:${TRY_SIDECAR.port}`,
+    "--project",
+    `127.0.0.1:${front.port.container}`,
+  ];
+  const service = { image: sidecarImage, network_mode: `service:${front.name}` };
+  if (database === null) return { ...service, command };
+  const volume = `${TRY_SIDECAR.volume}:${databaseFolder(database)}:ro`;
+  const databaseUrl = `sqlite://${database.path}`;
+  return { ...service, command: [...command, "--database", databaseUrl], volumes: [volume] };
 }
 
 export function composeBackingServices(compose: Compose): string[] {
@@ -109,11 +206,6 @@ export function checkRunProjectName(input: ComposeProjectInput): string {
   return `tenbox-check-${input.project}-${input.task}`.toLowerCase();
 }
 
-export function databaseFolder(database: TryDatabase): string {
+function databaseFolder(database: TryDatabase): string {
   return path.posix.dirname(database.path);
-}
-
-export function databaseFileInCopy(copyDir: string, database: TryDatabase): string {
-  const folder = path.posix.basename(databaseFolder(database));
-  return path.join(copyDir, folder, path.posix.basename(database.path));
 }

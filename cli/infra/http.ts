@@ -66,7 +66,7 @@ interface PlainRequest {
   body: string | null;
 }
 
-export interface PlainAnswer {
+interface PlainAnswer {
   status: number;
   text: string;
 }

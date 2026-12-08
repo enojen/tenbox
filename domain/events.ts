@@ -140,7 +140,12 @@ interface TryRecordFields extends EventTask {
   truncated?: true;
 }
 
-interface TryCallMadeBody extends TryRecordFields {
+interface SidecarRecordFields {
+  started_at?: string;
+  duration_ms?: number;
+}
+
+interface TryCallMadeBody extends TryRecordFields, SidecarRecordFields {
   type: typeof TENPORT_EVENT.tryCallMade;
   method: string;
   path: string;
@@ -149,10 +154,11 @@ interface TryCallMadeBody extends TryRecordFields {
   answer: unknown;
 }
 
-interface TryDbQueriedBody extends TryRecordFields {
+interface TryDbQueriedBody extends TryRecordFields, SidecarRecordFields {
   type: typeof TENPORT_EVENT.tryDbQueried;
   sql: string;
   rows: unknown[];
+  error?: string;
 }
 
 interface TryLogsReadBody extends TryRecordFields {
@@ -301,12 +307,17 @@ export interface MadeTryCall extends EventTask {
   body: string | null;
   status: number;
   answer: string;
+  started_at: string;
+  duration_ms: number;
 }
 
 export interface QueriedTryDb extends EventTask {
   sha: string;
   sql: string;
   rows: unknown[];
+  error: string | null;
+  started_at: string;
+  duration_ms: number;
 }
 
 export interface ReadTryLogs extends EventTask {
@@ -392,7 +403,7 @@ export function tryFinished(finished: FinishedTry): TenportEventBody {
 }
 
 export function tryCallMade(made: MadeTryCall): TenportEventBody {
-  const { project, task, sha, method, path, body, status } = made;
+  const { project, task, sha, method, path, body, status, started_at, duration_ms } = made;
   const answer = limitAnswer(made.answer);
   return {
     type: TENPORT_EVENT.tryCallMade,
@@ -404,15 +415,28 @@ export function tryCallMade(made: MadeTryCall): TenportEventBody {
     body,
     status,
     answer: answer.value,
+    started_at,
+    duration_ms,
     ...truncatedField(answer.truncated),
   };
 }
 
 export function tryDbQueried(queried: QueriedTryDb): TenportEventBody {
-  const { project, task, sha, sql } = queried;
+  const { project, task, sha, sql, error, started_at, duration_ms } = queried;
   const rows = limitItems(queried.rows);
   const type = TENPORT_EVENT.tryDbQueried;
-  return { type, project, task, sha, sql, rows: rows.value, ...truncatedField(rows.truncated) };
+  const errorField = error === null ? {} : { error };
+  const fields = {
+    project,
+    task,
+    sha,
+    sql,
+    rows: rows.value,
+    ...errorField,
+    started_at,
+    duration_ms,
+  };
+  return { type, ...fields, ...truncatedField(rows.truncated) };
 }
 
 export function tryLogsRead(read: ReadTryLogs): TenportEventBody {
@@ -523,6 +547,8 @@ const TryRecordSchemaFields = {
   ...TaskEventFields,
   sha: z.string(),
   truncated: z.literal(true).exactOptional(),
+  started_at: z.string().exactOptional(),
+  duration_ms: z.number().exactOptional(),
 };
 
 const SingleShapeEventSchema = z.discriminatedUnion("type", [
@@ -599,6 +625,7 @@ const SingleShapeEventSchema = z.discriminatedUnion("type", [
     type: z.literal(TENPORT_EVENT.tryDbQueried),
     sql: z.string(),
     rows: z.array(z.unknown()),
+    error: z.string().exactOptional(),
   }),
   z.object({
     ...TryRecordSchemaFields,
@@ -729,6 +756,7 @@ export interface FoldedState {
   runtimeFailures: RuntimeFailure[];
   tryRunsSinceGate: TryRun[];
   scenarioReportsSinceGate: ScenarioReport[];
+  tryRecordTimesSinceGate: string[];
   runtimeFailuresSinceGate: RuntimeFailure[];
   reviews: Review[];
   gates: string[];
@@ -754,6 +782,7 @@ const EMPTY_STATE: FoldedState = {
   runtimeFailures: [],
   tryRunsSinceGate: [],
   scenarioReportsSinceGate: [],
+  tryRecordTimesSinceGate: [],
   runtimeFailuresSinceGate: [],
   reviews: [],
   gates: [],
@@ -807,6 +836,9 @@ function foldEvent(state: FoldedState, event: TenportEvent): FoldedState {
       return { ...state, tryRecord: tryRecordOf(event) };
     case TENPORT_EVENT.tryFinished:
       return withTryRun(state, tryRunOf(event));
+    case TENPORT_EVENT.tryCallMade:
+    case TENPORT_EVENT.tryDbQueried:
+      return withTryRecordTime(state, event.started_at);
     case TENPORT_EVENT.tryScenarioFinished:
       return {
         ...state,
@@ -839,6 +871,7 @@ type SinceGate = Pick<
   | "pullRequestSinceGate"
   | "tryRunsSinceGate"
   | "scenarioReportsSinceGate"
+  | "tryRecordTimesSinceGate"
   | "runtimeFailuresSinceGate"
   | "fullCheckSinceGate"
 >;
@@ -849,9 +882,16 @@ function sinceGateCleared(): SinceGate {
     pullRequestSinceGate: false,
     tryRunsSinceGate: [],
     scenarioReportsSinceGate: [],
+    tryRecordTimesSinceGate: [],
     runtimeFailuresSinceGate: [],
     fullCheckSinceGate: null,
   };
+}
+
+function withTryRecordTime(state: FoldedState, startedAt: string | undefined): FoldedState {
+  if (startedAt === undefined) return state;
+  const times = [...state.tryRecordTimesSinceGate, startedAt];
+  return { ...state, tryRecordTimesSinceGate: times };
 }
 
 function withTryRun(state: FoldedState, run: TryRun): FoldedState {

@@ -189,21 +189,9 @@ export interface TryShowResult {
   task: string;
   scenarios: string[];
   address: string;
+  sidecar: string;
   database: TryDatabase | null;
   guide: string | null;
-}
-
-export interface TryDbResult {
-  ok: true;
-  task: string;
-  rows: unknown[];
-}
-
-export interface TryCallResult {
-  ok: true;
-  task: string;
-  status: number;
-  answer: unknown;
 }
 
 export interface TryLogsResult {

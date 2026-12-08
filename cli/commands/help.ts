@@ -133,43 +133,41 @@ write <id>      --scenario S, once for each scenario: writes try.written { scena
                 --none --reason R, both required: writes try.written { none, reason }
                 Give one of the two forms, never both (usage, exit 2).
 show <id>       Prints what the try agent needs; it needs a gate.passed (else no-gate).
-call <id> METHOD PATH
-                [--body B] [--header "Name: value"]...: sends the request to the address
-                and writes try.call_made { sha, method, path, body, status, answer }. METHOD
-                is upper case, PATH starts with /. A project that does not answer is try-call.
-db <id>         --sql S: copies the folder of the try database out of its service
-                (docker compose cp) and runs S on the copy, read only. Needs try.database
-                in tenbox.yaml (else no-try-database); a failed query is try-db. Writes
-                try.db_queried { sha, sql, rows }.
 logs <id>       [--since T]: the log lines of the running project (docker compose logs);
                 --since takes what docker takes, such as 2m or a timestamp. Writes
                 try.logs_read { sha, since, lines }.
 scenario <id> <number>
-                [--error E]...: the report of one scenario, 1 for the first. Writes
-                try.scenario_finished { sha, scenario, text, ok, errors }.
+                [--error E]...: the report of one scenario, 1 for the first. First sends
+                the new records of the try sidecar, then writes try.scenario_finished
+                { sha, scenario, text, ok, errors }. A sidecar that gives no records is
+                try-records.
 done <id>       [--error E]..., only for an error outside every scenario. Needs a report of
                 each scenario (else unreported-scenarios). Writes try.finished { sha, ok,
-                errors } (once for a sha) with the errors of the last report of each
+                errors } (once for a sha), after the records left in the try sidecar,
+                with the errors of the last report of each
                 scenario, runs docker compose -p tenbox-<project>-<id> down, then does what
                 tenbox next does.
 
-A record (try.call_made, try.db_queried, try.logs_read) keeps at most 50 rows or lines and
-64 KiB; a record that was cut has truncated: true. The command still prints all of it.
+The try sidecar stands in front of the project: the agent calls the address with curl and sends
+SQL to <sidecar>/db, and the sidecar records each call (try.call_made { sha, method, path, body,
+status, answer, started_at, duration_ms }) and each query (try.db_queried { sha, sql, rows,
+error, started_at, duration_ms }). A record (also try.logs_read) keeps at most 50 rows or lines
+and 64 KiB; a record that was cut has truncated: true. tenbox try logs still prints all of it.
 
 Output of write: { ok, task, event }.
-Output of show: { ok, task, scenarios, address, database, guide }; address is http://localhost:<port> of
-  the first host port that compose.yaml of the last gate.passed publishes; database is the
+Output of show: { ok, task, scenarios, address, sidecar, database, guide }; address is http://localhost:<port> of
+  the first host port that compose.yaml of the last gate.passed publishes; sidecar is the address
+  of the try sidecar's own paths (docker compose port); database is the
   try.database of tenbox.yaml ({ service, path }, the path of a SQLite file) or null; guide is
   the text of docs/try.md of the last gate.passed, the Try guide of the project, or null.
-Output of call: { ok, task, status, answer }; answer is the body as JSON, or as text.
-Output of db: { ok, task, rows }, one object for each row.
 Output of logs: { ok, task, lines }.
 Output of scenario: { ok, task, event }.
 Output of done: the output of tenbox next.
 
 With scenarios, the check run builds the image <project>:<sha> after a green full check, and
 tenbox next, for the step try, starts the project from compose.yaml with docker compose
--p tenbox-<project>-<id> up -d --wait (the image in place of build) and then the try agent in an
+-p tenbox-<project>-<id> up -d --wait (the image in place of build, and the try sidecar on the
+network of the service that publishes the address) and then the try agent in an
 empty temporary directory. compose.yaml may only have the service keys image, build, environment,
 ports, healthcheck and depends_on, and a service must publish a host port; else it is
 compose-unsupported.

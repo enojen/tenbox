@@ -5,7 +5,9 @@ import {
   composeBackingServices,
   composeOf,
   composeProjectName,
-  composeWithImage,
+  frontServiceName,
+  TRY_SIDECAR,
+  tryCompose,
   tryImage,
 } from "./compose.ts";
 import { taskId } from "./ids.ts";
@@ -39,16 +41,72 @@ test("a key outside the subset gives compose-unsupported, with the key in the me
   expect(() => composeOf(topLevel)).toThrow("volumes");
 });
 
-test("the image replaces build, and a service with an image keeps it", () => {
-  const compose = composeWithImage(composeOf(supported), "demo:abc");
+const sidecarImage = "sidecar:1";
+
+test("the Try compose puts the image in place of build and keeps a service with an image", () => {
+  const compose = tryCompose({
+    compose: composeOf(supported),
+    image: "demo:abc",
+    sidecarImage,
+    database: null,
+  });
   expect(compose.services.api).toEqual({
     image: "demo:abc",
     environment: { PORT: "3000" },
-    ports: ["8080:3000"],
+    ports: ["8080:7700", "127.0.0.1::7701"],
     healthcheck: { test: ["CMD", "true"] },
     depends_on: ["db"],
   });
   expect(compose.services.db).toEqual({ image: "postgres:17" });
+  expect(compose.volumes).toBeUndefined();
+});
+
+test("the try sidecar joins the network of the project and passes the calls on to its container port", () => {
+  const compose = tryCompose({
+    compose: composeOf(supported),
+    image: "demo:abc",
+    sidecarImage,
+    database: null,
+  });
+  expect(compose.services[TRY_SIDECAR.service]).toEqual({
+    image: "sidecar:1",
+    network_mode: "service:api",
+    command: [
+      "--proxy-listen",
+      "0.0.0.0:7700",
+      "--listen",
+      "0.0.0.0:7701",
+      "--project",
+      "127.0.0.1:3000",
+    ],
+  });
+});
+
+test("the project keeps its other published ports, and the proxied one goes through the try sidecar", () => {
+  const compose = composeOf({
+    services: { api: { build: ".", ports: [9229, "8080:3000", "9090:9090"] } },
+  });
+  const tried = tryCompose({ compose, image: "demo:abc", sidecarImage, database: null });
+  expect(tried.services.api?.ports).toEqual(["8080:7700", "127.0.0.1::7701", 9229, "9090:9090"]);
+});
+
+test("a Try database is a volume of its service, read only in the try sidecar", () => {
+  const database = { service: "api", path: "/data/demo.db" };
+  const tried = tryCompose({
+    compose: composeOf(supported),
+    image: "demo:abc",
+    sidecarImage,
+    database,
+  });
+  expect(tried.services.api?.volumes).toEqual(["try-database:/data"]);
+  const sidecar = tried.services[TRY_SIDECAR.service];
+  expect(sidecar?.volumes).toEqual(["try-database:/data:ro"]);
+  expect(sidecar?.command?.slice(-2)).toEqual(["--database", "sqlite:///data/demo.db"]);
+  expect(tried.volumes).toEqual({ "try-database": {} });
+});
+
+test("the front service is the service with build that publishes a host port", () => {
+  expect(frontServiceName(composeOf(supported))).toBe("api");
 });
 
 test("the address is localhost with the first published host port of the service with build", () => {
