@@ -346,7 +346,7 @@ worktree), runs the manifest setup there, runs the full checks there as tenbox c
 writes the event check.finished { tier: full, sha, ok, summary, output }, removes the clone and then
 does what tenbox next does. When the full checks are green and the last try.written has
 scenarios, it first runs docker build -t <project>:<sha> . in the clone. A failure of the clone,
-of the setup or of the build writes a red check.finished with the reason in summary. A red check.finished also has output: the last 200 lines of each failed check, at most 32 KB in all; a green one has none. tenbox done and tenbox next start it in the background for the
+of the setup or of the build writes a red check.finished with the reason in summary. A red check.finished also has output: the last 200 lines of each failed check under a line check <name>: exit <code>, at most 32 KB in all; a green one has none. tenbox done and tenbox next start it in the background for the
 step check, with its output in <task dir>/check-run-<sha>.log.
 
 Flags:

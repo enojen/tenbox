@@ -325,7 +325,7 @@ test("the next step after a red full check shows its output after the summary", 
     tier: "full",
     ok: false,
     summary: "e2e: failed with exit 1",
-    output: "e2e:\nExpected 1, got 2",
+    output: "check e2e: exit 1\nExpected 1, got 2",
   };
   const gated: FoldedState = {
     ...empty,
@@ -345,6 +345,6 @@ test("the next step after a red full check shows its output after the summary", 
     hasFullChecks: true,
   });
   expect(context).toContain(
-    `fix the failed full check at ${head} first: e2e: failed with exit 1\ne2e:\nExpected 1, got 2`,
+    `fix the failed full check at ${head} first: e2e: failed with exit 1\ncheck e2e: exit 1\nExpected 1, got 2`,
   );
 });

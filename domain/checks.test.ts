@@ -35,22 +35,24 @@ const lines = (count: number, prefix = "line") =>
   Array.from({ length: count }, (_, at) => `${prefix} ${at + 1}`).join("\n");
 
 test("the output of a failed check is its last 200 lines, under its name", () => {
-  const output = failedOutput([{ name: "unit", text: lines(250) }]);
-  expect(output).toStartWith("unit:\nline 51\n");
+  const output = failedOutput([{ name: "unit", exit_code: 1, text: lines(250) }]);
+  expect(output).toStartWith("check unit: exit 1\nline 51\n");
   expect(output).toEndWith("line 250");
   expect(output).not.toContain("line 50\n");
 });
 
 test("a short output stays whole, and each failed check has its own part", () => {
   const output = failedOutput([
-    { name: "lint", text: "a\nb" },
-    { name: "unit", text: "c" },
+    { name: "lint", exit_code: 1, text: "a\nb" },
+    { name: "unit", exit_code: 3, text: "c" },
   ]);
-  expect(output).toBe("lint:\na\nb\n\nunit:\nc");
+  expect(output).toBe("check lint: exit 1\na\nb\n\ncheck unit: exit 3\nc");
 });
 
 test("the whole output is at most 32 KB: the end stays", () => {
-  const output = failedOutput([{ name: "unit", text: `${"x".repeat(100_000)}\nthe end` }]);
+  const output = failedOutput([
+    { name: "unit", exit_code: 1, text: `${"x".repeat(100_000)}\nthe end` },
+  ]);
   expect(new TextEncoder().encode(output).length).toBeLessThanOrEqual(32 * 1024);
   expect(output).toEndWith("the end");
 });

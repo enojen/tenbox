@@ -636,9 +636,9 @@ test("the last check keeps the output of a check.finished", () => {
     tier: "full",
     ok: false,
     summary: "e2e: failed",
-    output: "e2e:\nboom",
+    output: "check e2e: exit 3\nboom",
   });
   const state = foldEvents([...readyEvents, logged(full)]);
-  expect(state.lastCheck).toMatchObject({ output: "e2e:\nboom" });
+  expect(state.lastCheck).toMatchObject({ output: "check e2e: exit 3\nboom" });
   expect(state.lastFastCheck).not.toHaveProperty("output");
 });

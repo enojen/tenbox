@@ -113,7 +113,7 @@ describe("tenbox check-run", () => {
 
     const [red] = await finishedChecks();
     const output = red !== undefined && "output" in red ? String(red.output) : "";
-    expect(output).toStartWith("e2e:\n");
+    expect(output).toStartWith("check e2e: exit 3\n");
     expect(output).toContain("boom");
     expect(output).not.toContain("\n10\n");
     expect(output).not.toContain("fine");

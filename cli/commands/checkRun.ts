@@ -79,7 +79,7 @@ async function withOutput(run: TierRun, result: CheckResult): Promise<FinishedRe
 
 async function readText(run: TierRun, check: CheckOutcome): Promise<FailedCheckText> {
   const text = await files.read(path.join(run.taskWorktree, check.log));
-  return { name: check.name, text: text ?? "" };
+  return { name: check.name, exit_code: check.exit_code, text: text ?? "" };
 }
 
 async function collectWithBackingServices(run: TierRun): Promise<CheckResult> {
