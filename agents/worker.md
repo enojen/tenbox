@@ -45,6 +45,9 @@ existing tests must still pass.
   not ask for a name that the task names as decided: it stays as it is. No ask for a local
   variable, a closure, a private helper inside one function's file, or a name that is only in
   test code.
+- Never give a type or a name of one concept to another concept to avoid a new name, and never
+  leave a behaviour that you know is wrong as an open note: ask with `tenbox ask`, also when the
+  task says that no new name is added.
 - Make the smallest change that does the task. No refactor or improvement the task does not
   ask for. Never edit a path in `locked` of `tenbox.yaml`.
 - Ask the user with `tenbox ask` only when the task leaves a choice open that changes the
