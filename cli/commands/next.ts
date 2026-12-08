@@ -84,10 +84,7 @@ async function agentRuns(next: NextStepOf): Promise<boolean> {
   if (!startsAgent(step)) return false;
   const { task, taskWorktree } = input;
   const tryWorktree = tryDir(env().tenboxHome, task.project, task.task);
-  const targets = [
-    { id: task.task, taskWorktree },
-    { id: task.task, taskWorktree: tryWorktree },
-  ];
+  const targets = [{ dir: taskWorktree }, { dir: tryWorktree }];
   return await sessions.anyRunning(
     next.ignoring === undefined ? { targets } : { targets, ignoring: next.ignoring },
   );
@@ -167,7 +164,7 @@ async function startTry(input: StepInput): Promise<SessionStartInfo> {
     name: trySessionName(manifest.names, task.task),
     prompt: tryPrompt({ task: task.task, address }),
   };
-  return await sessions.start({ target: { id: task.task, taskWorktree: tryDir }, start });
+  return await sessions.start({ target: { dir: tryDir }, start });
 }
 
 export async function worktreeHasFullChecks(taskWorktree: string): Promise<boolean> {
@@ -183,8 +180,8 @@ export function workerStart(input: WorktreeTask): ClaudeStart {
 }
 
 async function startSession(input: StepInput, skipped: boolean): Promise<SessionStartInfo> {
-  const { taskWorktree, task } = input;
+  const { taskWorktree } = input;
   const start = workerStart(input);
   if (skipped) return { session: start.name, state: SESSION_START_STATE.skipped };
-  return await sessions.start({ target: { id: task.task, taskWorktree }, start });
+  return await sessions.start({ target: { dir: taskWorktree }, start });
 }

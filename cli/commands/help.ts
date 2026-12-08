@@ -204,11 +204,18 @@ Example:
   tenbox task show TEN-301
   tenbox task new --project tenbox --title "Cancel a booking" --description "..." --lane thin-tenbox --phase 2`,
 
-  lane: `Opens a lane in Tenport, or prints what it holds. A lane is one long piece of work: its goal,
-its phases in order and their tasks, and its last handoff. Tenbox keeps no lane data.
+  lane: `Opens a lane in Tenport, starts its session, or prints what it holds. A lane is one long
+piece of work: its goal, its phases in order and their tasks, and its last handoff. Tenbox keeps
+no lane data.
 
 open <lane>     writes lane.opened and makes the lane dir <TENBOX_HOME>/lanes/<lane>; the lane id
                 takes a-z, 0-9 and -, and Tenport refuses one that exists (HTTP 409)
+start <lane>    makes the lane dir when it is missing, clones the repo of each project of the
+                lane's tasks into it (the repo of GET /projects, with gh repo clone, as
+                <lane dir>/<project name>) or pulls the clone that exists, then starts the lane
+                session: claude --bg in the lane dir with the Tenbox plugin, named lane-<lane>,
+                with the prompt /tenbox:lane <lane>; a background session in the lane dir is
+                kept (exists), so the same command continues a lane after a handoff
 show <lane>     reads GET /lanes/<lane> and the lane events
 
 Flags:
@@ -216,12 +223,16 @@ Flags:
   --organization O  the organization of the lane; needed when you are in more than one
 
 Output: open { ok, organization, lane, goal, lane_dir }
+  start { ok, organization, lane, lane_dir, clones, agent }: each clone is
+  { project, repo, dir, state } with the state cloned or pulled; agent is { session, state }
+  with the state started, exists or unavailable.
   show { ok, organization, lane, goal, opened_at, phases, handoff }: each phase is
   { phase, name, done_when, state, evidence, tasks }, each task { project, task, state };
   handoff is the last one, or null.
 
 Example:
   tenbox lane open thin-tenbox --goal "Tenbox gets thin: the tracker moves to Tenport"
+  tenbox lane start thin-tenbox
   tenbox lane show thin-tenbox`,
 
   phase: `Plans, starts or finishes a phase of a lane. A phase is one part of a lane, in order.

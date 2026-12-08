@@ -30,8 +30,11 @@ export interface SessionStartInfo {
 }
 
 export interface SessionTarget {
+  dir: string;
+}
+
+interface AttachTarget extends SessionTarget {
   id: TaskId;
-  taskWorktree: string;
 }
 
 interface SessionStartInput {
@@ -68,7 +71,7 @@ async function anyRunning(query: RunningQuery): Promise<boolean> {
 }
 
 async function findBackground(target: SessionTarget): Promise<BackgroundSession[]> {
-  const exists = await files.isDir(target.taskWorktree);
+  const exists = await files.isDir(target.dir);
   if (!exists) return [];
   const claudeRun = await findRun(target);
   if (claudeRun === null) return [];
@@ -86,7 +89,7 @@ async function start(input: SessionStartInput): Promise<SessionStartInfo> {
   return logStart(session, SESSION_START_STATE.started, `session ${session} started`);
 }
 
-async function attach(target: SessionTarget): Promise<string> {
+async function attach(target: AttachTarget): Promise<string> {
   const claudeRun = await getRun(target);
   const found = await claude.listBackground(claudeRun);
   const newest = [...found].sort(byStart).at(-1);
@@ -96,7 +99,7 @@ async function attach(target: SessionTarget): Promise<string> {
 }
 
 async function stop(target: SessionTarget): Promise<SessionStopState> {
-  const exists = await files.isDir(target.taskWorktree);
+  const exists = await files.isDir(target.dir);
   if (!exists) return SESSION_STOP_STATE.skipped;
   const claudeRun = await findRun(target);
   if (claudeRun === null) return SESSION_STOP_STATE.skipped;
@@ -113,7 +116,7 @@ async function stopAll(claudeRun: ClaudeRun): Promise<BackgroundSession[]> {
 async function findRun(target: SessionTarget): Promise<ClaudeRun | null> {
   const binary = claude.find();
   if (binary === null) return null;
-  const cwd = await files.realPath(target.taskWorktree);
+  const cwd = await files.realPath(target.dir);
   return { claude: binary, cwd };
 }
 

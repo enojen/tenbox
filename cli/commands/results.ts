@@ -1,7 +1,7 @@
 import type { Agent } from "../../domain/agents.ts";
 import type { FailedState } from "../../domain/errors/index.ts";
 import type { GateGap, NextStep, OpenCard, TenportEvent } from "../../domain/events.ts";
-import type { FoldedLane, Handoff, PhaseState } from "../../domain/lanes.ts";
+import type { FoldedLane, Handoff, LaneClone, PhaseState } from "../../domain/lanes.ts";
 import type { TryDatabase } from "../../domain/manifests.ts";
 import type { SessionStartInfo, SessionStopState } from "../application/sessions.ts";
 import type { SetupResult } from "../application/setups.ts";
@@ -227,6 +227,15 @@ export interface LaneOpenResult {
   lane: string;
   goal: string;
   lane_dir: string;
+}
+
+export interface LaneStartResult {
+  ok: true;
+  organization: string;
+  lane: string;
+  lane_dir: string;
+  clones: LaneClone[];
+  agent: SessionStartInfo;
 }
 
 export interface LaneShowResult extends Omit<FoldedLane, "id"> {

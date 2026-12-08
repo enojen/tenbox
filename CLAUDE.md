@@ -18,7 +18,7 @@ is being built; read its "Log" first.
 What exists now: the commands `start` (worktree, task dir, setup, `claude --bg` with the Tenbox
 plugin, the agent `tenbox:worker` and the prompt `/tenbox:tenbox <id>`), `check`, `check-run`, `close` (the
 cleanup), `attach`, `record`, `proof`, `try write`, `try show`, `try db`, `try logs`, `try call`, `try scenario`, `try done`, `hook session-start`, `hook session-end`, `hook subagent-stop`, `hook stop`, `hook pre-tool-use`, `status`,
-`ask`, `answer`, `task show`, `task new`, `lane open`, `lane show`, `phase plan|start|finish`, `handoff`, `pr`, `done`, `next`, `agent add`, `agent login` and `report`; the Tenport events
+`ask`, `answer`, `task show`, `task new`, `lane open`, `lane start`, `lane show`, `phase plan|start|finish`, `handoff`, `pr`, `done`, `next`, `agent add`, `agent login` and `report`; the Tenport events
 `task.started`, `check.finished`, `task.closed`, `session.started`, `session.stopped`, `intent.written`,
 `decision.made`, `note.added`, `proof.recorded`, `try.written`, `try.finished`, the Try records (`try.call_made`, `try.db_queried`, `try.logs_read`, `try.scenario_finished`), `runtime.failed`, `card.opened`, `card.answered`, `review.finished` and
 `gate.passed`, in the event log and sent to Tenport; the lane events (`lane.opened`, `lane.phase_planned`,
@@ -95,7 +95,9 @@ One name per concept, in code, docs, prompts and JSON. Code names in brackets.
 | organization | An organization of Tenport, `o-k3x9qa`; a lane belongs to one. A lane command takes `--organization`, else the one organization of `GET /me` (`pickOrganization`, `organizations`). |
 | lane | One long piece of work in Tenport: its goal, its phases in order, the tasks of each phase and its handoffs. Tenbox keeps no lane data and sends the lane events (`lane.*`) to Tenport at once, with no event log and no outbox (`Lane`, `FoldedLane`, `LaneEventBody`, `lanes`). |
 | lane id | The short name the user gives a lane, `thin-tenbox`: a-z, 0-9 and `-` (`LaneId`). |
-| lane dir | `<TENBOX_HOME>/lanes/<lane id>`, the empty directory of one lane; `tenbox lane open` makes it, `tenbox handoff` reads the lane from it (`laneDir`, `laneOfDir`). |
+| lane dir | `<TENBOX_HOME>/lanes/<lane id>`, the directory of one lane: it holds only the lane clones; `tenbox lane open` makes it, `tenbox lane start` makes it when it is missing and starts the lane session in it, `tenbox handoff` reads the lane from it (`laneDir`, `laneOfDir`). |
+| lane clone | A clone of the repo of one project of the lane's tasks in the lane dir, `<lane dir>/<project name>`, from the `repo` of `GET /projects`; `tenbox lane start` clones it with `gh repo clone`, or pulls it when it exists. The lane session reads code there and never changes it: a task changes code in its task worktree (`LaneClone`, `laneCloneDir`, `ensureClones`). |
+| lane session | The background Claude Code session of one lane, `claude --bg` in the lane dir with the Tenbox plugin, named `lane-<lane id>`, with the prompt `/tenbox:lane <lane id>`; `tenbox lane start` starts it, or keeps the one that runs (`laneSessionName`, `LANE_PROMPT_COMMAND`). |
 | phase | One part of a lane, by its number in the lane, with a name, a "done when" text and a state (`planned`, `started`, `finished`); it has no task or many. "step" stays the name of a chain step, never a phase (`PHASE_STATE`, `nextPhase`). |
 | handoff | What a session writes for the session that continues a lane: `summary`, `next`, `traps`, `open_questions`; `tenbox handoff` sends `lane.handoff_written`, and `tenbox lane show` prints the last one (`Handoff`, `lastHandoff`). |
 | outbox | `outbox/<event id>.json` in the project home: one file per Tenport event, written before the send and removed when Tenport takes it; each send sends every file oldest first and stops at the first that fails; a 409 counts as sent, and a 400 or a file that is not JSON is dropped (`outboxDir`). |
@@ -160,7 +162,7 @@ The roles carry the general code shape rules (`agents/worker.md`). For this repo
 
 ```
 domain/     pure code: ids, manifest schema, agents, checks, projects, Tenport events
-            (events.ts), lanes.ts (the lane events, the lane dir), organizations.ts, reports, compose.ts (the Try compose file, the image and the compose project names), worktrees.ts (names of task worktrees and their
+            (events.ts), lanes.ts (the lane events, the lane dir, the lane clones), organizations.ts, reports, compose.ts (the Try compose file, the image and the compose project names), worktrees.ts (names of task worktrees and their
             branches), sessions.ts (session names, the input and the text of the SessionStart hook), taskDirs.ts (the paths of a task dir), utils.ts, errors/ (`index.ts`:
             `TenboxError`; one file per concept: agents, checks, events, git, lanes, manifests,
             organizations, reports,

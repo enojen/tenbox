@@ -29,6 +29,7 @@ export const git = {
   isMerged,
   isAncestor,
   pull,
+  pullCurrentBranch,
   remoteBranchExists,
   findRemoteUrl,
   deleteRemoteBranch,
@@ -145,6 +146,10 @@ async function isAncestor(dir: string, commit: string, ref: string): Promise<boo
 
 async function pull(dir: string, base: string): Promise<void> {
   await run(["pull", "--quiet", "--ff-only", "origin", base], dir);
+}
+
+async function pullCurrentBranch(dir: string): Promise<void> {
+  await run(["pull", "--quiet", "--ff-only"], dir);
 }
 
 function findRemoteUrl(dir: string): Promise<string | null> {

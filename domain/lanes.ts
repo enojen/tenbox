@@ -1,7 +1,8 @@
 import path from "node:path";
 import { z } from "zod";
-import { noPhaseError, phaseFinishedError } from "./errors/lanes.ts";
+import { noPhaseError, phaseFinishedError, unknownLaneProjectError } from "./errors/lanes.ts";
 import { isLaneId, type LaneId, laneId, type ProjectId, type TaskId } from "./ids.ts";
+import type { TenportProject } from "./projects.ts";
 
 const LANE_EVENT = {
   laneOpened: "lane.opened",
@@ -175,6 +176,15 @@ export function openPhase(lane: Lane, phase: number): Phase {
   return found;
 }
 
+export function laneProjects(lane: Lane, projects: TenportProject[]): TenportProject[] {
+  const ids = new Set(lane.phases.flatMap((phase) => phase.tasks.map((task) => task.project)));
+  return [...ids].map((id) => {
+    const found = projects.find((project) => project.id === id);
+    if (found === undefined) throw unknownLaneProjectError(id);
+    return found;
+  });
+}
+
 const StoredLaneEventSchema = z.looseObject({ position: z.number(), type: z.string() });
 
 export const StoredLaneEventsSchema = z.array(StoredLaneEventSchema);
@@ -208,4 +218,19 @@ export function laneOfDir(tenboxHome: string, dir: string): LaneId | null {
   const name = path.basename(dir);
   if (path.dirname(dir) !== lanesDir(tenboxHome) || !isLaneId(name)) return null;
   return laneId(name);
+}
+
+export function laneCloneDir(laneDir: string, projectName: string): string {
+  return path.join(laneDir, projectName);
+}
+
+export const LANE_CLONE_STATE = { cloned: "cloned", pulled: "pulled" } as const;
+
+type LaneCloneState = (typeof LANE_CLONE_STATE)[keyof typeof LANE_CLONE_STATE];
+
+export interface LaneClone {
+  project: ProjectId;
+  repo: string;
+  dir: string;
+  state: LaneCloneState;
 }
