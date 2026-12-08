@@ -181,6 +181,7 @@ export interface AnswerResult {
   task: string;
   card: string;
   agent: SessionStartInfo;
+  run?: string;
 }
 
 export interface TryShowResult {
