@@ -319,7 +319,7 @@ A lane is one long piece of work: its goal, its phases in order, the tasks of ea
 its handoffs. It lives in Tenport; Tenbox keeps no lane data, only the lane dir
 `<TENBOX_HOME>/lanes/<organization>/<lane>`, the directory of the lane that `tenbox lane open` makes,
 `tenbox handoff` reads its lane from and `tenbox lane start` fills with the lane clones, one
-clone of the repo of each project of the lane's tasks, and starts the lane session in. A lane belongs to an organization of Tenport, and the path of the lane dir names it: `tenbox handoff` and the `SessionStart` hook, run in a lane dir, read the organization from there. Each other lane
+clone of the repo of each project of the lane's tasks, and starts the lane session in. A lane session starts no task chain: the lane dir and the lane clones are not task worktrees (a lane clone has no `.tenbox`), so the `SessionEnd` and `Stop` hooks write no event and start no step there, also after a handoff. A lane belongs to an organization of Tenport, and the path of the lane dir names it: `tenbox handoff` and the `SessionStart` hook, run in a lane dir, read the organization from there. Each other lane
 command takes `--organization O`; without it, Tenbox reads `GET /me` and uses your one
 organization, fails with `organization-needed` (exit 1, `details` `{ organizations }`) when you
 are a member of more than one, and with `no-organization` when of none. An `--organization` you
