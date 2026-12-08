@@ -1083,11 +1083,15 @@ export function gateGaps(input: GateInput): GateGap[] {
     [GATE_GAP.proof, unprovedBehaviours(state).length > 0],
     [GATE_GAP.cleanWorktree, !clean],
     [GATE_GAP.fastCheck, !isGreenFastCheckAt(state.lastFastCheck, head)],
-    [GATE_GAP.review, !state.reviewSinceGate],
+    [GATE_GAP.review, !state.reviewSinceGate && !hasReviewAt(state.reviews, head)],
     [GATE_GAP.try, state.tryRecord === null],
     [GATE_GAP.note, state.lastNote === null],
   ];
   return open.filter(([, missing]) => missing).map(([gap]) => gap);
+}
+
+function hasReviewAt(reviews: Review[], head: string): boolean {
+  return reviews.some((review) => review.sha === head);
 }
 
 function isGreenFastCheckAt(check: LastCheck | null, head: string): boolean {

@@ -340,6 +340,24 @@ test("a full check after a green fast check at HEAD is the last check, and the f
 
 test("a gate.passed takes the review away: the next gate needs a new review.finished", () => {
   const gated = foldEvents([...readyEvents, gate]);
+  expect(gateGaps({ state: gated, head: "new-commit", clean: true })).toEqual([
+    "fast-check",
+    "review",
+  ]);
+});
+
+test("after a gate.passed a review of the same HEAD still counts: no change, no new review", () => {
+  const reviewed = { ...review, sha };
+  const gated = foldEvents([...readyEvents.filter((e) => e !== review), reviewed, gate]);
+  expect(gateGaps({ state: gated, head: sha, clean: true })).toEqual([]);
+  expect(gateGaps({ state: gated, head: "new-commit", clean: true })).toEqual([
+    "fast-check",
+    "review",
+  ]);
+});
+
+test("after a gate.passed a review with no sha does not count", () => {
+  const gated = foldEvents([...readyEvents, gate]);
   expect(gateGaps({ state: gated, head: sha, clean: true })).toEqual(["review"]);
 });
 

@@ -54,9 +54,11 @@ Else work in this order:
    task id. Fix each item that is a real bug or a missing or fake proof, with its proof as
    in step 2, and run the fast checks again. Then call the reviewer once more, with the
    items of the first review and the commit before your fixes in the prompt, so that it
-   reads only the fix commits. Never call it a third time. New words and findings are not
-   items: do not fix them; they go into the PR. A hook writes `review.finished` from the
-   reviewer's answer: do not write it yourself.
+   reads only the fix commits. Never call it a third time before the next gate: after a
+   `gate.passed` the count starts again. When HEAD is the commit of the last review (a red
+   full check with no change), do not call it: the gate counts that review. New words and
+   findings are not items: do not fix them; they go into the PR. A hook writes
+   `review.finished` from the reviewer's answer: do not write it yourself.
 6. **Try.** When the task changes behaviour that the running project shows over HTTP, write the
    scenarios, one sentence each, in plain words: `tenbox try write <id> --scenario S...`. A
    scenario names the call, the answer it expects and, when the task changes them, the rows or
