@@ -5,8 +5,8 @@ import { taskDirLink } from "../../domain/taskDirs.ts";
 import { events } from "../application/events.ts";
 import { sessions } from "../application/sessions.ts";
 import { answerClusterCard } from "./answerCluster.ts";
-import { findClusterTask } from "./nextCluster.ts";
 import { workerStart, worktreeHasFullChecks } from "./next.ts";
+import { findClusterTask } from "./nextCluster.ts";
 import { getWorktreeTask } from "./record.ts";
 import type { AnswerResult } from "./results.ts";
 
