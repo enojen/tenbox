@@ -45,8 +45,9 @@ reads the task from Tenport (`GET /tasks/{task}`), for `tenbox task show` and th
 - Every CLI command prints JSON on stdout; human text goes to stderr.
 - The repo root is a Claude Code plugin named `tenbox`: `.claude-plugin/plugin.json` (no
   version), `.claude-plugin/marketplace.json`, the roles in `agents/` (Markdown with
-  frontmatter; plugin agents ignore `permissionMode`, `hooks` and `mcpServers`), the skill
-  `skills/tenbox/SKILL.md` and `hooks/hooks.json`. Its names are namespaced: `/tenbox:tenbox`,
+  frontmatter; plugin agents ignore `permissionMode`, `hooks` and `mcpServers`), the skills
+  `skills/tenbox/SKILL.md`, `skills/lane/SKILL.md` and `skills/handoff/SKILL.md`, and
+  `hooks/hooks.json`. Its names are namespaced: `/tenbox:tenbox`, `/tenbox:lane`, `/tenbox:handoff`,
   `tenbox:worker`, `tenbox:reviewer`. Check them against the current Claude Code docs, not memory.
 - Every project runs the tenbox of the main checkout of this repo (`bun link`). Keep the main checkout on `main` and work only in task worktrees.
 - `README.md` stays short: what Tenbox is, why, and how to start. A feature, a command or a
@@ -181,7 +182,8 @@ cli/        tenbox CLI, entry cli/main.ts; cli/args.ts reads the command line
                 layers test
 .claude-plugin/  plugin.json and marketplace.json: the repo root is the Claude Code plugin `tenbox`
 agents/     worker.md, reviewer.md, try.md: the agents of the plugin
-skills/     tenbox/SKILL.md: when and how a session in any project uses tenbox
+skills/     tenbox/SKILL.md: when and how a session in any project uses tenbox; lane/SKILL.md and
+            handoff/SKILL.md: the lane session and its handoff
 hooks/      hooks.json: SessionStart, SessionEnd, SubagentStop of tenbox:reviewer, Stop and PreToolUse of Bash, each `tenbox hook <name>`
 rules/      Biome GritQL plugins of the lint check: rule.grit, bad.ts, good.ts, rule.md;
             rules.test.ts proves each one

@@ -1,0 +1,59 @@
+---
+name: lane
+description: Lead one Tenbox lane, a long piece of work in phases and tasks, from its lane session. Use when a session starts with /tenbox:lane <lane>, or when the user asks where a lane stands, to plan its phases or to add its tasks.
+argument-hint: <lane>
+allowed-tools: Bash(tenbox help *) Bash(tenbox lane show *)
+---
+
+# The lane session
+
+A lane is one long piece of work in Tenport: its goal, its phases in order, the tasks of each
+phase and its handoffs. You are its lane session: `tenbox lane start <lane>` started you in the
+lane dir, `~/.tenbox/lanes/<organization>/<lane>`. The lane id is `$ARGUMENTS`. You lead the
+lane with the user: you plan, you start and finish phases, you add tasks and you follow them.
+The code of a task is built in its task worktree, not here.
+
+## Start
+
+The `SessionStart` hook gives you the lane: its goal, the last handoff, then each phase with its
+state and its tasks. For the same data as JSON, run `tenbox lane show $ARGUMENTS`. Read the
+handoff first: it is what the last session left for you.
+
+Then tell the user where the lane stands, in plain words: the phase that is started, which of
+its tasks are closed and which are open, what the handoff says comes next, and its open
+questions. Ask the open questions before you work on what depends on them.
+
+## Work
+
+- Work on the started phase. Start a planned phase only when the one before it is finished:
+  `tenbox phase start $ARGUMENTS <phase>`.
+- Split new work into phases and tasks, never into a Markdown plan. A phase has a name and a
+  "done when" that a person can check: `tenbox phase plan $ARGUMENTS --name N --done-when D`.
+  A task is one PR: `tenbox task new --project P --title T --description D --lane $ARGUMENTS
+  --phase N`, with P the project name in Tenport. Write the title and the description so that
+  a worker who knows nothing of this session can build the task.
+- A task is built in its task worktree. Ask the user who builds it: a worker session
+  (`tenbox start <id>`, run in the lane clone of its project), or the user with you. Follow a
+  task with `tenbox status <id>`. When its PR is merged, its issue closes and the lane shows the
+  task `closed`.
+- When every task of the phase is closed and its "done when" holds, finish it with the
+  evidence that shows it, such as the merged PRs: `tenbox phase finish $ARGUMENTS <phase>
+  --evidence E`.
+- Ask the user for each decision that is costly to undo or that belongs to the product. Take
+  the other choices alone, and tell the user each one with the alternative you did not take.
+
+## The lane clones
+
+The lane dir holds one clone of the repo of each project of the lane's tasks, named after the
+project. `tenbox lane start` makes them, or pulls them when they exist. Read the code there to
+plan. Never change, commit or push in a lane clone.
+
+## Plain words
+
+At the end of each piece of work, tell the user what you did as to a new teammate: what, why,
+and one example only when it helps.
+
+## When the context gets full
+
+Run `/tenbox:handoff` before the context is full, while you can still write a good handoff.
+The next session continues from it with `tenbox lane start $ARGUMENTS` alone.

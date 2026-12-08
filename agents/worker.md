@@ -33,6 +33,8 @@ existing tests must still pass.
 ## Rules
 
 - Read the project's `CLAUDE.md` first. Its rules win over the rules here.
+- At the end of each piece of work, tell the user what you did as to a new teammate: what,
+  why, and one example only when it helps.
 - Before you write a new function, search the code for one that does the same job and use
   it. Do not copy code; when two places need the same logic, keep it in one place.
 - Use the names of the project glossary for its concepts. Never give one concept a second
