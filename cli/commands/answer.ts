@@ -3,7 +3,12 @@ import { cardAnswered, foldEvents, NEXT_STEP, nextStep, openCard } from "../../d
 import type { TaskId } from "../../domain/ids.ts";
 import { taskDirLink } from "../../domain/taskDirs.ts";
 import { events } from "../application/events.ts";
-import { sessions } from "../application/sessions.ts";
+import {
+  SESSION_START_STATE,
+  type SessionEnsureInput,
+  type SessionStartInfo,
+  sessions,
+} from "../application/sessions.ts";
 import { answerClusterCard } from "./answerCluster.ts";
 import { workerStart, worktreeHasFullChecks } from "./next.ts";
 import { findClusterTask } from "./nextCluster.ts";
@@ -30,10 +35,17 @@ export async function answerCard(input: AnswerInput): Promise<AnswerResult> {
   const state = foldEvents([...logged, answered]);
   const hasFullChecks = await worktreeHasFullChecks(taskWorktree);
   const step = nextStep({ state, hasFullChecks });
-  const agent = await sessions.ensure({
+  const agent = await startWorkerUnlessAsking({
     target: { dir: taskWorktree },
     start: workerStart(worktreeTask),
     enabled: step !== NEXT_STEP.none,
   });
   return { ok: true, task: id, card: open.card, agent };
+}
+
+async function startWorkerUnlessAsking(input: SessionEnsureInput): Promise<SessionStartInfo> {
+  if (!input.enabled) return { session: input.start.name, state: SESSION_START_STATE.skipped };
+  const asking = await sessions.anyRunning({ targets: [input.target] });
+  if (asking) return await sessions.ensure(input);
+  return await sessions.start(input);
 }

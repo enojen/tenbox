@@ -87,13 +87,29 @@ test("answer writes card.answered for the open card and starts a worker when non
 test("answer starts no worker when one runs", async () => {
   await openCard();
   const real = await files.realPath(taskWorktree);
-  await claude.setSessions([{ id: "bg1", cwd: real, kind: "background", startedAt: 1, pid: 11 }]);
+  await claude.setSessions([
+    { id: "bg1", cwd: real, kind: "background", startedAt: 1, pid: 11, status: "busy" },
+  ]);
 
   const answer = await run(["answer", "T-1", "--text", "b"]);
 
   expect(answer.json).toMatchObject({ ok: true, agent: { state: "exists" } });
   const starts = await backgroundStarts();
   expect(starts).toEqual([]);
+});
+
+test("answer starts a worker when the session that asked is idle", async () => {
+  await openCard();
+  const real = await files.realPath(taskWorktree);
+  await claude.setSessions([
+    { id: "bg1", cwd: real, kind: "background", startedAt: 1, pid: 11, status: "idle" },
+  ]);
+
+  const answer = await run(["answer", "T-1", "--text", "b"]);
+
+  expect(answer.json).toMatchObject({ ok: true, agent: { state: "started" } });
+  const starts = await backgroundStarts();
+  expect(starts).toHaveLength(1);
 });
 
 test("answer without a text is a usage error", async () => {

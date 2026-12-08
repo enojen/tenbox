@@ -747,7 +747,7 @@ export interface LastCheck {
   output?: string;
 }
 
-interface Card extends CardQuestion {
+export interface Card extends CardQuestion {
   card: string;
   answer: string | null;
 }

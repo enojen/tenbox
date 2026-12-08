@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { FailedState } from "./errors/index.ts";
 import { usageError } from "./errors/usage.ts";
 import {
+  type Card,
   type FoldedState,
   failedFullCheckAtGate,
   GATE_GAP,
@@ -238,9 +239,15 @@ function runningSessionsLine(sessions: string[]): string {
 }
 
 function cardLines(state: FoldedState): string[] {
+  const answered = state.cards.flatMap(answeredCardLine);
   const open = openCard(state);
-  if (open === null) return [];
-  return [`Open card ${open.card}: ${open.question}${optionsText(open)}`];
+  if (open === null) return answered;
+  return [...answered, `Open card ${open.card}: ${open.question}${optionsText(open)}`];
+}
+
+function answeredCardLine(card: Card): string[] {
+  if (card.answer === null) return [];
+  return [`Answered card ${card.card}: ${card.question} Answer: ${card.answer}`];
 }
 
 function optionsText(open: OpenCard): string {
