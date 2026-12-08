@@ -133,22 +133,38 @@ write <id>      --scenario S, once for each scenario: writes try.written { scena
                 --none --reason R, both required: writes try.written { none, reason }
                 Give one of the two forms, never both (usage, exit 2).
 show <id>       Prints what the try agent needs; it needs a gate.passed (else no-gate).
+call <id> METHOD PATH
+                [--body B] [--header "Name: value"]...: sends the request to the address
+                and writes try.call_made { sha, method, path, body, status, answer }. METHOD
+                is upper case, PATH starts with /. A project that does not answer is try-call.
 db <id>         --sql S: copies the folder of the try database out of its service
                 (docker compose cp) and runs S on the copy, read only. Needs try.database
-                in tenbox.yaml (else no-try-database); a failed query is try-db.
+                in tenbox.yaml (else no-try-database); a failed query is try-db. Writes
+                try.db_queried { sha, sql, rows }.
 logs <id>       [--since T]: the log lines of the running project (docker compose logs);
-                --since takes what docker takes, such as 2m or a timestamp.
-done <id>       --error E, once for each error found; with no --error the Try is green.
-                Writes try.finished { sha, ok, errors } (once for a sha), runs
-                docker compose -p tenbox-<project>-<id> down, then does what tenbox next does.
+                --since takes what docker takes, such as 2m or a timestamp. Writes
+                try.logs_read { sha, since, lines }.
+scenario <id> <number>
+                [--error E]...: the report of one scenario, 1 for the first. Writes
+                try.scenario_finished { sha, scenario, text, ok, errors }.
+done <id>       [--error E]..., only for an error outside every scenario. Needs a report of
+                each scenario (else unreported-scenarios). Writes try.finished { sha, ok,
+                errors } (once for a sha) with the errors of the last report of each
+                scenario, runs docker compose -p tenbox-<project>-<id> down, then does what
+                tenbox next does.
+
+A record (try.call_made, try.db_queried, try.logs_read) keeps at most 50 rows or lines and
+64 KiB; a record that was cut has truncated: true. The command still prints all of it.
 
 Output of write: { ok, task, event }.
 Output of show: { ok, task, scenarios, address, database, guide }; address is http://localhost:<port> of
   the first host port that compose.yaml of the last gate.passed publishes; database is the
   try.database of tenbox.yaml ({ service, path }, the path of a SQLite file) or null; guide is
   the text of docs/try.md of the last gate.passed, the Try guide of the project, or null.
+Output of call: { ok, task, status, answer }; answer is the body as JSON, or as text.
 Output of db: { ok, task, rows }, one object for each row.
 Output of logs: { ok, task, lines }.
+Output of scenario: { ok, task, event }.
 Output of done: the output of tenbox next.
 
 With scenarios, the check run builds the image <project>:<sha> after a green full check, and
@@ -160,7 +176,9 @@ compose-unsupported.
 
 Example:
   tenbox try write TEN-301 --scenario "list the bookings" --scenario "cancel a booking"
-  tenbox try write TEN-301 --none --reason "no HTTP change"`,
+  tenbox try write TEN-301 --none --reason "no HTTP change"
+  tenbox try call TEN-301 POST /bookings --body '{"slot":"9:00"}' --header "Authorization: Bearer t"
+  tenbox try scenario TEN-301 2 --error "DELETE /bookings/1 answered 500"`,
 
   task: `Reads a task from the tracker of the project, or opens a new one in a phase of a lane,
 through Tenport. Tenbox never reads the tracker itself: the worker agent reads its task here,
