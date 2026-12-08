@@ -1,7 +1,7 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 import { rm } from "node:fs/promises";
 import path from "node:path";
-import { RUNS_ON, taskStarted } from "../../domain/events.ts";
+import { foldEvents, isClusterTask, RUNS_ON, taskStarted } from "../../domain/events.ts";
 import { taskId } from "../../domain/ids.ts";
 import { taskDir } from "../../domain/taskDirs.ts";
 import { events } from "../application/events.ts";
@@ -403,6 +403,32 @@ test("a cluster task whose branch is on origin starts its worktree from that bra
   expect(head).toBe(pushed);
   expect(work).toBe("work\n");
   expect(started).toHaveLength(1);
+});
+
+test("a cluster task whose branch is not on origin starts a new branch from the base and writes no second task.started", async () => {
+  await setup("project: demo\n");
+  await project.addOrigin();
+  const projectId = await manifests.ensureId(project.mainDir);
+  const dir = taskDir(project.tenboxHome, projectId, taskId("T-1"));
+  await events.save({
+    taskDir: dir,
+    body: taskStarted({
+      project: projectId,
+      task: taskId("T-1"),
+      branch: "feat/T-1",
+      base: "main",
+      runs_on: RUNS_ON.cluster,
+    }),
+  });
+  const r = await startTask(input({ setup: false }));
+  const logged = await readEventLog(dir);
+  const started = logged.filter((event) => event?.type === "task.started");
+  const state = foldEvents(
+    await events.list({ taskDir: dir, task: { project: projectId, task: taskId("T-1") } }),
+  );
+  expect(r.created).toBe(true);
+  expect(started).toHaveLength(1);
+  expect(isClusterTask(state)).toBe(true);
 });
 
 test("--force starts a task whose branch is on origin", async () => {

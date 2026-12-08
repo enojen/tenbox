@@ -1,7 +1,7 @@
 import { TenboxError } from "../../domain/errors/index.ts";
 import { taskInProgressError } from "../../domain/errors/tasks.ts";
-import { foldEvents, isClusterTask, taskStarted } from "../../domain/events.ts";
-import type { ProjectId, TaskId } from "../../domain/ids.ts";
+import { type FoldedState, foldEvents, isClusterTask, taskStarted } from "../../domain/events.ts";
+import type { TaskId } from "../../domain/ids.ts";
 import type { Manifest } from "../../domain/manifests.ts";
 import { PLUGIN_AGENT, sessionName, WORKER_PROMPT_COMMAND } from "../../domain/sessions.ts";
 import { taskDir } from "../../domain/taskDirs.ts";
@@ -31,19 +31,21 @@ export async function startTask(input: StartInput): Promise<StartResult> {
   const { id } = input;
   const { project, manifest } = await projects.get(env().cwd);
   const projectId = await manifests.ensureId(project.mainDir);
-  const base = input.base ?? manifest.base;
+  const { tenboxHome } = env();
+  const dir = taskDir(tenboxHome, projectId, id);
+  const logged = await events.list({ taskDir: dir, task: { project: projectId, task: id } });
+  const state = foldEvents(logged);
+  const alreadyStarted = state.base !== null;
+  const base = input.base ?? state.base ?? manifest.base;
   await manifests.assertCommitted(project.mainDir, base);
   const taskWorktree = taskWorktreeDir(env().wtRoot, project.name, id);
   const branch = taskBranch(manifest.names, id);
-  const { tenboxHome } = env();
-  const dir = taskDir(tenboxHome, projectId, id);
   const resume = await findResume({
     id,
-    projectId,
     mainDir: project.mainDir,
     taskWorktree,
     branch,
-    taskDir: dir,
+    state,
     force: input.force,
   });
   if (resume) await git.fetch(project.mainDir);
@@ -60,7 +62,7 @@ export async function startTask(input: StartInput): Promise<StartResult> {
     command: manifest.setup,
     wanted: input.setup,
   });
-  if (!resume) {
+  if (!alreadyStarted) {
     const body = taskStarted({ project: projectId, task: id, branch, base });
     await events.save({ taskDir: dir, body });
   }
@@ -102,24 +104,22 @@ export function claudeStart(input: ClaudeStartInput): ClaudeStart {
 
 interface ResumeTarget {
   id: TaskId;
-  projectId: ProjectId;
   mainDir: string;
   taskWorktree: string;
   branch: string;
-  taskDir: string;
+  state: FoldedState;
   force: boolean;
 }
 
 async function findResume(target: ResumeTarget): Promise<boolean> {
-  const { id, projectId, mainDir, taskWorktree, branch, taskDir, force } = target;
+  const { id, mainDir, taskWorktree, branch, state, force } = target;
   const exists = await files.isDir(taskWorktree);
   if (exists) return false;
   const origin = await git.findRemoteUrl(mainDir);
   if (origin === null) return false;
   const onOrigin = await findOnOrigin(mainDir, branch);
   if (!onOrigin) return false;
-  const logged = await events.list({ taskDir, task: { project: projectId, task: id } });
-  if (isClusterTask(foldEvents(logged))) return true;
+  if (isClusterTask(state)) return true;
   if (force) return false;
   throw taskInProgressError(id, branch);
 }
