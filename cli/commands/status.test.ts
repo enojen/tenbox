@@ -53,6 +53,26 @@ test("status shows the open card and a next step of none", async () => {
   expect(run.json.context).toContain("Open card 019a0000-0000-7000-8000-00000000ca7d: Which one?");
 });
 
+test("status shows an answered card with its answer", async () => {
+  await writeTaskEvent(taskWorktree, {
+    id: "019a0000-0000-7000-8000-00000000ca7d",
+    type: "card.opened",
+    question: "Which one?",
+    options: ["a", "b"],
+  });
+  await writeTaskEvent(taskWorktree, {
+    id: "019a0000-0000-7000-8000-00000000ca7e",
+    type: "card.answered",
+    card: "019a0000-0000-7000-8000-00000000ca7d",
+    answer: "b",
+  });
+  const run = await tenbox(["status", "T-1"], taskWorktree);
+  expect(run.json.context).toContain(
+    "Answered card 019a0000-0000-7000-8000-00000000ca7d: Which one? Answer: b",
+  );
+  expect(run.json.context).not.toContain("Open card");
+});
+
 test("status shows the running sessions: started and not stopped", async () => {
   await writeTaskEvent(taskWorktree, {
     id: "019a0000-0000-7000-8000-000000000001",

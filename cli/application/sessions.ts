@@ -42,7 +42,7 @@ interface SessionStartInput {
   start: ClaudeStart;
 }
 
-interface SessionEnsureInput extends SessionStartInput {
+export interface SessionEnsureInput extends SessionStartInput {
   enabled: boolean;
 }
 
