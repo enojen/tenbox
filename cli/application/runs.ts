@@ -1,5 +1,5 @@
 import type { EventTask } from "../../domain/events.ts";
-import { type CheckRunRequest, checkRun, type NewRun, workerAgentRun } from "../../domain/runs.ts";
+import { checkRun, type NewRun, workerAgentRun } from "../../domain/runs.ts";
 import { env } from "../infra/env.ts";
 import { git } from "../infra/git.ts";
 import { tenport } from "../infra/tenport.ts";
@@ -15,8 +15,14 @@ async function startWorkerAgent(request: WorkerAgentStart): Promise<string> {
   return await start(workerAgentRun({ ...request, author }));
 }
 
-async function startCheckRun(request: CheckRunRequest): Promise<string> {
-  return await start(checkRun(request));
+interface CheckRunStart extends EventTask {
+  sha: string;
+  buildImage: boolean;
+}
+
+async function startCheckRun(request: CheckRunStart): Promise<string> {
+  const author = await git.getAuthor(env().cwd);
+  return await start(checkRun({ ...request, author }));
 }
 
 async function start(run: NewRun): Promise<string> {

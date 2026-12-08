@@ -43,9 +43,10 @@ export function authorOfIdent(ident: string): Author | null {
 export interface CheckRunRequest extends EventTask {
   sha: string;
   buildImage: boolean;
+  author: Author;
 }
 
 export function checkRun(request: CheckRunRequest): NewRun {
-  const { sha, buildImage, ...task } = request;
-  return { ...task, kind: RUN_KIND.checkRun, sha, build_image: buildImage };
+  const { sha, buildImage, author, ...task } = request;
+  return { ...task, kind: RUN_KIND.checkRun, sha, build_image: buildImage, author };
 }

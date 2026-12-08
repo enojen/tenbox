@@ -228,7 +228,7 @@ function openPullRequest(pullRequests: OpenPullRequest[], body: unknown): Respon
 export const RUN_NAME = "task-t-1-1207-101500";
 
 const WORKER_AGENT_FIELDS = ["command", "base", "class", "author"];
-const CHECK_RUN_REFUSED_FIELDS = ["command", "setup", "env", "services", "base", "author", "agent"];
+const CHECK_RUN_REFUSED_FIELDS = ["command", "setup", "env", "services", "base", "agent"];
 
 function startRun(body: unknown, busyTasks: string[]): Response {
   const run = objects.isRecord(body) ? body : {};
