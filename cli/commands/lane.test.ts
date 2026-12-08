@@ -8,7 +8,7 @@ import { exists } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
 import { type FakeTenport, startFakeTenport } from "../test/tenport.ts";
 import { ORGANIZATION, PROJECT_ID } from "../test/tenportLanes.ts";
-import { runSessionStartHook } from "./hook.ts";
+import { runSessionEndHook, runSessionStartHook, runStopHook } from "./hook.ts";
 
 const LANE = "thin-tenbox";
 const OTHER_ORGANIZATION = "o-p2m8wd";
@@ -453,5 +453,32 @@ describe("tenbox hook session-start in a lane dir", () => {
     const context = await sessionStart();
     expect(context).toStartWith(`Tenbox lane ${LANE}: the lane could not be read from Tenport: `);
     expect(context).toContain("404");
+  });
+});
+
+describe("a lane session ends", () => {
+  test("session-end and stop in the lane dir and in a lane clone, after a handoff, start no chain step and write no event", async () => {
+    const claude = await makeFakeClaude(project.root);
+    const savedPath = process.env.PATH;
+    process.env.PATH = claude.env.PATH ?? "";
+    await openLane();
+    await tenbox(["handoff", "--summary", "s", "--next", "n"], laneDir);
+    const cloneDir = path.join(laneDir, "demo");
+    await git.run(["clone", "--quiet", project.mainDir, cloneDir], project.root);
+    const sent = tenport.requests().length;
+    const outputs = [];
+    for (const dir of [laneDir, cloneDir]) {
+      const input = { session_id: "s-1", cwd: dir };
+      const ended = await runSessionEndHook(JSON.stringify({ ...input, reason: "other" }));
+      const stopped = await runStopHook(JSON.stringify(input));
+      outputs.push(ended, stopped);
+    }
+    const calls = await claude.calls();
+    process.env.PATH = savedPath ?? "";
+    expect(outputs).toEqual([{}, {}, {}, {}]);
+    expect(calls).toEqual([]);
+    expect(tenport.requests()).toHaveLength(sent);
+    const laneEntries = await files.list(laneDir);
+    expect(laneEntries).toEqual(["demo"]);
   });
 });
