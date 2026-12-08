@@ -8,6 +8,7 @@ import { exists } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
 import { type FakeTenport, startFakeTenport } from "../test/tenport.ts";
 import { ORGANIZATION, PROJECT_ID } from "../test/tenportLanes.ts";
+import { runSessionStartHook } from "./hook.ts";
 
 const LANE = "thin-tenbox";
 const OTHER_ORGANIZATION = "o-p2m8wd";
@@ -31,7 +32,7 @@ beforeEach(async () => {
   tenport = startFakeTenport();
   tenport.use();
   cwd = project.root;
-  laneDir = path.join(project.tenboxHome, "lanes", LANE);
+  laneDir = path.join(project.tenboxHome, "lanes", ORGANIZATION, LANE);
 });
 
 afterEach(async () => {
@@ -243,6 +244,22 @@ describe("tenbox handoff", () => {
     expect(tenport.lanes.events.at(-1)).toMatchObject({ type: "lane.handoff_written", ...handoff });
   });
 
+  test("the lane dir names the organization: with two organizations it needs no --organization", async () => {
+    tenport.lanes.organizations.push({ id: OTHER_ORGANIZATION, name: "other", role: "member" });
+    const opened = await tenbox(
+      ["lane", "open", LANE, "--goal", "g", "--organization", OTHER_ORGANIZATION],
+      cwd,
+    );
+    const otherDir = path.join(project.tenboxHome, "lanes", OTHER_ORGANIZATION, LANE);
+    const run = await tenbox(["handoff", "--summary", "s", "--next", "n"], otherDir);
+    expect(opened.json).toMatchObject({ lane_dir: otherDir });
+    expect(run.json).toMatchObject({ ok: true, lane: LANE });
+    expect(tenport.lanes.events.at(-1)).toMatchObject({
+      type: "lane.handoff_written",
+      organization: OTHER_ORGANIZATION,
+    });
+  });
+
   test("outside a lane dir it is not-in-lane-dir", async () => {
     const run = await tenbox(["handoff", "--summary", "s", "--next", "n"], cwd);
     expect(run.json).toMatchObject({ ok: false, code: "not-in-lane-dir" });
@@ -380,5 +397,61 @@ describe("tenbox lane start", () => {
     expect(run.json).toMatchObject({ ok: false, code: "no-project" });
     expect(String(run.json.error)).toContain("zz9zz9");
     expect(calls).toEqual([]);
+  });
+});
+
+describe("tenbox hook session-start in a lane dir", () => {
+  const sessionStart = async () => {
+    const input = { session_id: "s-1", source: "startup", cwd: laneDir };
+    const output = await runSessionStartHook(JSON.stringify(input));
+    return output.hookSpecificOutput?.additionalContext ?? "";
+  };
+
+  test("prints the lane with the last handoff first, then the phases and their tasks", async () => {
+    await openLane();
+    await planPhase("Events");
+    await planPhase("Lanes");
+    const args = ["task", "new", "--project", "demo", "--title", "t", "--description", "d"];
+    await tenbox([...args, "--lane", LANE, "--phase", "1"], cwd);
+    const handoff = ["handoff", "--summary", "Events are sent", "--next", "Plan the lanes"];
+    await tenbox([...handoff, "--trap", "409 is sent", "--question", "Which org?"], laneDir);
+    const context = await sessionStart();
+    expect(context).toBe(
+      [
+        `Tenbox lane ${LANE}: Tenbox gets thin`,
+        "Last handoff:",
+        "Summary: Events are sent",
+        "Next: Plan the lanes",
+        "Traps:",
+        "- 409 is sent",
+        "Open questions:",
+        "- Which org?",
+        "Phases:",
+        "1. Events (planned): done when Events is done",
+        `   Tasks: ${PROJECT_ID}/T-1 not_started`,
+        "2. Lanes (planned): done when Lanes is done",
+        "   Tasks: none",
+      ].join("\n"),
+    );
+  });
+
+  test("a lane with no handoff says so before the phases", async () => {
+    await openLane();
+    const context = await sessionStart();
+    expect(context).toBe(`Tenbox lane ${LANE}: Tenbox gets thin\nLast handoff: none\nPhases:`);
+  });
+
+  test("reads the lane in the organization of the lane dir, also when the user has two", async () => {
+    await openLane();
+    tenport.lanes.organizations.push({ id: OTHER_ORGANIZATION, name: "other", role: "member" });
+    const context = await sessionStart();
+    expect(context).toStartWith(`Tenbox lane ${LANE}: Tenbox gets thin`);
+  });
+
+  test("a lane that Tenport does not give is said in the context, and the session goes on", async () => {
+    await files.mkdir(laneDir);
+    const context = await sessionStart();
+    expect(context).toStartWith(`Tenbox lane ${LANE}: the lane could not be read from Tenport: `);
+    expect(context).toContain("404");
   });
 });

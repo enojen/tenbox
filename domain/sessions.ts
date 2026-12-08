@@ -21,6 +21,7 @@ import {
   unprovedBehaviours,
 } from "./events.ts";
 import type { LaneId, TaskId } from "./ids.ts";
+import type { FoldedLane, Handoff, Phase } from "./lanes.ts";
 import { fillNameTemplate, type Names } from "./manifests.ts";
 import { jsons } from "./utils.ts";
 
@@ -317,4 +318,37 @@ function gapStep(taskState: TaskState, gap: GateGap): string {
     [GATE_GAP.note]: `write a note: tenbox record note ${task} --text T`,
   };
   return steps[gap];
+}
+
+export function laneSessionContext(lane: FoldedLane): string {
+  return [
+    `Tenbox lane ${lane.id}: ${lane.goal}`,
+    ...handoffLines(lane.handoff),
+    "Phases:",
+    ...lane.phases.flatMap(phaseLines),
+  ].join("\n");
+}
+
+export function laneUnreadContext(lane: LaneId, reason: string): string {
+  return `Tenbox lane ${lane}: the lane could not be read from Tenport: ${reason}`;
+}
+
+function handoffLines(handoff: Handoff | null): string[] {
+  if (handoff === null) return ["Last handoff: none"];
+  return [
+    "Last handoff:",
+    `Summary: ${handoff.summary}`,
+    `Next: ${handoff.next}`,
+    ...listLines("Traps", handoff.traps),
+    ...listLines("Open questions", handoff.open_questions),
+  ];
+}
+
+function phaseLines(phase: Phase): string[] {
+  const evidence = phase.evidence === null ? "" : ` Evidence: ${phase.evidence}`;
+  const tasks = phase.tasks.map((task) => `${task.project}/${task.task} ${task.state}`);
+  return [
+    `${phase.phase}. ${phase.name} (${phase.state}): done when ${phase.done_when}${evidence}`,
+    `   Tasks: ${tasks.length === 0 ? "none" : tasks.join(", ")}`,
+  ];
 }
