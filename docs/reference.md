@@ -131,7 +131,9 @@ code that others read or call (a type, a public or crate-wide function, a file o
 constant, a field, an event type, a config key, a CLI flag, a CI job, a section title of a doc).
 A name the task names as decided stays as it is. A local variable, a closure, a private helper
 inside one function's file and a name only in test code need no ask. Every new name goes into
-the PR as a new word.
+the PR as a new word. A type or a name of one concept is never given to another concept to avoid
+a new name, and a behaviour the worker knows is wrong is never left as an open note: the worker
+asks, also when the task says that no new name is added.
 
 ## The lane skills: `skills/lane/` and `skills/handoff/`
 

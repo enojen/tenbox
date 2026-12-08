@@ -95,7 +95,9 @@ opens a draft PR through Tenport, with a description built from the events. Answ
   constant, a field, an event type, a config key, a CLI flag, a CI job, a section title of a
   doc); never ask for what the task already says, for a name the task names as decided, or for
   a local variable, a closure, a private helper inside one function's file or a name only in
-  test code. Every new name still goes into the PR as a new word.
+  test code. Every new name still goes into the PR as a new word. Never give a type or a name
+  of one concept to another concept to avoid a new name, and never leave a behaviour that you
+  know is wrong as an open note: ask, also when the task says that no new name is added.
   It prints the `answer`: go on with it. When it fails with `card-unanswered`, stop and end
   your turn; when the user answers later, `tenbox answer` starts a new session.
 - Change a task only with tenbox commands, never by editing its `.tenbox/` files.
