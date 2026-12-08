@@ -153,6 +153,8 @@ interface TryCallMadeBody extends TryRecordFields, SidecarRecordFields {
   body: string | null;
   status: number;
   answer: unknown;
+  request_id?: string;
+  logs?: string[];
 }
 
 interface TryDbQueriedBody extends TryRecordFields, SidecarRecordFields {
@@ -312,6 +314,12 @@ export interface MadeTryCall extends EventTask {
   started_at: string;
   duration_ms: number;
   scenario: number | null;
+  request?: RequestOfCall;
+}
+
+interface RequestOfCall {
+  request_id: string;
+  logs: string[];
 }
 
 export interface QueriedTryDb extends EventTask {
@@ -411,6 +419,7 @@ export function tryCallMade(made: MadeTryCall): TenportEventBody {
   const { project, task, sha, method, path, body, status, started_at, duration_ms, scenario } =
     made;
   const answer = limitAnswer(made.answer);
+  const request = requestFields(made.request);
   return {
     type: TENPORT_EVENT.tryCallMade,
     project,
@@ -424,7 +433,22 @@ export function tryCallMade(made: MadeTryCall): TenportEventBody {
     started_at,
     duration_ms,
     scenario,
-    ...truncatedField(answer.truncated),
+    ...request.fields,
+    ...truncatedField(answer.truncated || request.truncated),
+  };
+}
+
+interface RequestFields {
+  fields: { request_id?: string; logs?: string[] };
+  truncated: boolean;
+}
+
+function requestFields(request: RequestOfCall | undefined): RequestFields {
+  if (request === undefined) return { fields: {}, truncated: false };
+  const logs = limitItems(request.logs);
+  return {
+    fields: { request_id: request.request_id, logs: logs.value },
+    truncated: logs.truncated,
   };
 }
 
@@ -629,6 +653,8 @@ const SingleShapeEventSchema = z.discriminatedUnion("type", [
     body: z.string().nullable(),
     status: z.number(),
     answer: z.unknown(),
+    request_id: z.string().exactOptional(),
+    logs: z.array(z.string()).exactOptional(),
   }),
   z.object({
     ...TryRecordSchemaFields,

@@ -65,6 +65,7 @@ const CallRecordSchema = z.object({
   body: z.unknown(),
   status: z.number(),
   answer: z.unknown(),
+  request_id: z.string().exactOptional(),
   ...RecordTimeFields,
 });
 
@@ -99,6 +100,17 @@ export function readStartedScenario(text: string): number | null {
 export function bodyText(body: unknown): string | null {
   if (body === null || body === undefined) return null;
   return typeof body === "string" ? body : JSON.stringify(body);
+}
+
+const RequestLogLineSchema = z.object({ span: z.object({ request_id: z.string() }) });
+
+export function linesOfRequest(lines: string[], requestId: string): string[] {
+  return lines.filter((line) => requestIdOfLine(line) === requestId);
+}
+
+function requestIdOfLine(line: string): string | null {
+  const checked = jsons.check(RequestLogLineSchema, line);
+  return checked.ok ? checked.value.span.request_id : null;
 }
 
 export function newRecords(records: SidecarRecord[], sentTimes: string[]): SidecarRecord[] {
