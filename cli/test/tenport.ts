@@ -35,6 +35,7 @@ export interface FakeTenport {
   url: string;
   agents: Agent[];
   storedEvents: Record<string, unknown>[];
+  busyTasks: string[];
   lanes: FakeLanes;
   requests(): TenportRequest[];
   events(): Record<string, unknown>[];
@@ -61,6 +62,7 @@ export function startFakeTenport(): FakeTenport {
   const requests: TenportRequest[] = [];
   const agents: Agent[] = [];
   const storedEvents: Record<string, unknown>[] = [];
+  const busyTasks: string[] = [];
   const pullRequests: OpenPullRequest[] = [];
   const lanes = newFakeLanes();
   const answers: number[] = [];
@@ -77,7 +79,15 @@ export function startFakeTenport(): FakeTenport {
       requests.push(received);
       const step = steps.shift();
       if (step !== undefined) await step();
-      const state = { request: received, query, agents, storedEvents, pullRequests, lanes };
+      const state = {
+        request: received,
+        query,
+        agents,
+        storedEvents,
+        busyTasks,
+        pullRequests,
+        lanes,
+      };
       return answer(state, answers.shift());
     },
   });
@@ -86,6 +96,7 @@ export function startFakeTenport(): FakeTenport {
     url,
     agents,
     storedEvents,
+    busyTasks,
     lanes,
     requests: () => requests,
     events: () => requests.filter((sent) => sent.path === "/events").flatMap(eventsOf),
@@ -108,6 +119,7 @@ interface FakeState {
   query: string;
   agents: Agent[];
   storedEvents: Record<string, unknown>[];
+  busyTasks: string[];
   pullRequests: OpenPullRequest[];
   lanes: FakeLanes;
 }
@@ -123,7 +135,7 @@ function answer(state: FakeState, status = HTTP_OK): Response {
   if (method === "GET" && path === "/agents") return Response.json(agents);
   if (method === "POST" && path === "/agents") return addAgent(agents, request.body);
   if (method === "POST" && path === "/reports") return fileReport(request.body);
-  if (method === "POST" && path === "/runs") return startRun(request.body);
+  if (method === "POST" && path === "/runs") return startRun(request.body, state.busyTasks);
   if (method === "POST" && path === "/pull-requests")
     return openPullRequest(pullRequests, request.body);
   return answerAgentLogin(request);
@@ -207,8 +219,9 @@ export const RUN_NAME = "task-t-1-1207-101500";
 const WORKER_AGENT_FIELDS = ["command", "base", "class", "author"];
 const CHECK_RUN_REFUSED_FIELDS = ["command", "setup", "env", "services", "base", "author", "agent"];
 
-function startRun(body: unknown): Response {
+function startRun(body: unknown, busyTasks: string[]): Response {
   const run = objects.isRecord(body) ? body : {};
+  if (typeof run.task === "string" && busyTasks.includes(run.task)) return machineBusy();
   const missing = missingRunField(run);
   if (missing !== undefined) return badRequest(`missing field \`${missing}\``);
   const refused = CHECK_RUN_REFUSED_FIELDS.find(
@@ -222,6 +235,17 @@ function startRun(body: unknown): Response {
 function missingRunField(run: Record<string, unknown>): string | undefined {
   if (run.kind === RUN_KIND.checkRun) return run.sha === undefined ? "sha" : undefined;
   return WORKER_AGENT_FIELDS.find((field) => run[field] === undefined);
+}
+
+function machineBusy(): Response {
+  const problem = {
+    type: "about:blank",
+    title: "",
+    status: HTTP_CONFLICT,
+    code: "machine-busy",
+    detail: "A Job of the task still runs",
+  };
+  return Response.json(problem, { status: HTTP_CONFLICT });
 }
 
 function badRequest(detail: string): Response {

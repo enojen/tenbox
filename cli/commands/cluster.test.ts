@@ -204,3 +204,62 @@ test("the fake Tenport refuses a check run without sha", async () => {
   const body = await response.text();
   expect(body).toContain("missing field `sha`");
 });
+
+const CARD = "019a0000-0000-7000-8000-00000000ca7d";
+
+async function openCard(): Promise<void> {
+  await writeEvent({ id: CARD, type: "card.opened", question: "Which one?", options: [] });
+}
+
+test("answer of a cluster task with no worktree writes card.answered and posts one worker agent run", async () => {
+  await setup(FULL_MANIFEST);
+  await startOnCluster();
+  await openCard();
+
+  const answer = await run(["answer", "T-1", "--text", "b"]);
+
+  expect(answer.exitCode).toBe(0);
+  expect(answer.json).toEqual({
+    ok: true,
+    task: "T-1",
+    card: CARD,
+    agent: { session: "tenbox-T-1", state: "skipped" },
+    run: RUN_NAME,
+  });
+  const logged = await readEventLog(taskDir());
+  expect(logged.find((event) => event?.type === "card.answered")).toMatchObject({
+    card: CARD,
+    answer: "b",
+  });
+  expect(tenport.events()).toMatchObject([{ type: "card.answered", card: CARD, answer: "b" }]);
+  expect(runPosts().map((r) => r.body)).toEqual([WORKER_AGENT_RUN]);
+});
+
+test("answer of a cluster task posts no run when a worker agent run is open", async () => {
+  await setup(FULL_MANIFEST);
+  await startOnCluster();
+  await openCard();
+  tenport.busyTasks.push("T-1");
+
+  const answer = await run(["answer", "T-1", "--text", "b"]);
+
+  expect(answer.exitCode).toBe(0);
+  expect(answer.json).toEqual({
+    ok: true,
+    task: "T-1",
+    card: CARD,
+    agent: { session: "tenbox-T-1", state: "exists" },
+  });
+  const logged = await readEventLog(taskDir());
+  expect(logged.some((event) => event?.type === "card.answered")).toBe(true);
+});
+
+test("answer of a cluster task with no open card is no-card and posts no run", async () => {
+  await setup(FULL_MANIFEST);
+  await startOnCluster();
+
+  const answer = await run(["answer", "T-1", "--text", "b"]);
+
+  expect(answer.json).toMatchObject({ ok: false, code: "no-card" });
+  expect(runPosts()).toEqual([]);
+});
