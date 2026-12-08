@@ -216,6 +216,23 @@ describe("tenbox check-run", () => {
       const leftover = await cloneDirs();
       expect(leftover).toEqual([]);
     });
+
+    test("a build that passes its time limit makes the full check red and says in the summary that the build was stopped", async () => {
+      await setup({ checks: { full: { unit: "true" } } });
+      await writeScenarios();
+      fakeDocker(() => ({
+        exitCode: 143,
+        stderr: "#13 476.3    Compiling kube v5.1.0\n",
+        timedOut: true,
+      }));
+
+      await checkRun();
+
+      const finished = await finishedChecks();
+      const stopped = "docker build failed: stopped after 10 minutes, its time limit";
+      const summary = `${stopped}; the last lines:\n#13 476.3    Compiling kube v5.1.0`;
+      expect(finished).toMatchObject([{ ok: false, summary }]);
+    });
   });
 
   describe("the backing services", () => {

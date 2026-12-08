@@ -1,6 +1,6 @@
 import { type ProcessResult, processes } from "../infra/processes.ts";
 
-type FakeAnswer = Partial<Omit<ProcessResult, "timedOut">>;
+type FakeAnswer = Partial<ProcessResult>;
 
 export type FakeTool = (args: string[]) => FakeAnswer | Promise<FakeAnswer>;
 
@@ -16,7 +16,7 @@ processes.run = async (cmd, options) => {
     exitCode: answer.exitCode ?? 0,
     stdout: answer.stdout ?? "",
     stderr: answer.stderr ?? "",
-    timedOut: false,
+    timedOut: answer.timedOut ?? false,
   };
 };
 
