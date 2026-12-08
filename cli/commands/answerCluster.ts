@@ -19,7 +19,8 @@ export async function answerClusterCard(input: ClusterAnswerInput): Promise<Answ
   if (open === null) throw noCardError(id);
   const body = cardAnswered({ ...task, card: open.card, answer: text });
   await events.save({ taskDir, body });
-  const state = foldEvents(await events.list({ taskDir, task }));
+  const logged = await events.list({ taskDir, task });
+  const state = foldEvents(logged);
   const answered = { ...cluster, state };
   const next = await startStepUnlessBusy(answered);
   return { ok: true, task: id, card: open.card, agent: next.agent, ...runOf(next.run) };
