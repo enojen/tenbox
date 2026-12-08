@@ -1,9 +1,12 @@
 import { manifestError } from "../../domain/errors/manifests.ts";
 import type { ProjectId, TaskId } from "../../domain/ids.ts";
+import { lanes } from "../application/lanes.ts";
+import { organizations } from "../application/organizations.ts";
 import { projects } from "../application/projects.ts";
 import { env } from "../infra/env.ts";
 import { tenport } from "../infra/tenport.ts";
-import type { TaskResult } from "./results.ts";
+import type { LaneInput } from "./lane.ts";
+import type { TaskNewResult, TaskResult } from "./results.ts";
 
 export async function showTask(id: TaskId): Promise<TaskResult> {
   const project = await getProjectId();
@@ -15,4 +18,19 @@ async function getProjectId(): Promise<ProjectId> {
   const { manifest } = await projects.get(env().cwd);
   if (manifest.id === undefined) throw manifestError("tenbox.yaml has no id; run: tenbox start");
   return manifest.id;
+}
+
+export interface TaskNewInput extends LaneInput {
+  phase: number;
+  project: string;
+  title: string;
+  description: string;
+}
+
+export async function newTask(input: TaskNewInput): Promise<TaskNewResult> {
+  const { lane, phase, project, title, description } = input;
+  const organization = await organizations.get(input.organization);
+  const plan = { organization, lane, phase, projectName: project, title, description };
+  const added = await lanes.addTask(plan);
+  return { ok: true, task: added.task, project: added.project, lane, phase, url: added.url };
 }

@@ -18,10 +18,12 @@ is being built; read its "Log" first.
 What exists now: the commands `start` (worktree, task dir, setup, `claude --bg` with the Tenbox
 plugin, the agent `tenbox:worker` and the prompt `/tenbox:tenbox <id>`), `check`, `check-run`, `close` (the
 cleanup), `attach`, `record`, `proof`, `try write`, `try show`, `try done`, `hook session-start`, `hook session-end`, `hook subagent-stop`, `hook stop`, `hook pre-tool-use`, `status`,
-`ask`, `answer`, `task show`, `pr`, `done`, `next`, `agent add`, `agent login` and `report`; the Tenport events
+`ask`, `answer`, `task show`, `task new`, `lane open`, `lane show`, `phase plan|start|finish`, `handoff`, `pr`, `done`, `next`, `agent add`, `agent login` and `report`; the Tenport events
 `task.started`, `check.finished`, `task.closed`, `session.started`, `session.stopped`, `intent.written`,
 `decision.made`, `note.added`, `proof.recorded`, `try.written`, `try.finished`, `runtime.failed`, `card.opened`, `card.answered`, `review.finished` and
-`gate.passed`, in the event log and sent to Tenport; reading the events of a task (the event
+`gate.passed`, in the event log and sent to Tenport; the lane events (`lane.opened`, `lane.phase_planned`,
+`lane.phase_started`, `lane.phase_finished`, `lane.task_added`, `lane.handoff_written`), sent to
+Tenport at once; reading the events of a task (the event
 log joined with Tenport's) and their fold, which also reads `pr.opened` (Tenport writes it);
 the Claude Code plugin (the repo root: `.claude-plugin/`, `skills/`, `agents/`, `hooks/`); and
 the login sync (`machines/login/`). The box image is not built here any more: it moves to
@@ -88,6 +90,12 @@ One name per concept, in code, docs, prompts and JSON. Code names in brackets.
 | tenport-busy | The error of a Tenport request that Tenport answers with 503 and a `Retry-After` because GitHub limits it: after three tries more, or at once when `Retry-After` is over 300 seconds (`tenportBusyError`). |
 | event log | `events/<event id>.json` in the task dir (`.tenbox/events/` from the task worktree): one file per Tenport event of the task, written first, with or without Tenport; a 400 from Tenport does not remove it (`eventLogDir`, `readLoggedEvent`). |
 | folded state | What the events of a task say now: the last intent, every decision and proof, the last check, the last fast check, the last note, the last Try record, the Try runs (one `try.finished` each, with its `sha`), the runtime failures (one `runtime.failed` each, with its `sha` and `reason`), the cards (the open one is the last without an answer), the reviews (one per `agent`), the sha of every `gate.passed`, the running sessions (a `session.started` with no later `session.stopped`), and whether a `review.finished` and a `pr.opened` came after the last one; `tenbox hook session-start` prints it, `tenbox pr` builds the PR description from it (`FoldedState`, `foldEvents`). |
+| organization | An organization of Tenport, `o-k3x9qa`; a lane belongs to one. A lane command takes `--organization`, else the one organization of `GET /me` (`pickOrganization`, `organizations`). |
+| lane | One long piece of work in Tenport: its goal, its phases in order, the tasks of each phase and its handoffs. Tenbox keeps no lane data and sends the lane events (`lane.*`) to Tenport at once, with no event log and no outbox (`Lane`, `FoldedLane`, `LaneEventBody`, `lanes`). |
+| lane id | The short name the user gives a lane, `thin-tenbox`: a-z, 0-9 and `-` (`LaneId`). |
+| lane dir | `<TENBOX_HOME>/lanes/<lane id>`, the empty directory of one lane; `tenbox lane open` makes it, `tenbox handoff` reads the lane from it (`laneDir`, `laneOfDir`). |
+| phase | One part of a lane, by its number in the lane, with a name, a "done when" text and a state (`planned`, `started`, `finished`); it has no task or many. "step" stays the name of a chain step, never a phase (`PHASE_STATE`, `nextPhase`). |
+| handoff | What a session writes for the session that continues a lane: `summary`, `next`, `traps`, `open_questions`; `tenbox handoff` sends `lane.handoff_written`, and `tenbox lane show` prints the last one (`Handoff`, `lastHandoff`). |
 | outbox | `outbox/<event id>.json` in the project home: one file per Tenport event, written before the send and removed when Tenport takes it; each send sends every file oldest first and stops at the first that fails; a 409 counts as sent, and a 400 or a file that is not JSON is dropped (`outboxDir`). |
 
 ## Code rules
@@ -150,18 +158,20 @@ The roles carry the general code shape rules (`agents/worker.md`). For this repo
 
 ```
 domain/     pure code: ids, manifest schema, agents, checks, projects, Tenport events
-            (events.ts), reports, compose.ts (the Try compose file, the image and the compose project names), worktrees.ts (names of task worktrees and their
+            (events.ts), lanes.ts (the lane events, the lane dir), organizations.ts, reports, compose.ts (the Try compose file, the image and the compose project names), worktrees.ts (names of task worktrees and their
             branches), sessions.ts (session names, the input and the text of the SessionStart hook), taskDirs.ts (the paths of a task dir), utils.ts, errors/ (`index.ts`:
-            `TenboxError`; one file per concept: agents, checks, events, git, manifests, reports,
+            `TenboxError`; one file per concept: agents, checks, events, git, lanes, manifests,
+            organizations, reports,
             sessions, tasks, tools, usage, worktrees)
 cli/        tenbox CLI, entry cli/main.ts; cli/args.ts reads the command line
   commands/     one file per CLI command, named after it; results.ts is their JSON output;
                 help.ts holds the text of `tenbox help <command>`
   application/  use cases, and one module per glossary concept
     manifests  projects  worktrees/  setups  sessions  checks  agents  events  tries
+    lanes  organizations
   infra/        the outside world: files, git, gh, shell, processes, env, log, clock, nodeErrors,
                 http, tenport (POST /events, GET /tasks/{task}, the agents, POST /reports,
-                POST /pull-requests);
+                POST /pull-requests, GET /me, GET /projects, POST /tasks, the lanes);
                 docker (build, compose up and down), claude/ (background sessions, credentials)
   test/         tempProject.ts, cli.ts (runs the CLI in the test process, inProcess.ts), hermetic.ts (no real claude, gh or docker in PATH), fakeTools.ts (a tool such as gh answered in the test process), the end-to-end test and the
                 layers test

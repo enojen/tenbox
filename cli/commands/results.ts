@@ -1,6 +1,7 @@
 import type { Agent } from "../../domain/agents.ts";
 import type { FailedState } from "../../domain/errors/index.ts";
 import type { GateGap, NextStep, OpenCard, TenportEvent } from "../../domain/events.ts";
+import type { FoldedLane, Handoff, PhaseState } from "../../domain/lanes.ts";
 import type { TryDatabase } from "../../domain/manifests.ts";
 import type { SessionStartInfo, SessionStopState } from "../application/sessions.ts";
 import type { SetupResult } from "../application/setups.ts";
@@ -210,4 +211,47 @@ export interface TaskResult {
   description: string | null;
   url: string;
   comments: Comment[];
+}
+
+export interface LaneOpenResult {
+  ok: true;
+  organization: string;
+  lane: string;
+  goal: string;
+  lane_dir: string;
+}
+
+export interface LaneShowResult extends Omit<FoldedLane, "id"> {
+  ok: true;
+  lane: string;
+}
+
+export interface PhasePlanResult {
+  ok: true;
+  lane: string;
+  phase: number;
+  name: string;
+  done_when: string;
+}
+
+export interface PhaseMoveResult {
+  ok: true;
+  lane: string;
+  phase: number;
+  state: PhaseState;
+}
+
+export interface TaskNewResult {
+  ok: true;
+  task: string;
+  project: string;
+  lane: string;
+  phase: number;
+  url: string;
+}
+
+export interface HandoffResult {
+  ok: true;
+  lane: string;
+  handoff: Handoff;
 }

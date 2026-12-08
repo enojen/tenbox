@@ -1,0 +1,208 @@
+import { LANE_TASK_STATE, PHASE_STATE } from "../../domain/lanes.ts";
+import { objects } from "../../domain/utils.ts";
+
+const HTTP_OK = 200;
+const HTTP_CREATED = 201;
+const HTTP_NOT_FOUND = 404;
+const HTTP_CONFLICT = 409;
+
+export const ORGANIZATION = "o-k3x9qa";
+const PROJECT_NAME = "demo";
+export const PROJECT_ID = "k7f3qa";
+const LANE_OPENED_AT = "2026-12-08T09:00:00Z";
+const EVENT_TYPE_PREFIX = "lane.";
+
+interface FakeLaneTask {
+  project: string;
+  task: string;
+  state: string;
+}
+
+interface FakePhase {
+  phase: number;
+  name: string;
+  done_when: string;
+  state: string;
+  evidence: string | null;
+  tasks: FakeLaneTask[];
+}
+
+interface FakeLane {
+  organization: string;
+  id: string;
+  goal: string;
+  opened_at: string;
+  phases: FakePhase[];
+}
+
+interface MyOrganization {
+  id: string;
+  name: string;
+  role: string;
+}
+
+export interface FakeLanes {
+  organizations: MyOrganization[];
+  lanes: FakeLane[];
+  events: Record<string, unknown>[];
+  createdTasks: number;
+}
+
+export function newFakeLanes(): FakeLanes {
+  return {
+    organizations: [{ id: ORGANIZATION, name: "tenzel", role: "admin" }],
+    lanes: [],
+    events: [],
+    createdTasks: 0,
+  };
+}
+
+export interface LaneRequest {
+  method: string;
+  path: string;
+  query: string;
+  body: unknown;
+}
+
+function isLaneEventsRequest(request: LaneRequest): boolean {
+  const events = Array.isArray(request.body) ? request.body : [];
+  return (
+    request.path === "/events" &&
+    events.some((event) => objects.isRecord(event) && isLaneType(event.type))
+  );
+}
+
+function isLaneType(type: unknown): boolean {
+  return typeof type === "string" && type.startsWith(EVENT_TYPE_PREFIX);
+}
+
+export function answerLanes(fake: FakeLanes, request: LaneRequest): Response | null {
+  const { method, path } = request;
+  if (method === "GET" && path === "/me") return Response.json(me(fake));
+  if (method === "GET" && path === "/projects") return Response.json(projects());
+  if (method === "POST" && path === "/tasks") return createTask(fake);
+  if (isLaneEventsRequest(request)) return recordLaneEvents(fake, request.body);
+  if (method === "GET" && path.startsWith("/lanes/")) return readLane(fake, request);
+  return null;
+}
+
+function me(fake: FakeLanes): unknown {
+  return { id: "u-k3x9qa", name: "tester", github: "tester", organizations: fake.organizations };
+}
+
+function projects(): unknown[] {
+  const repo = `enojen/${PROJECT_NAME}`;
+  return [{ id: PROJECT_ID, organization: ORGANIZATION, name: PROJECT_NAME, repo }];
+}
+
+function createTask(fake: FakeLanes): Response {
+  fake.createdTasks += 1;
+  const id = `T-${fake.createdTasks}`;
+  const url = `https://github.com/enojen/${PROJECT_NAME}/issues/${fake.createdTasks}`;
+  return Response.json({ id, url }, { status: HTTP_CREATED });
+}
+
+function recordLaneEvents(fake: FakeLanes, body: unknown): Response {
+  const events = Array.isArray(body) ? body.filter(objects.isRecord) : [];
+  for (const event of events) {
+    const refusal = applyLaneEvent(fake, event);
+    if (refusal !== null) return conflict(`the event ${String(event.id)} is refused: ${refusal}`);
+    fake.events.push(event);
+  }
+  return Response.json({ stored: events.length, skipped: 0 });
+}
+
+function applyLaneEvent(fake: FakeLanes, event: Record<string, unknown>): string | null {
+  if (event.type === "lane.opened") return openLane(fake, event);
+  const lane = fake.lanes.find(
+    (one) => one.organization === event.organization && one.id === event.lane,
+  );
+  if (lane === undefined) return "the organization has no such lane";
+  return applyToLane(lane, event);
+}
+
+function openLane(fake: FakeLanes, event: Record<string, unknown>): string | null {
+  if (fake.lanes.some((one) => one.id === event.lane)) return "the lane exists already";
+  fake.lanes.push({
+    organization: String(event.organization),
+    id: String(event.lane),
+    goal: String(event.goal),
+    opened_at: LANE_OPENED_AT,
+    phases: [],
+  });
+  return null;
+}
+
+function applyToLane(lane: FakeLane, event: Record<string, unknown>): string | null {
+  const phase = lane.phases.find((one) => one.phase === event.phase);
+  if (event.type === "lane.phase_planned") return planPhase(lane, event);
+  if (event.type === "lane.phase_started")
+    return movePhase(phase, PHASE_STATE.planned, PHASE_STATE.started);
+  if (event.type === "lane.phase_finished") return finishPhase(phase, event);
+  if (event.type === "lane.task_added") return addTask(phase, event);
+  return null;
+}
+
+function planPhase(lane: FakeLane, event: Record<string, unknown>): string | null {
+  if (event.phase !== lane.phases.length + 1) return "the phase is not the next number of the lane";
+  lane.phases.push({
+    phase: Number(event.phase),
+    name: String(event.name),
+    done_when: String(event.done_when),
+    state: PHASE_STATE.planned,
+    evidence: null,
+    tasks: [],
+  });
+  return null;
+}
+
+function movePhase(phase: FakePhase | undefined, from: string, to: string): string | null {
+  if (phase === undefined || phase.state !== from) return `the phase is not ${from}`;
+  phase.state = to;
+  return null;
+}
+
+function finishPhase(phase: FakePhase | undefined, event: Record<string, unknown>): string | null {
+  if (phase?.tasks.some((task) => task.state !== LANE_TASK_STATE.closed))
+    return "a task of the phase is not closed";
+  const refusal = movePhase(phase, PHASE_STATE.started, PHASE_STATE.finished);
+  if (refusal === null && phase !== undefined) phase.evidence = String(event.evidence);
+  return refusal;
+}
+
+function addTask(phase: FakePhase | undefined, event: Record<string, unknown>): string | null {
+  if (phase === undefined) return "the lane has no such phase";
+  if (phase.state === PHASE_STATE.finished) return "the phase is finished";
+  phase.tasks.push({
+    project: String(event.project),
+    task: String(event.task),
+    state: LANE_TASK_STATE.notStarted,
+  });
+  return null;
+}
+
+function readLane(fake: FakeLanes, request: LaneRequest): Response {
+  const [, , id, rest] = request.path.split("/");
+  const organization = new URLSearchParams(request.query).get("organization");
+  const lane = fake.lanes.find((one) => one.id === id && one.organization === organization);
+  if (lane === undefined) return new Response(null, { status: HTTP_NOT_FOUND });
+  if (rest === "events") return Response.json(laneEvents(fake, lane), { status: HTTP_OK });
+  return Response.json(lane);
+}
+
+function laneEvents(fake: FakeLanes, lane: FakeLane): unknown[] {
+  return fake.events
+    .map((event, index): Record<string, unknown> => ({ ...event, position: index + 1 }))
+    .filter((event) => event.lane === lane.id && event.organization === lane.organization);
+}
+
+function conflict(detail: string): Response {
+  const problem = {
+    type: "about:blank",
+    title: "",
+    status: HTTP_CONFLICT,
+    detail,
+    code: "conflict",
+  };
+  return Response.json(problem, { status: HTTP_CONFLICT });
+}

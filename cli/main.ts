@@ -2,7 +2,7 @@
 import { errorMessage, TenboxError } from "../domain/errors/index.ts";
 import { HTTP_ERROR_CODE } from "../domain/errors/tools.ts";
 import { isUsageError, usageError } from "../domain/errors/usage.ts";
-import { type TaskId, taskId } from "../domain/ids.ts";
+import { laneId, type TaskId, taskId } from "../domain/ids.ts";
 import {
   DEFAULT_REPORT_REPOSITORY,
   REPORT_REPOSITORIES,
@@ -30,6 +30,7 @@ import { runChecks } from "./commands/check.ts";
 import { runCheckRun } from "./commands/checkRun.ts";
 import { closeTask } from "./commands/close.ts";
 import { passGate } from "./commands/done.ts";
+import { writeHandoff } from "./commands/handoff.ts";
 import { type CommandName, commandHelp } from "./commands/help.ts";
 import {
   runPreToolUseHook,
@@ -38,16 +39,26 @@ import {
   runStopHook,
   runSubagentStopHook,
 } from "./commands/hook.ts";
+import { openLane, showLane } from "./commands/lane.ts";
 import { startNextStep } from "./commands/next.ts";
+import { finishPhase, planPhase, startPhase } from "./commands/phase.ts";
 import { openPullRequest } from "./commands/pr.ts";
 import { recordProof } from "./commands/proof.ts";
 import { recordDecision, recordIntent, recordNote } from "./commands/record.ts";
 import { fileReport, type ReportDraftInput } from "./commands/report.ts";
-import type { Failure, NextResult, RecordResult, TryDbResult } from "./commands/results.ts";
+import type {
+  Failure,
+  NextResult,
+  PhaseMoveResult,
+  PhasePlanResult,
+  RecordResult,
+  TaskNewResult,
+  TryDbResult,
+} from "./commands/results.ts";
 import { startTask } from "./commands/start.ts";
 import { startClusterTask } from "./commands/startCluster.ts";
 import { showStatus } from "./commands/status.ts";
-import { showTask } from "./commands/task.ts";
+import { newTask, showTask } from "./commands/task.ts";
 import {
   finishTry,
   queryTryDatabase,
@@ -79,7 +90,14 @@ const RECORD_USAGE =
 const PROOF_USAGE = "tenbox proof <id> --behaviour B --file F --test T --failure X";
 const TRY_USAGE =
   "tenbox try write <id> --scenario S [--scenario S]... | tenbox try write <id> --none --reason R | tenbox try show <id> | tenbox try db <id> --sql S | tenbox try logs <id> [--since T] | tenbox try done <id> [--error E]...";
-const TASK_USAGE = "tenbox task show <id>";
+const TASK_USAGE =
+  "tenbox task show <id> | tenbox task new --project P --title T --description D --lane L --phase N [--organization O]";
+const LANE_USAGE =
+  "tenbox lane open <lane> --goal G [--organization O] | tenbox lane show <lane> [--organization O]";
+const PHASE_USAGE =
+  "tenbox phase plan <lane> --name N --done-when D | tenbox phase start <lane> <phase> | tenbox phase finish <lane> <phase> --evidence E; each takes [--organization O]";
+const HANDOFF_USAGE =
+  "tenbox handoff --summary S --next N [--trap T]... [--question Q]... [--organization O]";
 const HOOK_USAGE = "tenbox hook session-start|session-end|subagent-stop|pre-tool-use|stop";
 const PR_USAGE = "tenbox pr <id> [--ready]";
 const DONE_USAGE = "tenbox done <id>";
@@ -238,12 +256,62 @@ const COMMANDS: Record<CommandName, Command> = {
   },
   task: {
     usage: TASK_USAGE,
-    options: {},
-    run: (positionals) => {
+    options: {
+      project: { type: "string" },
+      title: { type: "string" },
+      description: { type: "string" },
+      lane: { type: "string" },
+      phase: { type: "string" },
+      organization: { type: "string" },
+    },
+    run: (positionals, values) => {
       const [action, id, ...rest] = positionals;
+      if (action === "new" && id === undefined) return runTaskNew(values);
       if (action !== "show" || id === undefined || rest.length > 0)
         throw usageError(`usage: ${TASK_USAGE}`);
       return showTask(taskId(id));
+    },
+  },
+  lane: {
+    usage: LANE_USAGE,
+    options: { goal: { type: "string" }, organization: { type: "string" } },
+    run: (positionals, values) => {
+      const [action, lane, ...rest] = positionals;
+      if (lane === undefined || rest.length > 0) throw usageError(`usage: ${LANE_USAGE}`);
+      const input = { lane: laneId(lane), organization: organizationValue(values) };
+      if (action === "show") return showLane(input);
+      if (action !== "open") throw usageError(`usage: ${LANE_USAGE}`);
+      return openLane({ ...input, goal: textValue({ values, name: "goal", usage: LANE_USAGE }) });
+    },
+  },
+  phase: {
+    usage: PHASE_USAGE,
+    options: {
+      name: { type: "string" },
+      "done-when": { type: "string" },
+      evidence: { type: "string" },
+      organization: { type: "string" },
+    },
+    run: (positionals, values) => runPhase(positionals, values),
+  },
+  handoff: {
+    usage: HANDOFF_USAGE,
+    options: {
+      summary: { type: "string" },
+      next: { type: "string" },
+      trap: { type: "string", multiple: true },
+      question: { type: "string", multiple: true },
+      organization: { type: "string" },
+    },
+    run: (positionals, values) => {
+      if (positionals.length !== 0) throw usageError(`usage: ${HANDOFF_USAGE}`);
+      return writeHandoff({
+        summary: textValue({ values, name: "summary", usage: HANDOFF_USAGE }),
+        next: textValue({ values, name: "next", usage: HANDOFF_USAGE }),
+        traps: textListValue({ values, name: "trap", usage: HANDOFF_USAGE }),
+        open_questions: textListValue({ values, name: "question", usage: HANDOFF_USAGE }),
+        organization: organizationValue(values),
+      });
     },
   },
   pr: {
@@ -338,6 +406,45 @@ function runTryDone(id: TaskId, values: Values): Promise<NextResult> {
 const RECORD_KINDS = ["intent", "decision", "note"] as const;
 
 type RecordKind = (typeof RECORD_KINDS)[number];
+
+function runTaskNew(values: Values): Promise<TaskNewResult> {
+  const text = (name: string) => textValue({ values, name, usage: TASK_USAGE });
+  return newTask({
+    project: text("project"),
+    title: text("title"),
+    description: text("description"),
+    lane: laneId(text("lane")),
+    phase: phaseNumber(text("phase"), TASK_USAGE),
+    organization: organizationValue(values),
+  });
+}
+
+function runPhase(
+  positionals: string[],
+  values: Values,
+): Promise<PhasePlanResult | PhaseMoveResult> {
+  const [action, lane, phase, ...rest] = positionals;
+  if (lane === undefined || rest.length > 0) throw usageError(`usage: ${PHASE_USAGE}`);
+  const input = { lane: laneId(lane), organization: organizationValue(values) };
+  const text = (name: string) => textValue({ values, name, usage: PHASE_USAGE });
+  if (action === "plan" && phase === undefined)
+    return planPhase({ ...input, name: text("name"), doneWhen: text("done-when") });
+  if (phase === undefined) throw usageError(`usage: ${PHASE_USAGE}`);
+  const moved = { ...input, phase: phaseNumber(phase, PHASE_USAGE) };
+  if (action === "start") return startPhase(moved);
+  if (action === "finish") return finishPhase({ ...moved, evidence: text("evidence") });
+  throw usageError(`usage: ${PHASE_USAGE}`);
+}
+
+function phaseNumber(raw: string, usage: string): number {
+  const phase = positiveIntValue({ phase: raw }, "phase");
+  if (phase === undefined) throw usageError(`usage: ${usage}`);
+  return phase;
+}
+
+function organizationValue(values: Values): string | null {
+  return stringValue(values, "organization") ?? null;
+}
 
 function runRecord(positionals: string[], values: Values): Promise<RecordResult> {
   const [kind, id, ...rest] = positionals;

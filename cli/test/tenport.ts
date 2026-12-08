@@ -2,6 +2,7 @@ import { z } from "zod";
 import { AGENT_KIND, type Agent } from "../../domain/agents.ts";
 import { RUN_KIND } from "../../domain/runs.ts";
 import { jsons, objects } from "../../domain/utils.ts";
+import { answerLanes, type FakeLanes, newFakeLanes } from "./tenportLanes.ts";
 
 const HTTP_OK = 200;
 const HTTP_CREATED = 201;
@@ -34,6 +35,7 @@ export interface FakeTenport {
   url: string;
   agents: Agent[];
   storedEvents: Record<string, unknown>[];
+  lanes: FakeLanes;
   requests(): TenportRequest[];
   events(): Record<string, unknown>[];
   answerNext(status: number): void;
@@ -60,6 +62,7 @@ export function startFakeTenport(): FakeTenport {
   const agents: Agent[] = [];
   const storedEvents: Record<string, unknown>[] = [];
   const pullRequests: OpenPullRequest[] = [];
+  const lanes = newFakeLanes();
   const answers: number[] = [];
   const steps: (() => Promise<void>)[] = [];
   const server = Bun.serve({
@@ -74,7 +77,7 @@ export function startFakeTenport(): FakeTenport {
       requests.push(received);
       const step = steps.shift();
       if (step !== undefined) await step();
-      const state = { request: received, query, agents, storedEvents, pullRequests };
+      const state = { request: received, query, agents, storedEvents, pullRequests, lanes };
       return answer(state, answers.shift());
     },
   });
@@ -83,6 +86,7 @@ export function startFakeTenport(): FakeTenport {
     url,
     agents,
     storedEvents,
+    lanes,
     requests: () => requests,
     events: () => requests.filter((sent) => sent.path === "/events").flatMap(eventsOf),
     answerNext: (status) => answers.push(status),
@@ -105,12 +109,15 @@ interface FakeState {
   agents: Agent[];
   storedEvents: Record<string, unknown>[];
   pullRequests: OpenPullRequest[];
+  lanes: FakeLanes;
 }
 
 function answer(state: FakeState, status = HTTP_OK): Response {
   if (status !== HTTP_OK) return Response.json({ status }, { status });
   const { request, agents, pullRequests } = state;
   const { method, path } = request;
+  const laneAnswer = answerLanes(state.lanes, { ...request, query: state.query });
+  if (laneAnswer !== null) return laneAnswer;
   if (method === "GET" && path.startsWith("/tasks/")) return answerTasks(state);
   if (path === "/events") return Response.json({ stored: eventsOf(request).length, skipped: 0 });
   if (method === "GET" && path === "/agents") return Response.json(agents);
