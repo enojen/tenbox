@@ -318,3 +318,33 @@ test("the try agent has a name and a prompt with the task id and the address", (
   );
   expect(trySessionName(mergeManifest([]).names, id)).toBe("tenbox-TEN-1-try");
 });
+
+test("the next step after a red full check shows its output after the summary", () => {
+  const red: LastCheck = {
+    sha: head,
+    tier: "full",
+    ok: false,
+    summary: "e2e: failed with exit 1",
+    output: "e2e:\nExpected 1, got 2",
+  };
+  const gated: FoldedState = {
+    ...empty,
+    intent,
+    proofs: [proof],
+    lastCheck: red,
+    lastFullCheck: red,
+    fullCheckSinceGate: red,
+    gates: [head],
+  };
+  const context = sessionStartContext({
+    task: id,
+    state: gated,
+    head,
+    clean: true,
+    taskText,
+    hasFullChecks: true,
+  });
+  expect(context).toContain(
+    `fix the failed full check at ${head} first: e2e: failed with exit 1\ne2e:\nExpected 1, got 2`,
+  );
+});

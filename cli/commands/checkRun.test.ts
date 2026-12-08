@@ -99,6 +99,36 @@ describe("tenbox check-run", () => {
     expect(leftover).toEqual([]);
   });
 
+  test("a red full check writes the end of the output of each failed check, a green one none", async () => {
+    await setup({
+      checks: {
+        full: {
+          e2e: "seq 1 250; echo boom; exit 3",
+          fine: "echo fine",
+        },
+      },
+    });
+
+    await checkRun();
+
+    const [red] = await finishedChecks();
+    const output = red !== undefined && "output" in red ? String(red.output) : "";
+    expect(output).toStartWith("e2e:\n");
+    expect(output).toContain("boom");
+    expect(output).not.toContain("\n10\n");
+    expect(output).not.toContain("fine");
+    expect(output.split("\n").length).toBeLessThanOrEqual(202 * 2 + 2);
+  });
+
+  test("a green full check writes no output", async () => {
+    await setup({ checks: { full: { unit: "echo loud" } } });
+
+    await checkRun();
+
+    const [green] = await finishedChecks();
+    expect(green).not.toHaveProperty("output");
+  });
+
   test("a failed setup writes a red check.finished with the reason and removes the clone", async () => {
     await setup({ setup: "echo no-way >&2; exit 4", checks: { full: { unit: "true" } } });
 
