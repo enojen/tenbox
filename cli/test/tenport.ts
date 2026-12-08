@@ -45,7 +45,7 @@ export interface FakeTenport {
   stop(): void;
 }
 
-export interface AnswerProblem {
+interface AnswerProblem {
   code: string;
   detail: string;
 }
