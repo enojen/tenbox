@@ -173,7 +173,7 @@ export async function worktreeHasFullChecks(taskWorktree: string): Promise<boole
   return hasFullChecks(manifest);
 }
 
-export function workerStart(input: WorktreeTask): ClaudeStart {
+function workerStart(input: WorktreeTask): ClaudeStart {
   const { task, manifest } = input;
   const dir = taskDir(env().tenboxHome, task.project, task.task);
   return claudeStart({ manifest, taskDir: dir, id: task.task });

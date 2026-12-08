@@ -394,15 +394,16 @@ Example:
 
   answer: `Answers the open decision card of the task. Writes the event card.answered { card, answer }
 for the card that has no answer yet; an expired card (card.expired) has none, so it can still be
-answered; the next worker finds it in its context as an answered card. When no worker session of
-the task is busy (claude agents: an idle session does not count), it starts one as tenbox next
-does; a worker that waits in tenbox ask goes on by itself.
+answered; the next worker finds it in its context as an answered card. Then it starts the next step
+as tenbox next does (a worker, the check run, the Try or the PR worker), unless a session of the
+task is busy (claude agents: an idle session does not count); a worker that waits in tenbox ask
+goes on by itself.
 
 Flags:
   --text A        the answer; required
 
 Output: { ok, task, card, agent: { session, state } }; agent.state is started, exists, skipped
-(the step is none) or unavailable. With no open card it fails with no-card.
+(the step is none or check) or unavailable. With no open card it fails with no-card.
 
 Example:
   tenbox answer TEN-301 --text keep`,
