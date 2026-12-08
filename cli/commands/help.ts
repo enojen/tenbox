@@ -162,17 +162,85 @@ Example:
   tenbox try write TEN-301 --scenario "list the bookings" --scenario "cancel a booking"
   tenbox try write TEN-301 --none --reason "no HTTP change"`,
 
-  task: `Reads the task from the tracker of the project, through Tenport. Tenbox never reads the
-tracker itself: the worker agent reads its task here, never with gh.
+  task: `Reads a task from the tracker of the project, or opens a new one in a phase of a lane,
+through Tenport. Tenbox never reads the tracker itself: the worker agent reads its task here,
+never with gh.
 
 show <id>       GET /tasks/<id>?project=<project id of tenbox.yaml>
+new             opens the task in the tracker of the project (POST /tasks?project=), then writes
+                lane.task_added; the task id is the id that the tracker gives
 
-Output: { ok, task, title, description, url, comments }
+Flags of new:
+  --project P       the name of the project in Tenport, in the organization of the lane
+  --title T         the title of the task
+  --description D   the description of the task
+  --lane L          the lane id
+  --phase N         the phase number; the phase must be planned or started
+  --organization O  the organization of the lane; needed when you are in more than one
+
+Output: show { ok, task, title, description, url, comments }; new { ok, task, project, lane, phase, url }
   description is null when the task has none; comments are as Tenport gives them,
   { author, date, body }, oldest first. Without TENPORT_URL and TENPORT_TOKEN it is no-tenport.
 
 Example:
-  tenbox task show TEN-301`,
+  tenbox task show TEN-301
+  tenbox task new --project tenbox --title "Cancel a booking" --description "..." --lane thin-tenbox --phase 2`,
+
+  lane: `Opens a lane in Tenport, or prints what it holds. A lane is one long piece of work: its goal,
+its phases in order and their tasks, and its last handoff. Tenbox keeps no lane data.
+
+open <lane>     writes lane.opened and makes the lane dir <TENBOX_HOME>/lanes/<lane>; the lane id
+                takes a-z, 0-9 and -, and Tenport refuses one that exists (HTTP 409)
+show <lane>     reads GET /lanes/<lane> and the lane events
+
+Flags:
+  --goal G          the goal of the lane (open)
+  --organization O  the organization of the lane; needed when you are in more than one
+
+Output: open { ok, organization, lane, goal, lane_dir }
+  show { ok, organization, lane, goal, opened_at, phases, handoff }: each phase is
+  { phase, name, done_when, state, evidence, tasks }, each task { project, task, state };
+  handoff is the last one, or null.
+
+Example:
+  tenbox lane open thin-tenbox --goal "Tenbox gets thin: the tracker moves to Tenport"
+  tenbox lane show thin-tenbox`,
+
+  phase: `Plans, starts or finishes a phase of a lane. A phase is one part of a lane, in order.
+
+plan <lane>            adds the next phase: lane.phase_planned with the next number
+start <lane> <phase>   lane.phase_started; Tenport refuses a phase that is not planned
+finish <lane> <phase>  lane.phase_finished; Tenport refuses a phase that is not started, or
+                       one with a task that is not closed
+
+Flags:
+  --name N          the name of the phase (plan)
+  --done-when D     when the phase is done (plan)
+  --evidence E      what shows that the phase is done (finish)
+  --organization O  the organization of the lane; needed when you are in more than one
+
+Output: plan { ok, lane, phase, name, done_when }; start and finish { ok, lane, phase, state }
+  A refusal of Tenport is the error code http with its reason.
+
+Example:
+  tenbox phase plan thin-tenbox --name "Delete the old flow" --done-when "No old command is left"
+  tenbox phase finish thin-tenbox 1 --evidence "PR #12 is merged"`,
+
+  handoff: `Writes the handoff of the lane of the current directory, the lane dir: what the session did and
+what comes next, for the session that continues.
+
+Flags:
+  --summary S       what the session did, in plain words
+  --next N          what comes next
+  --trap T          a trap for the next session; one flag per trap
+  --question Q      an open question for the user; one flag per question
+  --organization O  the organization of the lane; needed when you are in more than one
+
+Output: { ok, lane, handoff: { summary, next, traps, open_questions } }
+  Outside a lane dir it is not-in-lane-dir.
+
+Example:
+  tenbox handoff --summary "Phase 1 is done" --next "Plan phase 2" --trap "Tenport is not deployed"`,
 
   pr: `Opens the PR of the task through Tenport, or updates the open one. Run it after tenbox done:
 it needs a clean task worktree and a gate.passed event at HEAD.

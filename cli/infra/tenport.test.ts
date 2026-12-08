@@ -15,7 +15,16 @@ import {
   taskStarted,
   tryWritten,
 } from "../../domain/events.ts";
-import { projectId, taskId } from "../../domain/ids.ts";
+import { laneId, projectId, taskId } from "../../domain/ids.ts";
+import {
+  handoffWritten,
+  type LaneEventBody,
+  laneOpened,
+  phaseFinished,
+  phasePlanned,
+  phaseStarted,
+  taskAdded,
+} from "../../domain/lanes.ts";
 import { type NewReport, REPORT_REPOSITORIES } from "../../domain/reports.ts";
 import { failedStatus } from "./http.ts";
 import { type NewPullRequest, tenport } from "./tenport.ts";
@@ -31,13 +40,15 @@ const FieldsSchema = z.object({
 const TypeNameSchema = z.object({
   properties: z.object({ type: z.object({ enum: z.array(z.string()) }) }),
 });
+const EventUnionSchema = z.object({
+  oneOf: z.array(z.object({ allOf: z.tuple([RefSchema, TypeNameSchema]) })),
+});
 const ApiSchema = z.object({
   components: z.object({
     schemas: z
       .object({
-        TasksEvent: z.object({
-          oneOf: z.array(z.object({ allOf: z.tuple([RefSchema, TypeNameSchema]) })),
-        }),
+        TasksEvent: EventUnionSchema,
+        LanesEvent: EventUnionSchema,
         ReportedEvent: z.object({ allOf: z.tuple([RefSchema, FieldsSchema]) }),
         NewReport: FieldsSchema.extend({
           properties: z
@@ -62,20 +73,27 @@ function schemaOfRef(api: Api, ref: string): Fields {
   return FieldsSchema.parse(api.components.schemas[name]);
 }
 
+type EventUnion = z.infer<typeof EventUnionSchema>;
+
 function eventTypes(api: Api): Map<string, Fields> {
-  const variants = api.components.schemas.TasksEvent.oneOf.map((variant) => {
+  const { TasksEvent, LanesEvent } = api.components.schemas;
+  return new Map([...typesOfUnion(api, TasksEvent), ...typesOfUnion(api, LanesEvent)]);
+}
+
+function typesOfUnion(api: Api, union: EventUnion): [string, Fields][] {
+  const variants = union.oneOf.map((variant) => {
     const [ref, typeName] = variant.allOf;
     const fields = schemaOfRef(api, ref.$ref);
     return typeName.properties.type.enum.map((type): [string, Fields] => [type, fields]);
   });
-  return new Map(variants.flat());
+  return variants.flat();
 }
 
 const task = { project: projectId("k7f3qa"), task: taskId("TEN-1") };
 const started = { ...task, branch: "feat/TEN-1", base: "main" };
 const sha = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 const finished = { ...task, sha, tier: CHECK_TIER.fast, ok: true, summary: "all 1 check(s) pass" };
-const sentEvents: TenportEventBody[] = [
+const sentTaskEvents: TenportEventBody[] = [
   taskStarted(started),
   taskClosed(task),
   checkFinished(finished),
@@ -88,7 +106,19 @@ const sentEvents: TenportEventBody[] = [
   gatePassed({ ...task, sha }),
 ];
 
-const fieldsOf = (event: TenportEventBody): string[] =>
+const lane = { organization: "o-k3x9qa", lane: laneId("thin-tenbox") };
+const sentLaneEvents: LaneEventBody[] = [
+  laneOpened({ ...lane, goal: "g" }),
+  phasePlanned({ ...lane, phase: 1, name: "n", done_when: "d" }),
+  phaseStarted({ ...lane, phase: 1 }),
+  phaseFinished({ ...lane, phase: 1, evidence: "e" }),
+  taskAdded({ ...lane, ...task, phase: 1 }),
+  handoffWritten({ ...lane, summary: "s", next: "n", traps: [], open_questions: [] }),
+];
+
+const sentEvents: (TenportEventBody | LaneEventBody)[] = [...sentTaskEvents, ...sentLaneEvents];
+
+const fieldsOf = (event: TenportEventBody | LaneEventBody): string[] =>
   Object.keys(event).filter((field) => field !== "type");
 
 test("every event type tenbox sends is one Tenport knows", async () => {

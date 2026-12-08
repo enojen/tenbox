@@ -1,0 +1,211 @@
+import path from "node:path";
+import { z } from "zod";
+import { noPhaseError, phaseFinishedError } from "./errors/lanes.ts";
+import { isLaneId, type LaneId, laneId, type ProjectId, type TaskId } from "./ids.ts";
+
+const LANE_EVENT = {
+  laneOpened: "lane.opened",
+  phasePlanned: "lane.phase_planned",
+  phaseStarted: "lane.phase_started",
+  phaseFinished: "lane.phase_finished",
+  taskAdded: "lane.task_added",
+  handoffWritten: "lane.handoff_written",
+} as const;
+
+export interface EventLane {
+  organization: string;
+  lane: LaneId;
+}
+
+export interface EventPhase extends EventLane {
+  phase: number;
+}
+
+interface LaneOpenedBody extends EventLane {
+  type: typeof LANE_EVENT.laneOpened;
+  goal: string;
+}
+
+interface PhasePlannedBody extends EventPhase {
+  type: typeof LANE_EVENT.phasePlanned;
+  name: string;
+  done_when: string;
+}
+
+interface PhaseStartedBody extends EventPhase {
+  type: typeof LANE_EVENT.phaseStarted;
+}
+
+interface PhaseFinishedBody extends EventPhase {
+  type: typeof LANE_EVENT.phaseFinished;
+  evidence: string;
+}
+
+interface TaskAddedBody extends EventPhase {
+  type: typeof LANE_EVENT.taskAdded;
+  project: ProjectId;
+  task: TaskId;
+}
+
+const HandoffSchema = z.object({
+  summary: z.string(),
+  next: z.string(),
+  traps: z.array(z.string()),
+  open_questions: z.array(z.string()),
+});
+
+export type Handoff = z.infer<typeof HandoffSchema>;
+
+interface HandoffWrittenBody extends EventLane, Handoff {
+  type: typeof LANE_EVENT.handoffWritten;
+}
+
+export type LaneEventBody =
+  | LaneOpenedBody
+  | PhasePlannedBody
+  | PhaseStartedBody
+  | PhaseFinishedBody
+  | TaskAddedBody
+  | HandoffWrittenBody;
+
+export type LaneEvent = LaneEventBody & { id: string; at: string };
+
+export type OpenedLane = Omit<LaneOpenedBody, "type">;
+
+export type PlannedPhase = Omit<PhasePlannedBody, "type">;
+
+export type FinishedPhase = Omit<PhaseFinishedBody, "type">;
+
+export type AddedTask = Omit<TaskAddedBody, "type">;
+
+export type WrittenHandoff = Omit<HandoffWrittenBody, "type">;
+
+export function laneOpened(opened: OpenedLane): LaneEventBody {
+  const { organization, lane, goal } = opened;
+  return { type: LANE_EVENT.laneOpened, organization, lane, goal };
+}
+
+export function phasePlanned(planned: PlannedPhase): LaneEventBody {
+  const { organization, lane, phase, name, done_when } = planned;
+  return { type: LANE_EVENT.phasePlanned, organization, lane, phase, name, done_when };
+}
+
+export function phaseStarted(started: EventPhase): LaneEventBody {
+  const { organization, lane, phase } = started;
+  return { type: LANE_EVENT.phaseStarted, organization, lane, phase };
+}
+
+export function phaseFinished(finished: FinishedPhase): LaneEventBody {
+  const { organization, lane, phase, evidence } = finished;
+  return { type: LANE_EVENT.phaseFinished, organization, lane, phase, evidence };
+}
+
+export function taskAdded(added: AddedTask): LaneEventBody {
+  const { organization, lane, phase, project, task } = added;
+  return { type: LANE_EVENT.taskAdded, organization, lane, phase, project, task };
+}
+
+export function handoffWritten(written: WrittenHandoff): LaneEventBody {
+  const { organization, lane, summary, next, traps, open_questions } = written;
+  return {
+    type: LANE_EVENT.handoffWritten,
+    organization,
+    lane,
+    summary,
+    next,
+    traps,
+    open_questions,
+  };
+}
+
+export const PHASE_STATE = {
+  planned: "planned",
+  started: "started",
+  finished: "finished",
+} as const;
+
+export type PhaseState = (typeof PHASE_STATE)[keyof typeof PHASE_STATE];
+
+export const LANE_TASK_STATE = {
+  notStarted: "not_started",
+  started: "started",
+  closed: "closed",
+} as const;
+
+const LaneTaskSchema = z.looseObject({
+  project: z.string(),
+  task: z.string(),
+  state: z.enum(LANE_TASK_STATE),
+});
+
+const PhaseSchema = z.looseObject({
+  phase: z.number(),
+  name: z.string(),
+  done_when: z.string(),
+  state: z.enum(PHASE_STATE),
+  evidence: z.string().nullable(),
+  tasks: z.array(LaneTaskSchema),
+});
+
+export const LaneSchema = z.looseObject({
+  organization: z.string(),
+  id: z.string(),
+  goal: z.string(),
+  opened_at: z.iso.datetime({ offset: true }),
+  phases: z.array(PhaseSchema),
+});
+
+export type Lane = z.infer<typeof LaneSchema>;
+
+type Phase = z.infer<typeof PhaseSchema>;
+
+export interface FoldedLane extends Lane {
+  handoff: Handoff | null;
+}
+
+export function nextPhase(lane: Lane): number {
+  const last = lane.phases.at(-1);
+  return last === undefined ? 1 : last.phase + 1;
+}
+
+export function openPhase(lane: Lane, phase: number): Phase {
+  const found = lane.phases.find((one) => one.phase === phase);
+  if (found === undefined) throw noPhaseError(lane.id, phase);
+  if (found.state === PHASE_STATE.finished) throw phaseFinishedError(lane.id, phase);
+  return found;
+}
+
+const StoredLaneEventSchema = z.looseObject({ position: z.number(), type: z.string() });
+
+export const StoredLaneEventsSchema = z.array(StoredLaneEventSchema);
+
+export type StoredLaneEvent = z.infer<typeof StoredLaneEventSchema>;
+
+const HandoffWrittenSchema = HandoffSchema.extend({
+  type: z.literal(LANE_EVENT.handoffWritten),
+});
+
+export function lastHandoff(events: StoredLaneEvent[]): Handoff | null {
+  const handoffs = events.flatMap((event) => {
+    const parsed = HandoffWrittenSchema.safeParse(event);
+    return parsed.success ? [parsed.data] : [];
+  });
+  const last = handoffs.at(-1);
+  if (last === undefined) return null;
+  const { summary, next, traps, open_questions } = last;
+  return { summary, next, traps, open_questions };
+}
+
+function lanesDir(tenboxHome: string): string {
+  return path.join(tenboxHome, "lanes");
+}
+
+export function laneDir(tenboxHome: string, lane: LaneId): string {
+  return path.join(lanesDir(tenboxHome), lane);
+}
+
+export function laneOfDir(tenboxHome: string, dir: string): LaneId | null {
+  const name = path.basename(dir);
+  if (path.dirname(dir) !== lanesDir(tenboxHome) || !isLaneId(name)) return null;
+  return laneId(name);
+}

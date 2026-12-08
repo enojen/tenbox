@@ -15,6 +15,21 @@ export function taskId(raw: string): TaskId {
   return raw as TaskId;
 }
 
+export type LaneId = string & { readonly __brand: "LaneId" };
+
+const LANE_ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
+
+export function isLaneId(raw: string): boolean {
+  return LANE_ID_PATTERN.test(raw);
+}
+
+export function laneId(raw: string): LaneId {
+  if (!isLaneId(raw)) {
+    throw usageError(`lane id "${raw}": a-z, 0-9 and - only`);
+  }
+  return raw as LaneId;
+}
+
 export type ProjectId = string & { readonly __brand: "ProjectId" };
 
 const PROJECT_ID_LENGTH = 6;

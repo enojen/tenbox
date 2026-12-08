@@ -14,6 +14,17 @@ import {
   RecordedEventsSchema,
   StoredEventsSchema,
 } from "../../domain/events.ts";
+import type { ProjectId } from "../../domain/ids.ts";
+import {
+  type EventLane,
+  type Lane,
+  type LaneEvent,
+  LaneSchema,
+  type StoredLaneEvent,
+  StoredLaneEventsSchema,
+} from "../../domain/lanes.ts";
+import { type Me, MeSchema } from "../../domain/organizations.ts";
+import { type TenportProject, TenportProjectSchema } from "../../domain/projects.ts";
 import { type NewReport, type Report, ReportSchema } from "../../domain/reports.ts";
 import type { NewRun } from "../../domain/runs.ts";
 import { env } from "./env.ts";
@@ -60,6 +71,21 @@ type Task = z.infer<typeof TaskSchema>;
 
 const RunSchema = z.looseObject({ name: z.string() });
 
+interface NewTask {
+  project: ProjectId;
+  title: string;
+  description: string;
+}
+
+const CreatedTaskSchema = z.looseObject({ id: z.string(), url: z.string() });
+
+type CreatedTask = z.infer<typeof CreatedTaskSchema>;
+
+interface LaneEventsPage {
+  lane: EventLane;
+  after: number | null;
+}
+
 export const tenport = {
   sendEvents,
   startRun,
@@ -70,6 +96,12 @@ export const tenport = {
   listAgents,
   writeAgentLogin,
   fileReport,
+  getMe,
+  listProjects,
+  createTask,
+  sendLaneEvents,
+  getLane,
+  listLaneEvents,
 };
 
 async function sendEvents(events: unknown[]): Promise<void> {
@@ -125,6 +157,47 @@ async function writeAgentLogin(login: AgentLogin): Promise<WrittenLogin> {
 
 async function fileReport(report: NewReport): Promise<Report> {
   return await api().post("reports", report, ReportSchema);
+}
+
+async function getMe(): Promise<Me> {
+  return await api().get("me", MeSchema);
+}
+
+async function listProjects(): Promise<TenportProject[]> {
+  return await api().get("projects", TenportProjectSchema.array());
+}
+
+async function createTask(task: NewTask): Promise<CreatedTask> {
+  const { project, title, description } = task;
+  const query = new URLSearchParams({ project });
+  return await api().post(`tasks?${query}`, { title, description }, CreatedTaskSchema);
+}
+
+async function sendLaneEvents(events: LaneEvent[]): Promise<void> {
+  await api().post("events", events, RecordedEventsSchema);
+}
+
+async function getLane(lane: EventLane): Promise<Lane> {
+  const query = new URLSearchParams({ organization: lane.organization });
+  return await api().get(`${lanePath(lane)}?${query}`, LaneSchema);
+}
+
+async function listLaneEvents(page: LaneEventsPage): Promise<StoredLaneEvent[]> {
+  const { lane, after } = page;
+  const query = new URLSearchParams({
+    organization: lane.organization,
+    limit: String(EVENTS_PAGE_LIMIT),
+  });
+  if (after !== null) query.set("after", String(after));
+  const events = await api().get(`${lanePath(lane)}/events?${query}`, StoredLaneEventsSchema);
+  const last = events.at(-1);
+  if (events.length < EVENTS_PAGE_LIMIT || last === undefined) return events;
+  const rest = await listLaneEvents({ lane, after: last.position });
+  return [...events, ...rest];
+}
+
+function lanePath(lane: EventLane): string {
+  return `lanes/${encodeURIComponent(lane.lane)}`;
 }
 
 function api(): HttpClient {

@@ -1,0 +1,23 @@
+import { TenboxError } from "./index.ts";
+
+export function notInLaneDirError(dir: string): TenboxError {
+  return new TenboxError(
+    `${dir} is not a lane dir; run this command in the lane dir that tenbox lane open made`,
+    "not-in-lane-dir",
+  );
+}
+
+export function noProjectError(name: string): TenboxError {
+  return new TenboxError(
+    `the organization of the lane has no project named ${name} in Tenport`,
+    "no-project",
+  );
+}
+
+export function noPhaseError(lane: string, phase: number): TenboxError {
+  return new TenboxError(`the lane ${lane} has no phase ${phase}`, "no-phase");
+}
+
+export function phaseFinishedError(lane: string, phase: number): TenboxError {
+  return new TenboxError(`phase ${phase} of the lane ${lane} is finished`, "phase-finished");
+}

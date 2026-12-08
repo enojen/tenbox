@@ -9,6 +9,7 @@ import { type Json, tenbox } from "./cli.ts";
 import { type FakeTool, fakeTool } from "./fakeTools.ts";
 import { exists } from "./helpers.ts";
 import { makeTempProject, type TempProject } from "./tempProject.ts";
+import { type FakeTenport, startFakeTenport, TENPORT_TOKEN } from "./tenport.ts";
 
 const BRANCH = "feat/T-1";
 
@@ -117,6 +118,49 @@ describe("one task from start to close", () => {
     expect(worktreeExists).toBe(false);
     expect(localBranches).toBe("");
     expect(remoteBranches).not.toContain(BRANCH);
+  });
+});
+
+describe("one lane from open to handoff", () => {
+  const LANE = "thin-tenbox";
+  let tenport: FakeTenport;
+  let tenportEnv: Record<string, string>;
+  const laneTenbox = (args: string[], cwd = main) => tenbox(args, cwd, tenportEnv);
+
+  beforeAll(() => {
+    tenport = startFakeTenport();
+    tenportEnv = { TENPORT_URL: tenport.url, TENPORT_TOKEN };
+  });
+
+  afterAll(() => {
+    tenport.stop();
+  });
+
+  test("lane show prints the two phases, the task and the handoff", async () => {
+    const opened = await laneTenbox(["lane", "open", LANE, "--goal", "Tenbox gets thin"]);
+    const laneDir = String(opened.json.lane_dir);
+    for (const name of ["Delete the old flow", "Events"])
+      await laneTenbox(["phase", "plan", LANE, "--name", name, "--done-when", "PR merged"]);
+    await laneTenbox(["phase", "start", LANE, "2"]);
+    const taskFlags = ["--project", "demo", "--title", "Cancel", "--description", "d"];
+    await laneTenbox(["task", "new", ...taskFlags, "--lane", LANE, "--phase", "2"]);
+    await laneTenbox(["handoff", "--summary", "Phase 2 started", "--next", "Build T-1"], laneDir);
+    const shown = await laneTenbox(["lane", "show", LANE]);
+    expect(shown.json).toMatchObject({
+      ok: true,
+      lane: LANE,
+      goal: "Tenbox gets thin",
+      phases: [
+        { phase: 1, name: "Delete the old flow", state: "planned", tasks: [] },
+        {
+          phase: 2,
+          name: "Events",
+          state: "started",
+          tasks: [{ project: "k7f3qa", task: "T-1", state: "not_started" }],
+        },
+      ],
+      handoff: { summary: "Phase 2 started", next: "Build T-1", traps: [], open_questions: [] },
+    });
   });
 });
 
