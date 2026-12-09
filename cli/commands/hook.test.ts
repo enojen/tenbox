@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { rm } from "node:fs/promises";
 import path from "node:path";
 import { foldEvents } from "../../domain/events.ts";
 import { projectId, taskId } from "../../domain/ids.ts";
@@ -8,7 +9,7 @@ import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
 import { type FakeClaude, makeFakeClaude, tenbox } from "../test/cli.ts";
 import { fakeDocker } from "../test/fakeTools.ts";
-import { captureStderr } from "../test/helpers.ts";
+import { captureStderr, exists } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
 import { TASK_DESCRIPTION, TASK_TITLE, TENPORT_TOKEN } from "../test/tenport.ts";
 import {
@@ -367,6 +368,15 @@ test("session-end outside a task worktree, or on a broken input, prints {} and w
   expect([inMain, broken]).toEqual([{}, {}]);
   const logged = project.tenport.storedEvents;
   expect(logged.map((event) => event.type)).toEqual(["task.started"]);
+});
+
+test("session-end after the worktree is gone prints {} and creates no file at its path", async () => {
+  await setup();
+  await rm(taskWorktree, { recursive: true, force: true });
+  const output = await runSessionEndHook(sessionEndInput(taskWorktree));
+  const worktreeExists = await exists(taskWorktree);
+  expect(output).toEqual({});
+  expect(worktreeExists).toBe(false);
 });
 
 describe("Stop hook", () => {
