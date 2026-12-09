@@ -16,6 +16,7 @@ export const git = {
   run,
   getAuthor,
   findTopLevel,
+  isWorktreeRoot,
   findBranch,
   findCommonDir,
   findCommit,
@@ -84,6 +85,15 @@ async function getAuthor(cwd: string): Promise<Author> {
 
 function findTopLevel(dir: string): Promise<string | null> {
   return find(["rev-parse", "--show-toplevel"], dir, outsideRepository);
+}
+
+async function isWorktreeRoot(dir: string): Promise<boolean> {
+  const exists = await files.isDir(dir);
+  if (!exists) return false;
+  const top = await findTopLevel(dir);
+  if (top === null) return false;
+  const real = await files.realPath(dir);
+  return top === real;
 }
 
 function findBranch(dir: string): Promise<string | null> {
