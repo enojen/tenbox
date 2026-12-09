@@ -133,7 +133,15 @@ const PANIC_MARK = "panicked at";
 
 const LevelLogLineSchema = z.object({
   level: z.string(),
-  fields: z.object({ message: z.string().exactOptional() }).exactOptional(),
+  fields: z
+    .object({ message: z.string().exactOptional(), error: z.string().exactOptional() })
+    .exactOptional(),
+});
+
+const REPEATED_QUERY_LIMIT = 3;
+
+const QueryLogLineSchema = z.object({
+  fields: z.object({ summary: z.string(), "db.statement": z.string() }),
 });
 
 function joinErrorsAndWarnings(parts: ErrorsAndWarnings[]): ErrorsAndWarnings {
@@ -157,10 +165,41 @@ function addLogLine(found: ErrorsAndWarnings, line: string, where: string): void
   }
   const checked = jsons.check(LevelLogLineSchema, line);
   if (!checked.ok) return;
-  const { level, fields } = checked.value;
-  const text = `log ${level}${where}: ${fields?.message ?? line}`;
+  const { level } = checked.value;
+  const text = `log ${level}${where}: ${messageOf(checked.value) ?? line}`;
   if (level === LOG_LEVEL.error) found.errors.push(text);
   if (level === LOG_LEVEL.warn) found.warnings.push(text);
+}
+
+function messageOf(line: z.infer<typeof LevelLogLineSchema>): string | undefined {
+  const { fields } = line;
+  const message = fields?.message;
+  if (message === undefined || fields?.error === undefined) return message;
+  return `${message}: ${fields.error}`;
+}
+
+interface RepeatedQuery {
+  summary: string;
+  times: number;
+}
+
+export function repeatedQueriesOf(lines: string[], call: CallOfLines): string[] {
+  const queries = new Map<string, RepeatedQuery>();
+  for (const line of lines) countQuery(queries, line);
+  return [...queries.values()]
+    .filter((query) => query.times >= REPEATED_QUERY_LIMIT)
+    .map(
+      (query) => `N+1 in ${call.method} ${call.path}: ${query.summary} ran ${query.times} times`,
+    );
+}
+
+function countQuery(queries: Map<string, RepeatedQuery>, line: string): void {
+  const checked = jsons.check(QueryLogLineSchema, line);
+  if (!checked.ok) return;
+  const { summary, "db.statement": statement } = checked.value.fields;
+  const key = statement.trim() || summary;
+  const counted = queries.get(key) ?? { summary, times: 0 };
+  queries.set(key, { summary, times: counted.times + 1 });
 }
 
 type CallRecord = Extract<SidecarRecord, { kind: typeof SIDECAR_RECORD_KIND.call }>;
@@ -177,9 +216,13 @@ function tiedCalls(records: SidecarRecord[]): TiedCall[] {
 }
 
 function errorsAndWarningsOfCalls(calls: TiedCall[], lines: string[]): ErrorsAndWarnings {
-  return joinErrorsAndWarnings(
-    calls.map((call) => errorsAndWarningsOf(linesOfRequest(lines, call.request_id), call)),
-  );
+  return joinErrorsAndWarnings(calls.map((call) => errorsAndWarningsOfCall(call, lines)));
+}
+
+function errorsAndWarningsOfCall(call: TiedCall, lines: string[]): ErrorsAndWarnings {
+  const own = linesOfRequest(lines, call.request_id);
+  const found = errorsAndWarningsOf(own, call);
+  return { ...found, warnings: [...found.warnings, ...repeatedQueriesOf(own, call)] };
 }
 
 export function errorsAndWarningsOfScenario(
