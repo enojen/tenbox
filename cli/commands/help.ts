@@ -184,29 +184,33 @@ Example:
   tenbox try scenario TEN-301 2 --start
   tenbox try scenario TEN-301 2 --error "DELETE /bookings/1 answered 500"`,
 
-  task: `Reads a task from the tracker of the project, or opens a new one in a phase of a lane,
-through Tenport. Tenbox never reads the tracker itself: the worker agent reads its task here,
+  task: `Reads a task from the tracker of the project, opens a new one in a phase of a lane, or
+adds a task that exists to a phase of a lane, through Tenport. Tenbox never reads the tracker itself: the worker agent reads its task here,
 never with gh.
 
 show <id>       GET /tasks/<id>?project=<project id of tenbox.yaml>
 new             opens the task in the tracker of the project (POST /tasks?project=), then writes
                 lane.task_added; the task id is the id that the tracker gives
+add <id>        writes lane.task_added for a task that exists, and opens nothing in the tracker;
+                Tenport refuses it when the task is in a lane already, and the error holds
+                its reason
 
-Flags of new:
+Flags of new and add:
   --project P       the name of the project in Tenport, in the organization of the lane
-  --title T         the title of the task
-  --description D   the description of the task
+  --title T         the title of the task (new only)
+  --description D   the description of the task (new only)
   --lane L          the lane id
   --phase N         the phase number; the phase must be planned or started
   --organization O  the organization of the lane; needed when you are in more than one
 
-Output: show { ok, task, title, description, url, comments }; new { ok, task, project, lane, phase, url }
+Output: show { ok, task, title, description, url, comments }; new { ok, task, project, lane, phase, url }; add { ok, task, project, lane, phase }
   description is null when the task has none; comments are as Tenport gives them,
   { author, date, body }, oldest first. Without TENPORT_URL and TENPORT_TOKEN it is no-tenport.
 
 Example:
   tenbox task show TEN-301
-  tenbox task new --project tenbox --title "Cancel a booking" --description "..." --lane thin-tenbox --phase 2`,
+  tenbox task new --project tenbox --title "Cancel a booking" --description "..." --lane thin-tenbox --phase 2
+  tenbox task add TEN-301 --project tenbox --lane thin-tenbox --phase 2`,
 
   lane: `Opens a lane in Tenport, starts its session, or prints what it holds. A lane is one long
 piece of work: its goal, its phases in order and their tasks, and its last handoff. Tenbox keeps

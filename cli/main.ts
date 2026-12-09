@@ -53,12 +53,13 @@ import type {
   PhasePlanResult,
   RecordResult,
   ScenarioStartResult,
+  TaskAddResult,
   TaskNewResult,
 } from "./commands/results.ts";
 import { startTask } from "./commands/start.ts";
 import { startClusterTask } from "./commands/startCluster.ts";
 import { showStatus } from "./commands/status.ts";
-import { newTask, showTask } from "./commands/task.ts";
+import { addTask, newTask, showTask } from "./commands/task.ts";
 import {
   finishTry,
   reportScenario,
@@ -92,7 +93,7 @@ const PROOF_USAGE = "tenbox proof <id> --behaviour B --file F --test T --failure
 const TRY_USAGE =
   "tenbox try write <id> --scenario S [--scenario S]... | tenbox try write <id> --none --reason R | tenbox try show <id> | tenbox try logs <id> [--since T] | tenbox try scenario <id> <number> --start | tenbox try scenario <id> <number> [--error E]... | tenbox try done <id> [--error E]...";
 const TASK_USAGE =
-  "tenbox task show <id> | tenbox task new --project P --title T --description D --lane L --phase N [--organization O]";
+  "tenbox task show <id> | tenbox task new --project P --title T --description D --lane L --phase N [--organization O] | tenbox task add <id> --project P --lane L --phase N [--organization O]";
 const LANE_USAGE =
   "tenbox lane open <lane> --goal G | tenbox lane start <lane> | tenbox lane show <lane>; each takes [--organization O]";
 const PHASE_USAGE =
@@ -268,6 +269,8 @@ const COMMANDS: Record<CommandName, Command> = {
     run: (positionals, values) => {
       const [action, id, ...rest] = positionals;
       if (action === "new" && id === undefined) return runTaskNew(values);
+      if (action === "add" && id !== undefined && rest.length === 0)
+        return runTaskAdd({ id: taskId(id), values });
       if (action !== "show" || id === undefined || rest.length > 0)
         throw usageError(`usage: ${TASK_USAGE}`);
       return showTask(taskId(id));
@@ -426,6 +429,23 @@ function runTaskNew(values: Values): Promise<TaskNewResult> {
     project: text("project"),
     title: text("title"),
     description: text("description"),
+    lane: laneId(text("lane")),
+    phase: phaseNumber(text("phase"), TASK_USAGE),
+    organization: organizationValue(values),
+  });
+}
+
+interface TaskAddArgs {
+  id: TaskId;
+  values: Values;
+}
+
+function runTaskAdd(args: TaskAddArgs): Promise<TaskAddResult> {
+  const { id, values } = args;
+  const text = (name: string) => textValue({ values, name, usage: TASK_USAGE });
+  return addTask({
+    task: id,
+    project: text("project"),
     lane: laneId(text("lane")),
     phase: phaseNumber(text("phase"), TASK_USAGE),
     organization: organizationValue(values),

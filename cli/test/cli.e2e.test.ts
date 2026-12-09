@@ -143,6 +143,12 @@ describe("one lane from open to handoff", () => {
     await laneTenbox(["phase", "start", LANE, "2"]);
     const taskFlags = ["--project", "demo", "--title", "Cancel", "--description", "d"];
     await laneTenbox(["task", "new", ...taskFlags, "--lane", LANE, "--phase", "2"]);
+    const existing = ["task", "add", "T-9", "--project", "demo", "--lane", LANE, "--phase", "2"];
+    const added = await laneTenbox(existing);
+    const again = await laneTenbox(existing);
+    expect(added.json).toEqual({ ok: true, task: "T-9", project: "k7f3qa", lane: LANE, phase: 2 });
+    expect(again.json).toMatchObject({ ok: false });
+    expect(String(again.json.error)).toContain("the task is in a lane already");
     await laneTenbox(["handoff", "--summary", "Phase 2 started", "--next", "Build T-1"], laneDir);
     const shown = await laneTenbox(["lane", "show", LANE]);
     expect(shown.json).toMatchObject({
@@ -155,7 +161,10 @@ describe("one lane from open to handoff", () => {
           phase: 2,
           name: "Events",
           state: "started",
-          tasks: [{ project: "k7f3qa", task: "T-1", state: "not_started" }],
+          tasks: [
+            { project: "k7f3qa", task: "T-1", state: "not_started" },
+            { project: "k7f3qa", task: "T-9", state: "not_started" },
+          ],
         },
       ],
       handoff: { summary: "Phase 2 started", next: "Build T-1", traps: [], open_questions: [] },

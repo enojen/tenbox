@@ -259,12 +259,15 @@ export interface PhaseMoveResult {
   state: PhaseState;
 }
 
-export interface TaskNewResult {
+export interface TaskAddResult {
   ok: true;
   task: string;
   project: string;
   lane: string;
   phase: number;
+}
+
+export interface TaskNewResult extends TaskAddResult {
   url: string;
 }
 
