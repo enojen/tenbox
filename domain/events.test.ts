@@ -624,3 +624,10 @@ test("the last check keeps the output of a check.finished", () => {
   expect(state.lastCheck).toMatchObject({ output: "check e2e: exit 3\nboom" });
   expect(state.lastFastCheck).not.toHaveProperty("output");
 });
+
+test("taskStarted leaves title and url out when they are empty or missing", () => {
+  const started = { project: projectId("k7f3qa"), task: taskId("T-1"), branch: "b", base: "main" };
+  expect(taskStarted({ ...started, title: "" })).not.toHaveProperty("title");
+  expect(taskStarted({ ...started, title: "" })).not.toHaveProperty("url");
+  expect(taskStarted({ ...started, title: "T", url: "u" })).toMatchObject({ title: "T", url: "u" });
+});

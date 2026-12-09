@@ -3,7 +3,7 @@ import path from "node:path";
 import { tenbox } from "../test/cli.ts";
 import { exists } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
-import { type FakeTenport, RUN_NAME, TENPORT_TOKEN } from "../test/tenport.ts";
+import { type FakeTenport, RUN_NAME, TASK_TITLE, TENPORT_TOKEN } from "../test/tenport.ts";
 
 const FULL_MANIFEST =
   'project: demo\nchecks:\n  fast:\n    unit: "true"\n  full:\n    e2e: "true"\n';
@@ -69,6 +69,16 @@ test("start --cluster writes task.started with runs_on, posts one worker agent r
     { type: "task.started", runs_on: "cluster", branch: "feat/T-1" },
   ]);
   expect(runPosts().map((r) => r.body)).toEqual([WORKER_AGENT_RUN]);
+});
+
+test("start --cluster writes task.started with the title and url of the task", async () => {
+  await setup(FULL_MANIFEST);
+  const started = await run(["start", "T-1", "--cluster"]);
+
+  expect(started.exitCode).toBe(0);
+  expect(tenport.events()).toMatchObject([
+    { type: "task.started", title: TASK_TITLE, url: "https://github.com/enojen/demo/issues/T-1" },
+  ]);
 });
 
 test("start without --cluster writes task.started without runs_on", async () => {

@@ -10,6 +10,7 @@ import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
 import { type FakeClaude, makeFakeClaude } from "../test/cli.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
+import { TASK_TITLE } from "../test/tenport.ts";
 import { type StartInput, startTask } from "./start.ts";
 
 let project: TempProject;
@@ -55,6 +56,16 @@ test("creates the worktree, .tenbox, excludes and runs setup", async () => {
   expect(r.setup).toMatchObject({ state: "ran", command: "echo ready > setup.txt", exit_code: 0 });
   expect(setupOutput).toBe("ready\n");
   expect(r.agent.state).toBe("skipped");
+});
+
+test("writes task.started with the title and url of the task", async () => {
+  await setup("project: demo\n");
+  await startTask(input());
+  expect(project.tenport.storedEvents[0]).toMatchObject({
+    type: "task.started",
+    title: TASK_TITLE,
+    url: "https://github.com/enojen/demo/issues/T-1",
+  });
 });
 
 test("reuses an existing worktree", async () => {

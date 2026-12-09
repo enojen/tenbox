@@ -6,6 +6,7 @@ import { manifests } from "../application/manifests.ts";
 import { projects } from "../application/projects.ts";
 import { runs } from "../application/runs.ts";
 import { env } from "../infra/env.ts";
+import { tenport } from "../infra/tenport.ts";
 import type { ClusterStartResult } from "./results.ts";
 
 export interface ClusterStartInput {
@@ -20,12 +21,15 @@ export async function startClusterTask(input: ClusterStartInput): Promise<Cluste
   const base = input.base ?? manifest.base;
   await manifests.assertCommitted(project.mainDir, base);
   const branch = taskBranch(manifest.names, id);
+  const { title, url } = await tenport.getTask({ project: projectId, task: id });
   const body = taskStarted({
     project: projectId,
     task: id,
     branch,
     base,
     runs_on: RUNS_ON.cluster,
+    title,
+    url,
   });
   await events.save(body);
   const run = await runs.startWorkerAgent({ project: projectId, task: id, base });

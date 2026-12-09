@@ -17,6 +17,7 @@ import { env } from "../infra/env.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
 import { log } from "../infra/log.ts";
+import { tenport } from "../infra/tenport.ts";
 import type { StartResult } from "./results.ts";
 
 export interface StartInput {
@@ -63,7 +64,8 @@ export async function startTask(input: StartInput): Promise<StartResult> {
     wanted: input.setup,
   });
   if (!alreadyStarted) {
-    const body = taskStarted({ project: projectId, task: id, branch, base });
+    const { title, url } = await tenport.getTask({ project: projectId, task: id });
+    const body = taskStarted({ project: projectId, task: id, branch, base, title, url });
     await events.save(body);
   }
   const agent = await sessions.ensure({
