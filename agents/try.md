@@ -58,7 +58,8 @@ the record.
    - report it: `tenbox try scenario <id> <number>`, with one `--error E` for each error found in
      it, or no `--error` when it passed. `<number>` is its place in the list, 1 for the first.
      Tenbox adds the `ERROR` lines of the scenario's calls to its errors and their `WARN` lines
-     to its `warnings`; read both in the printed event, and do not report them again.
+     to its `warnings`, and a query that one call runs 3 times or more (N+1) to its `warnings`;
+     read both in the printed event, and do not report them again.
      A scenario with no call, query or log read of its own since its start is refused with
      `scenario-without-records`: start it, try it, then report it.
 4. Do not stop at the first error. Go on with the next scenario. Report every scenario, also one

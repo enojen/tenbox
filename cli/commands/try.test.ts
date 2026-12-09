@@ -968,3 +968,26 @@ test("try done with only WARN lines is green and keeps them as warnings", async 
     { ok: true, errors: [], warnings: ["log WARN: buildkit is not ready"] },
   ]);
 });
+
+test("try scenario warns about a query that one call of the scenario runs three times or more", async () => {
+  await setup();
+  await writeGatedState();
+  const query = JSON.stringify({
+    level: "DEBUG",
+    fields: { summary: "select * from runs where project = ?", "db.statement": "" },
+    span: { request_id: "r-1" },
+  });
+  fakeSidecar({
+    records: [callRecord({ request_id: "r-1" })],
+    logs: [query, query, query].join("\n"),
+  });
+
+  const run = await tenbox(["try", "scenario", "T-1", "1"], taskWorktree);
+
+  expect(run.json).toMatchObject({
+    event: {
+      ok: true,
+      warnings: ["N+1 in POST /items: select * from runs where project = ? ran 3 times"],
+    },
+  });
+});

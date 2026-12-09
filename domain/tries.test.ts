@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { errorsAndWarningsOf } from "./tries.ts";
+import { errorsAndWarningsOf, repeatedQueriesOf } from "./tries.ts";
 
 const CALL = { method: "POST", path: "/projects" };
 
@@ -26,4 +26,36 @@ test("errorsAndWarningsOf counts a panic line as an error and skips other text",
     errors: [`panic: ${panic}`],
     warnings: [],
   });
+});
+
+function queryLine(summary: string, statement = ""): string {
+  return JSON.stringify({
+    level: "DEBUG",
+    target: "sqlx::query",
+    fields: { summary, "db.statement": statement },
+  });
+}
+
+test("repeatedQueriesOf warns once for each query that runs three times or more in one call", () => {
+  const runs = queryLine("select * from runs where project = ?");
+  const lines = [queryLine("select * from projects"), runs, runs, runs, runs];
+  expect(repeatedQueriesOf(lines, CALL)).toEqual([
+    "N+1 in POST /projects: select * from runs where project = ? ran 4 times",
+  ]);
+});
+
+test("repeatedQueriesOf tells queries apart by the whole statement and shows the summary", () => {
+  const first = queryLine("select a …", "\n\nselect a from t where x = ?\n");
+  const second = queryLine("select a …", "\n\nselect a from t where y = ?\n");
+  expect(repeatedQueriesOf([first, second, first], CALL)).toEqual([]);
+  expect(repeatedQueriesOf([first, first, first], CALL)).toEqual([
+    "N+1 in POST /projects: select a … ran 3 times",
+  ]);
+});
+
+test("errorsAndWarningsOf adds the error field of a line to its message", () => {
+  const line = '{"level":"WARN","fields":{"message":"the webhook failed","error":"missing field"}}';
+  expect(errorsAndWarningsOf([line], CALL).warnings).toEqual([
+    "log WARN in POST /projects: the webhook failed: missing field",
+  ]);
 });
