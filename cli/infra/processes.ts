@@ -10,6 +10,7 @@ import { hasErrorCode } from "./nodeErrors.ts";
 interface ProcessOptions {
   cwd?: string;
   timeoutMs?: number;
+  silenceTimeoutMs?: number;
   env?: Record<string, string>;
 }
 
@@ -22,6 +23,18 @@ export interface ProcessResult {
   stdout: string;
   stderr: string;
   timedOut: boolean;
+  silenceTimedOut: boolean;
+}
+
+interface Stop {
+  timedOut: boolean;
+  silenceTimedOut: boolean;
+}
+
+interface Limits {
+  stop: Stop;
+  onOutput: () => void;
+  clear: () => void;
 }
 
 const ENOENT = "ENOENT";
@@ -40,25 +53,54 @@ async function run(cmd: string[], options: ProcessOptions = {}): Promise<Process
   const started = performance.now();
   const proc = await start(cmd, options);
   runningGroups.add(proc.pid);
-  let timedOut = false;
-  const timer = options.timeoutMs
-    ? setTimeout(() => {
-        timedOut = true;
-        killGroup(proc.pid);
-      }, options.timeoutMs)
-    : undefined;
+  const limits = watchLimits(proc.pid, options);
   try {
     const [stdout, stderr, exitCode] = await Promise.all([
-      new Response(proc.stdout).text(),
-      new Response(proc.stderr).text(),
+      readText(proc.stdout, limits.onOutput),
+      readText(proc.stderr, limits.onOutput),
       proc.exited,
     ]);
     if (env().debug) logRun(cmd, options, exitCode, elapsedMs(started));
-    return { exitCode, stdout, stderr, timedOut };
+    return { exitCode, stdout, stderr, ...limits.stop };
   } finally {
-    clearTimeout(timer);
+    limits.clear();
     runningGroups.delete(proc.pid);
   }
+}
+
+function watchLimits(pid: number, options: ProcessOptions): Limits {
+  const stop: Stop = { timedOut: false, silenceTimedOut: false };
+  const stopGroup = (silenceTimedOut: boolean) => () => {
+    if (stop.timedOut) return;
+    stop.timedOut = true;
+    stop.silenceTimedOut = silenceTimedOut;
+    killGroup(pid);
+  };
+  const total = startTimer(options.timeoutMs, stopGroup(false));
+  const silence = startTimer(options.silenceTimeoutMs, stopGroup(true));
+  return {
+    stop,
+    onOutput: () => silence?.refresh(),
+    clear: () => {
+      clearTimeout(total);
+      clearTimeout(silence);
+    },
+  };
+}
+
+function startTimer(ms: number | undefined, callback: () => void): Timer | undefined {
+  if (!ms) return undefined;
+  return setTimeout(callback, ms);
+}
+
+async function readText(stream: ReadableStream<Uint8Array>, onChunk: () => void): Promise<string> {
+  const decoder = new TextDecoder();
+  let text = "";
+  for await (const chunk of stream) {
+    onChunk();
+    text += decoder.decode(chunk, { stream: true });
+  }
+  return text + decoder.decode();
 }
 
 function runInTerminal(cmd: string[], options: TerminalOptions): Promise<number> {

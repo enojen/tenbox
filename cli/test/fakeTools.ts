@@ -17,6 +17,7 @@ processes.run = async (cmd, options) => {
     stdout: answer.stdout ?? "",
     stderr: answer.stderr ?? "",
     timedOut: answer.timedOut ?? false,
+    silenceTimedOut: answer.silenceTimedOut ?? false,
   };
 };
 
