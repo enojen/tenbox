@@ -12,7 +12,7 @@ export const PROJECT_ID = "k7f3qa";
 const LANE_OPENED_AT = "2026-12-08T09:00:00Z";
 const EVENT_TYPE_PREFIX = "lane.";
 
-export interface FakeLaneTask {
+interface FakeLaneTask {
   project: string;
   project_name: string;
   task: string;

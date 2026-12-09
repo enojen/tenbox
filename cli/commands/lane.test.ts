@@ -351,25 +351,30 @@ describe("tenbox lane show", () => {
       titled.url = "https://github.com/enojen/demo/issues/1";
     }
     const run = await tenbox(["lane", "show", LANE], cwd);
-    const tasks = (run.json.phases as { tasks: unknown[] }[])[0]?.tasks;
-    expect(tasks).toEqual([
-      {
-        project: PROJECT_ID,
-        project_name: "demo",
-        task: "T-1",
-        state: "not_started",
-        title: "Put a task in a lane",
-        url: "https://github.com/enojen/demo/issues/1",
-      },
-      {
-        project: PROJECT_ID,
-        project_name: "demo",
-        task: "T-2",
-        state: "not_started",
-        title: null,
-        url: null,
-      },
-    ]);
+    expect(run.json).toMatchObject({
+      phases: [
+        {
+          tasks: [
+            {
+              project: PROJECT_ID,
+              project_name: "demo",
+              task: "T-1",
+              state: "not_started",
+              title: "Put a task in a lane",
+              url: "https://github.com/enojen/demo/issues/1",
+            },
+            {
+              project: PROJECT_ID,
+              project_name: "demo",
+              task: "T-2",
+              state: "not_started",
+              title: null,
+              url: null,
+            },
+          ],
+        },
+      ],
+    });
   });
 
   test("a lane with no handoff shows handoff null", async () => {
