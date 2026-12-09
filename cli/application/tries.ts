@@ -14,7 +14,14 @@ import type { EventTask } from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
 import type { TryDatabase } from "../../domain/manifests.ts";
 import { taskDirLink, tryComposeFile, tryDir } from "../../domain/taskDirs.ts";
-import { readSidecarRecords, readStartedScenario, type SidecarRecord } from "../../domain/tries.ts";
+import {
+  explainQuery,
+  planDetailsOf,
+  readSidecarRecords,
+  readStartedScenario,
+  type SidecarRecord,
+  withoutTenboxQueries,
+} from "../../domain/tries.ts";
 import { docker } from "../infra/docker.ts";
 import { env } from "../infra/env.ts";
 import { files } from "../infra/files.ts";
@@ -32,6 +39,7 @@ export const tries = {
   findGuide,
   findSidecarAddress,
   takeRecords,
+  readQueryPlans,
   startScenario,
   findScenario,
   readLogs,
@@ -124,7 +132,25 @@ async function findSidecarAddress(target: TryTarget): Promise<string> {
 async function takeRecords(target: TryTarget): Promise<SidecarRecord[]> {
   const address = await findSidecarAddress(target);
   const text = await readRecords(address);
-  return readSidecarRecords(text);
+  return withoutTenboxQueries(readSidecarRecords(text));
+}
+
+async function readQueryPlans(target: TryTarget, sqls: string[]): Promise<string[][]> {
+  if (sqls.length === 0) return [];
+  const address = await findSidecarAddress(target);
+  const plans: string[][] = [];
+  for (const sql of sqls) {
+    const plan = await readQueryPlan(address, sql);
+    plans.push(plan);
+  }
+  return plans;
+}
+
+async function readQueryPlan(address: string, sql: string): Promise<string[]> {
+  const headers = { "Content-Type": "application/json" };
+  const body = JSON.stringify({ sql: explainQuery(sql) });
+  const answer = await callSidecar({ url: `${address}/db`, method: "POST", headers, body });
+  return planDetailsOf(answer.text);
 }
 
 async function readRecords(address: string): Promise<string> {

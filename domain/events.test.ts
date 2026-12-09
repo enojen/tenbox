@@ -524,8 +524,8 @@ test("the fold keeps the scenarios of the last try.written and the Try runs per 
   ]);
   expect(state.tryRecord).toEqual({ scenarios: ["list the items", "add an item"] });
   expect(state.tryRuns).toEqual([
-    { sha: "a1", ok: false, errors: ["POST /items gives 500"] },
-    { sha: "b2", ok: true, errors: [] },
+    { sha: "a1", ok: false, errors: ["POST /items gives 500"], warnings: [] },
+    { sha: "b2", ok: true, errors: [], warnings: [] },
   ]);
 });
 

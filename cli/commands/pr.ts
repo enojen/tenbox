@@ -127,8 +127,17 @@ function tryLines(state: FoldedState): string[] {
 
 function tryRunLines(run: TryRun | undefined): string[] {
   if (run === undefined) return ["No Try run was recorded."];
-  if (run.ok) return ["Try run: green."];
-  return [`Try run: failed with ${run.errors.length} errors:`, ...bullets(run.errors)];
+  const warnings = run.warnings ?? [];
+  if (run.ok) return greenTryRunLines(warnings);
+  const failed = [`Try run: failed with ${run.errors.length} errors:`, ...bullets(run.errors)];
+  if (warnings.length === 0) return failed;
+  return [...failed, "", "Warnings:", ...bullets(warnings)];
+}
+
+function greenTryRunLines(warnings: string[]): string[] {
+  if (warnings.length === 0) return ["Try run: green."];
+  const counted = warnings.length === 1 ? "1 warning" : `${warnings.length} warnings`;
+  return [`Try run: green, with ${counted}:`, ...bullets(warnings)];
 }
 
 function code(text: string): string {
