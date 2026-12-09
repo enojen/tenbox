@@ -10,6 +10,7 @@ import { type FakeTenport, RUN_NAME, startFakeTenport, TENPORT_TOKEN } from "../
 const FULL_MANIFEST =
   'project: demo\nchecks:\n  fast:\n    unit: "true"\n  full:\n    e2e: "true"\n';
 const FAST_MANIFEST = 'project: demo\nchecks:\n  unit: "true"\n';
+const AUTHOR = { name: "tenbox-test", email: "tenbox-test@example.com" };
 const WORKER_AGENT_RUN = {
   project: "k7f3qa",
   task: "T-1",
@@ -17,7 +18,7 @@ const WORKER_AGENT_RUN = {
   command: ["tenbox", "start", "T-1"],
   base: "main",
   class: "build",
-  author: { name: "tenbox-test", email: "tenbox-test@example.com" },
+  author: AUTHOR,
 };
 const SHA = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
@@ -129,7 +130,14 @@ test("next posts a check run with the sha of the gate and build_image false with
 
   expect(next.json).toMatchObject({ step: "check", run: RUN_NAME });
   expect(runPosts().map((r) => r.body)).toEqual([
-    { project: "k7f3qa", task: "T-1", kind: "check-run", sha: SHA, build_image: false },
+    {
+      project: "k7f3qa",
+      task: "T-1",
+      kind: "check-run",
+      sha: SHA,
+      build_image: false,
+      author: AUTHOR,
+    },
   ]);
 });
 
@@ -142,7 +150,14 @@ test("next posts a check run with build_image true when the last try.written has
   await run(["next", "T-1"]);
 
   expect(runPosts().map((r) => r.body)).toEqual([
-    { project: "k7f3qa", task: "T-1", kind: "check-run", sha: SHA, build_image: true },
+    {
+      project: "k7f3qa",
+      task: "T-1",
+      kind: "check-run",
+      sha: SHA,
+      build_image: true,
+      author: AUTHOR,
+    },
   ]);
 });
 
