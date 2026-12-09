@@ -24,7 +24,7 @@ const SESSION_STOP_STATE = { stopped: "stopped", skipped: "skipped" } as const;
 
 export type SessionStopState = (typeof SESSION_STOP_STATE)[keyof typeof SESSION_STOP_STATE];
 
-export interface SessionStopResult {
+interface SessionStopResult {
   state: SessionStopState;
   ids: string[];
 }
