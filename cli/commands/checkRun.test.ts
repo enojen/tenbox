@@ -229,7 +229,25 @@ describe("tenbox check-run", () => {
       await checkRun();
 
       const finished = await finishedChecks();
-      const stopped = "docker build failed: stopped after 10 minutes, its time limit";
+      const stopped = "docker build failed: stopped after 45 minutes, its time limit";
+      const summary = `${stopped}; the last lines:\n#13 476.3    Compiling kube v5.1.0`;
+      expect(finished).toMatchObject([{ ok: false, summary }]);
+    });
+
+    test("a build that prints nothing for its silence limit makes the full check red and says so in the summary", async () => {
+      await setup({ checks: { full: { unit: "true" } } });
+      await writeScenarios();
+      fakeDocker(() => ({
+        exitCode: 143,
+        stderr: "#13 476.3    Compiling kube v5.1.0\n",
+        timedOut: true,
+        silenceTimedOut: true,
+      }));
+
+      await checkRun();
+
+      const finished = await finishedChecks();
+      const stopped = "docker build failed: printed nothing for 10 minutes, its silence limit";
       const summary = `${stopped}; the last lines:\n#13 476.3    Compiling kube v5.1.0`;
       expect(finished).toMatchObject([{ ok: false, summary }]);
     });

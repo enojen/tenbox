@@ -66,3 +66,31 @@ test("a missing cwd is no-dir and a missing binary is no-command", async () => {
     code: "no-command",
   });
 });
+
+const SILENCE_MS = 300;
+const PRINT_EVERY_SECONDS = 0.1;
+const PRINT_TIMES = 8;
+
+test("a process that prints nothing for its silence limit is stopped as silent", async () => {
+  const script = `echo started; sleep ${LONG_SLEEP_SECONDS}`;
+  const result = await processes.run(["sh", "-c", script], { silenceTimeoutMs: SILENCE_MS });
+  expect(result.timedOut).toBe(true);
+  expect(result.silenceTimedOut).toBe(true);
+  expect(result.stdout).toBe("started\n");
+});
+
+test("a process that keeps printing runs past its silence limit", async () => {
+  const script = `for i in $(seq ${PRINT_TIMES}); do echo $i >&2; sleep ${PRINT_EVERY_SECONDS}; done`;
+  const result = await processes.run(["sh", "-c", script], { silenceTimeoutMs: SILENCE_MS });
+  expect(result.exitCode).toBe(0);
+  expect(result.timedOut).toBe(false);
+  expect(result.silenceTimedOut).toBe(false);
+});
+
+test("a process that passes its time limit while printing is not stopped as silent", async () => {
+  const script = `while true; do echo tick; sleep ${PRINT_EVERY_SECONDS}; done`;
+  const options = { timeoutMs: SILENCE_MS, silenceTimeoutMs: SILENCE_MS * PRINT_TIMES };
+  const result = await processes.run(["sh", "-c", script], options);
+  expect(result.timedOut).toBe(true);
+  expect(result.silenceTimedOut).toBe(false);
+});
