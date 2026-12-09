@@ -1,4 +1,4 @@
-import { newEventId, projectId, taskId } from "../../domain/ids.ts";
+import { newEventId, projectId, type TaskId, taskId } from "../../domain/ids.ts";
 import {
   type AddedTask,
   type EventLane,
@@ -39,6 +39,7 @@ export const lanes = {
   planPhase,
   startPhase,
   finishPhase,
+  newTask,
   addTask,
   writeHandoff,
 };
@@ -117,7 +118,7 @@ interface NewLaneTask extends AddedTask {
   url: string;
 }
 
-async function addTask(plan: LaneTaskPlan): Promise<NewLaneTask> {
+async function newTask(plan: LaneTaskPlan): Promise<NewLaneTask> {
   const { organization, lane, phase, projectName, title, description } = plan;
   const found = await tenport.getLane(plan);
   openPhase(found, phase);
@@ -127,6 +128,22 @@ async function addTask(plan: LaneTaskPlan): Promise<NewLaneTask> {
   const added = { organization, lane, phase, project, task: taskId(created.id) };
   await send(taskAdded(added));
   return { ...added, url: created.url };
+}
+
+interface ExistingTaskPlan extends EventPhase {
+  projectName: string;
+  task: TaskId;
+}
+
+async function addTask(plan: ExistingTaskPlan): Promise<AddedTask> {
+  const { organization, lane, phase, projectName, task } = plan;
+  const found = await tenport.getLane(plan);
+  openPhase(found, phase);
+  const projects = await tenport.listProjects();
+  const project = projectIdOfName({ projects, organization, name: projectName });
+  const added = { organization, lane, phase, project, task };
+  await send(taskAdded(added));
+  return added;
 }
 
 async function writeHandoff(written: WrittenHandoff): Promise<void> {

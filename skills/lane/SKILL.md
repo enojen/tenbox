@@ -30,7 +30,8 @@ questions. Ask the open questions before you work on what depends on them.
 - Split new work into phases and tasks, never into a Markdown plan. A phase has a name and a
   "done when" that a person can check: `tenbox phase plan $ARGUMENTS --name N --done-when D`.
   A task is one PR: `tenbox task new --project P --title T --description D --lane $ARGUMENTS
-  --phase N`, with P the project name in Tenport. Write the title and the description so that
+  --phase N`, with P the project name in Tenport. For a task that exists already, add it:
+  `tenbox task add <id> --project P --lane $ARGUMENTS --phase N`. Write the title and the description so that
   a worker who knows nothing of this session can build the task.
 - A task is built in its task worktree. Ask the user who builds it: a worker session
   (`tenbox start <id>`, run in the lane clone of its project), or the user with you. Follow a

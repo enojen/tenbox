@@ -139,7 +139,7 @@ function applyToLane(lane: FakeLane, event: Record<string, unknown>): string | n
   if (event.type === "lane.phase_started")
     return movePhase(phase, PHASE_STATE.planned, PHASE_STATE.started);
   if (event.type === "lane.phase_finished") return finishPhase(phase, event);
-  if (event.type === "lane.task_added") return addTask(phase, event);
+  if (event.type === "lane.task_added") return addTask({ lane, phase, event });
   return null;
 }
 
@@ -170,9 +170,18 @@ function finishPhase(phase: FakePhase | undefined, event: Record<string, unknown
   return refusal;
 }
 
-function addTask(phase: FakePhase | undefined, event: Record<string, unknown>): string | null {
+interface TaskAddition {
+  lane: FakeLane;
+  phase: FakePhase | undefined;
+  event: Record<string, unknown>;
+}
+
+function addTask(addition: TaskAddition): string | null {
+  const { lane, phase, event } = addition;
   if (phase === undefined) return "the lane has no such phase";
   if (phase.state === PHASE_STATE.finished) return "the phase is finished";
+  const inLane = lane.phases.some((one) => one.tasks.some((task) => task.task === event.task));
+  if (inLane) return "the task is in a lane already";
   phase.tasks.push({
     project: String(event.project),
     task: String(event.task),

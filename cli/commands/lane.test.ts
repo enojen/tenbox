@@ -224,6 +224,51 @@ describe("tenbox task new", () => {
   });
 });
 
+describe("tenbox task add", () => {
+  const addTask = (phase: string, task = "T-7") =>
+    tenbox(["task", "add", task, "--project", "demo", "--lane", LANE, "--phase", phase], cwd);
+
+  test("adds a task that exists to the phase and opens no task in the tracker", async () => {
+    await openLane();
+    await planPhase("Events");
+    const run = await addTask("1");
+    expect(run.json).toEqual({ ok: true, task: "T-7", project: PROJECT_ID, lane: LANE, phase: 1 });
+    expect(tenport.lanes.createdTasks).toBe(0);
+    expect(tenport.lanes.events.at(-1)).toMatchObject({
+      type: "lane.task_added",
+      lane: LANE,
+      phase: 1,
+      project: PROJECT_ID,
+      task: "T-7",
+    });
+  });
+
+  test("a task that is in a lane already is refused with the reason of Tenport", async () => {
+    await openLane();
+    await planPhase("Events");
+    await addTask("1");
+    const run = await addTask("1");
+    expect(run.json).toMatchObject({ ok: false });
+    expect(String(run.json.error)).toContain("the task is in a lane already");
+  });
+
+  test("a finished phase, a missing phase and an unknown project send nothing", async () => {
+    await openLane();
+    await planPhase("Events");
+    await tenbox(["phase", "start", LANE, "1"], cwd);
+    await tenbox(["phase", "finish", LANE, "1", "--evidence", "e"], cwd);
+    const finished = await addTask("1");
+    const missing = await addTask("4");
+    await planPhase("Next");
+    const args = ["task", "add", "T-7", "--project", "other", "--lane", LANE, "--phase", "2"];
+    const unknown = await tenbox(args, cwd);
+    expect(finished.json).toMatchObject({ ok: false, code: "phase-finished" });
+    expect(missing.json).toMatchObject({ ok: false, code: "no-phase" });
+    expect(unknown.json).toMatchObject({ ok: false, code: "no-project" });
+    expect(tenport.lanes.events.some((event) => event.type === "lane.task_added")).toBe(false);
+  });
+});
+
 describe("tenbox handoff", () => {
   test("writes the handoff of the lane of the lane dir", async () => {
     await openLane();
