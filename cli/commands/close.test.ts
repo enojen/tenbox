@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { rm } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { taskId } from "../../domain/ids.ts";
 import { taskDir } from "../../domain/taskDirs.ts";
@@ -429,6 +429,17 @@ describe("tenbox close", () => {
       expect(heads).not.toContain("feat/T-1");
     });
 
+    test("a task with no local branch and a MERGED PR deletes the remote branch", async () => {
+      await setup();
+      const origin = await mergedOnGithub();
+      await git.run(["worktree", "remove", "--force", taskWorktree], project.mainDir);
+      await git.run(["branch", "-D", "feat/T-1"], project.mainDir);
+      const run = await closeT1();
+      const heads = await remoteHeads(origin);
+      expect(run.json).toMatchObject({ ok: true, remote_branch: { state: "deleted" } });
+      expect(heads).not.toContain("feat/T-1");
+    });
+
     test("a remote branch that is already gone is skipped", async () => {
       await setup();
       const origin = await mergedOnGithub();
@@ -487,6 +498,35 @@ describe("tenbox close", () => {
     expect([run.exitCode, run.json]).toMatchObject([0, { ok: true, forced: true }]);
     expect(worktreeExists).toBe(false);
     expect(branches).toBe("");
+  });
+
+  test("a folder that is not a git worktree any more does not fail the close, twice", async () => {
+    await setup();
+    await closeT1();
+    await mkdir(path.join(taskWorktree, ".tenbox"), { recursive: true });
+    for (const _ of [1, 2]) {
+      const run = await closeT1();
+      expect([run.exitCode, run.json.ok]).toEqual([0, true]);
+      expect(run.json).toMatchObject({ worktree: { state: "skipped" } });
+    }
+  });
+
+  test("close saves session.stopped for each session it stops, the worktree is gone then", async () => {
+    await setup();
+    const fake = await makeFakeClaude(project.root);
+    const real = await files.realPath(taskWorktree);
+    await fake.setSessions([
+      { id: "plan", cwd: real, kind: "background", startedAt: 1, pid: 11 },
+      { id: "build", cwd: real, kind: "background", startedAt: 2, pid: 12 },
+    ]);
+    await tenbox(["close", "T-1"], project.mainDir, fake.env);
+    const stopped = project.tenport.events().filter((event) => event.type === "session.stopped");
+    expect(stopped).toMatchObject([
+      { task: "T-1", session: "plan", reason: "close" },
+      { task: "T-1", session: "build", reason: "close" },
+    ]);
+    const worktreeExists = await exists(taskWorktree);
+    expect(worktreeExists).toBe(false);
   });
 
   test("a second close skips every step", async () => {

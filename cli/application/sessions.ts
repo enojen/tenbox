@@ -24,6 +24,11 @@ const SESSION_STOP_STATE = { stopped: "stopped", skipped: "skipped" } as const;
 
 export type SessionStopState = (typeof SESSION_STOP_STATE)[keyof typeof SESSION_STOP_STATE];
 
+export interface SessionStopResult {
+  state: SessionStopState;
+  ids: string[];
+}
+
 export interface SessionStartInfo {
   session: string;
   state: SessionStartState;
@@ -98,13 +103,16 @@ async function attach(target: AttachTarget): Promise<string> {
   return newest.id;
 }
 
-async function stop(target: SessionTarget): Promise<SessionStopState> {
+const NOTHING_STOPPED: SessionStopResult = { state: SESSION_STOP_STATE.skipped, ids: [] };
+
+async function stop(target: SessionTarget): Promise<SessionStopResult> {
   const exists = await files.isDir(target.dir);
-  if (!exists) return SESSION_STOP_STATE.skipped;
+  if (!exists) return NOTHING_STOPPED;
   const claudeRun = await findRun(target);
-  if (claudeRun === null) return SESSION_STOP_STATE.skipped;
+  if (claudeRun === null) return NOTHING_STOPPED;
   const stopped = await stopAll(claudeRun);
-  return stopped.length > 0 ? SESSION_STOP_STATE.stopped : SESSION_STOP_STATE.skipped;
+  if (stopped.length === 0) return NOTHING_STOPPED;
+  return { state: SESSION_STOP_STATE.stopped, ids: stopped.map((session) => session.id) };
 }
 
 async function stopAll(claudeRun: ClaudeRun): Promise<BackgroundSession[]> {

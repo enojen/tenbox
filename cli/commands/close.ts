@@ -6,7 +6,7 @@ import {
   mergeCommitError,
   unmergedError,
 } from "../../domain/errors/worktrees.ts";
-import { taskClosed } from "../../domain/events.ts";
+import { type EventTask, sessionStopped, taskClosed } from "../../domain/events.ts";
 import type { ProjectId, TaskId } from "../../domain/ids.ts";
 import { taskBranch, taskWorktreeDir } from "../../domain/worktrees.ts";
 import { events } from "../application/events.ts";
@@ -33,6 +33,8 @@ export interface CloseInput {
   force: boolean;
 }
 
+const STOPPED_BY_CLOSE = "close";
+
 const MERGE_SOURCE = { github: "github", git: "git", unmerged: "unmerged" } as const;
 
 interface CloseTarget {
@@ -55,6 +57,7 @@ export async function closeTask(input: CloseInput): Promise<CloseResult> {
   const pull = await pullBase(closeTarget, mergedOnGithub);
   const session = await stopSessions({ dir: taskWorktree });
   const trySession = await stopTrySessions(projectId, id);
+  if (projectId !== undefined) await saveStopped({ project: projectId, task: id }, session.ids);
   const removed = await worktrees.remove({ project, taskWorktree, branch });
   const remote = await removeRemoteBranch(closeTarget, mergedOnGithub);
   if (projectId !== undefined) await saveClosed(projectId, id);
@@ -64,12 +67,17 @@ export async function closeTask(input: CloseInput): Promise<CloseResult> {
     project: project.name,
     forced: force,
     pull: { base, state: pull },
-    session: { state: session },
-    try_session: { state: trySession },
+    session: { state: session.state },
+    try_session: { state: trySession.state },
     worktree: { path: taskWorktree, state: removed.worktree },
     branch: { name: branch, state: removed.branch },
     remote_branch: { name: branch, state: remote },
   };
+}
+
+async function saveStopped(task: EventTask, ids: string[]): Promise<void> {
+  for (const session of ids)
+    await events.save(sessionStopped({ ...task, session, reason: STOPPED_BY_CLOSE }));
 }
 
 async function saveClosed(projectId: ProjectId, id: TaskId): Promise<void> {
@@ -95,8 +103,8 @@ async function assertOutsideWorktree(taskWorktree: string): Promise<void> {
 }
 
 async function assertClean(target: CloseTarget): Promise<void> {
-  const exists = await files.isDir(target.taskWorktree);
-  if (!exists) return;
+  const isWorktree = await git.isWorktreeRoot(target.taskWorktree);
+  if (!isWorktree) return;
   const dirty = await git.hasChanges(target.taskWorktree);
   if (!dirty) return;
   throw dirtyBeforeCloseError(target.taskWorktree);
@@ -148,8 +156,11 @@ async function findMerge(target: CloseTarget): Promise<Merge> {
   const { mainDir, branch, base } = target;
   await fastForwardBranch(target);
   const head = await git.findCommit(mainDir, `refs/heads/${branch}`);
-  if (head === null) return MERGED_IN_GIT;
   const pullRequest = await gh.findPullRequest(mainDir, branch);
+  if (head === null)
+    return pullRequest?.state === GH_STATE.merged
+      ? githubMerge(pullRequest.mergeCommit?.oid)
+      : MERGED_IN_GIT;
   if (pullRequest !== null && gh.isMergedAt(pullRequest, head))
     return githubMerge(pullRequest.mergeCommit?.oid);
   if (pullRequest === null) {
@@ -168,7 +179,7 @@ function githubMerge(sha: string | undefined): Merge {
 
 async function fastForwardBranch(target: CloseTarget): Promise<void> {
   const { mainDir, taskWorktree, branch } = target;
-  const hasWorktree = await files.isDir(taskWorktree);
+  const hasWorktree = await git.isWorktreeRoot(taskWorktree);
   try {
     await git.fastForwardBranch(hasWorktree ? taskWorktree : mainDir, branch);
   } catch (e) {
@@ -211,19 +222,24 @@ async function removeRemoteBranch(
   }
 }
 
-async function stopSessions(target: SessionTarget): Promise<SessionState> {
+interface StoppedSessions {
+  state: SessionState;
+  ids: string[];
+}
+
+async function stopSessions(target: SessionTarget): Promise<StoppedSessions> {
   try {
     return await sessions.stop(target);
   } catch (e) {
-    return failedState(e);
+    return { state: failedState(e), ids: [] };
   }
 }
 
 async function stopTrySessions(
   projectId: ProjectId | undefined,
   id: TaskId,
-): Promise<SessionState> {
-  if (projectId === undefined) return "skipped";
+): Promise<StoppedSessions> {
+  if (projectId === undefined) return { state: "skipped", ids: [] };
   const task = { project: projectId, task: id };
   const dir = await tries.ensureDir(task);
   try {
