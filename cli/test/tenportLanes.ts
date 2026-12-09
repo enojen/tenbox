@@ -12,10 +12,13 @@ export const PROJECT_ID = "k7f3qa";
 const LANE_OPENED_AT = "2026-12-08T09:00:00Z";
 const EVENT_TYPE_PREFIX = "lane.";
 
-interface FakeLaneTask {
+export interface FakeLaneTask {
   project: string;
+  project_name: string;
   task: string;
   state: string;
+  title: string | null;
+  url: string | null;
 }
 
 interface FakePhase {
@@ -184,8 +187,11 @@ function addTask(addition: TaskAddition): string | null {
   if (inLane) return "the task is in a lane already";
   phase.tasks.push({
     project: String(event.project),
+    project_name: PROJECT_NAME,
     task: String(event.task),
     state: LANE_TASK_STATE.notStarted,
+    title: null,
+    url: null,
   });
   return null;
 }

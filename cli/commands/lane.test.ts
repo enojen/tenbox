@@ -339,6 +339,39 @@ describe("tenbox lane show", () => {
     });
   });
 
+  test("passes the project name, the title and the url of each task through", async () => {
+    await openLane();
+    await planPhase("Events");
+    const args = ["task", "new", "--project", "demo", "--title", "t", "--description", "d"];
+    await tenbox([...args, "--lane", LANE, "--phase", "1"], cwd);
+    await tenbox([...args, "--lane", LANE, "--phase", "1"], cwd);
+    const titled = tenport.lanes.lanes[0]?.phases[0]?.tasks[0];
+    if (titled !== undefined) {
+      titled.title = "Put a task in a lane";
+      titled.url = "https://github.com/enojen/demo/issues/1";
+    }
+    const run = await tenbox(["lane", "show", LANE], cwd);
+    const tasks = (run.json.phases as { tasks: unknown[] }[])[0]?.tasks;
+    expect(tasks).toEqual([
+      {
+        project: PROJECT_ID,
+        project_name: "demo",
+        task: "T-1",
+        state: "not_started",
+        title: "Put a task in a lane",
+        url: "https://github.com/enojen/demo/issues/1",
+      },
+      {
+        project: PROJECT_ID,
+        project_name: "demo",
+        task: "T-2",
+        state: "not_started",
+        title: null,
+        url: null,
+      },
+    ]);
+  });
+
   test("a lane with no handoff shows handoff null", async () => {
     await openLane();
     const run = await tenbox(["lane", "show", LANE], cwd);
@@ -435,7 +468,14 @@ describe("tenbox lane start", () => {
 
   test("a lane task in a project that Tenport does not list is no-project, and nothing starts", async () => {
     const lane = tenport.lanes.lanes.find((one) => one.id === LANE);
-    lane?.phases[0]?.tasks.push({ project: "zz9zz9", task: "T-9", state: "not_started" });
+    lane?.phases[0]?.tasks.push({
+      project: "zz9zz9",
+      project_name: "ghost",
+      task: "T-9",
+      state: "not_started",
+      title: null,
+      url: null,
+    });
     const run = await startLane();
     const calls = await claude.calls();
     expect(run.exitCode).toBe(FAILURE_EXIT);
@@ -473,10 +513,24 @@ describe("tenbox hook session-start in a lane dir", () => {
         "- Which org?",
         "Phases:",
         "1. Events (planned): done when Events is done",
-        `   Tasks: ${PROJECT_ID}/T-1 not_started`,
+        "   Tasks: demo/T-1 not_started",
         "2. Lanes (planned): done when Lanes is done",
         "   Tasks: none",
       ].join("\n"),
+    );
+  });
+
+  test("prints the title after the state of a task that has one, and none for one without", async () => {
+    await openLane();
+    await planPhase("Events");
+    const args = ["task", "new", "--project", "demo", "--title", "t", "--description", "d"];
+    await tenbox([...args, "--lane", LANE, "--phase", "1"], cwd);
+    await tenbox([...args, "--lane", LANE, "--phase", "1"], cwd);
+    const titled = tenport.lanes.lanes[0]?.phases[0]?.tasks[1];
+    if (titled !== undefined) titled.title = "Put a task in a lane";
+    const context = await sessionStart();
+    expect(context).toContain(
+      "   Tasks: demo/T-1 not_started, demo/T-2 not_started: Put a task in a lane",
     );
   });
 

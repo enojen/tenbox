@@ -135,8 +135,11 @@ export const LANE_TASK_STATE = {
 
 const LaneTaskSchema = z.looseObject({
   project: z.string(),
+  project_name: z.string(),
   task: z.string(),
   state: z.enum(LANE_TASK_STATE),
+  title: z.string().nullable().exactOptional(),
+  url: z.string().nullable().exactOptional(),
 });
 
 const PhaseSchema = z.looseObject({
@@ -157,6 +160,8 @@ export const LaneSchema = z.looseObject({
 });
 
 export type Lane = z.infer<typeof LaneSchema>;
+
+export type LaneTask = z.infer<typeof LaneTaskSchema>;
 
 export type Phase = z.infer<typeof PhaseSchema>;
 
