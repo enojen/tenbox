@@ -22,8 +22,8 @@ import {
 import { laneId, projectId, taskId } from "../../domain/ids.ts";
 import {
   handoffWritten,
-  LaneSchema,
   type LaneEventBody,
+  LaneSchema,
   laneOpened,
   phaseFinished,
   phasePlanned,
