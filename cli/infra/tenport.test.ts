@@ -22,6 +22,7 @@ import {
 import { laneId, projectId, taskId } from "../../domain/ids.ts";
 import {
   handoffWritten,
+  LaneSchema,
   type LaneEventBody,
   laneOpened,
   phaseFinished,
@@ -208,6 +209,14 @@ test("every field of a pull request tenbox sends is one Tenport knows, and none 
   const { properties, required } = schemaOfRef(api, "#/components/schemas/NewPullRequest");
   expect(Object.keys(properties).toSorted()).toEqual(Object.keys(sentPullRequest).toSorted());
   expect(Object.keys(sentPullRequest)).toEqual(expect.arrayContaining(required));
+});
+
+test("every field of a lane task that tenbox reads is a field of the Tenport lane task, and each one Tenport needs is read", async () => {
+  const api = await readApi();
+  const { properties, required } = schemaOfRef(api, "#/components/schemas/LaneTask");
+  const read = LaneSchema.shape.phases.element.shape.tasks.element.shape;
+  expect(Object.keys(read).toSorted()).toEqual(Object.keys(properties).toSorted());
+  expect(Object.keys(read)).toEqual(expect.arrayContaining(required));
 });
 
 test("the gate.passed that tenbox reads is a Tenport event with a sha", async () => {
