@@ -33,27 +33,44 @@ afterEach(async () => {
   await project.remove();
 });
 
+async function databaseAnswer(request: Request, plan: unknown[]): Promise<Response> {
+  const text = await request.text();
+  const { sql } = JSON.parse(text);
+  databaseQueries.push(String(sql));
+  return Response.json({ rows: plan });
+}
+
 const PORT_CALL = ["compose", "-p", "tenbox-demo-t-1", "port", "api", "7701"];
 
 let startedScenarios: number[] = [];
 
+let databaseQueries: string[] = [];
+
 interface FakeSidecarInput {
   records?: unknown[];
   logs?: string;
+  plan?: unknown[];
 }
 
 function fakeSidecar(input: FakeSidecarInput = {}): string[][] {
-  const { records = [], logs = "" } = input;
+  const { records = [], logs = "", plan = [] } = input;
   startedScenarios = [];
-  const server = Bun.serve({ port: 0, fetch: (request) => sidecarAnswer(request, records) });
+  databaseQueries = [];
+  const server = Bun.serve({ port: 0, fetch: (request) => sidecarAnswer(request, records, plan) });
   sidecar = server;
   return fakeDocker((args) =>
     args[3] === "port" ? { stdout: `127.0.0.1:${server.port}\n` } : { stdout: logs },
   );
 }
 
-async function sidecarAnswer(request: Request, records: unknown[]): Promise<Response> {
-  if (new URL(request.url).pathname !== "/scenario") return Response.json({ records });
+async function sidecarAnswer(
+  request: Request,
+  records: unknown[],
+  plan: unknown[],
+): Promise<Response> {
+  const { pathname } = new URL(request.url);
+  if (pathname === "/db") return databaseAnswer(request, plan);
+  if (pathname !== "/scenario") return Response.json({ records });
   if (request.method === "GET") return Response.json({ scenario: startedScenarios.at(-1) ?? null });
   const text = await request.text();
   startedScenarios.push(Number(JSON.parse(text).scenario));
@@ -990,4 +1007,76 @@ test("try scenario warns about a query that one call of the scenario runs three 
       warnings: ["N+1 in POST /items: select * from runs where project = ? ran 3 times"],
     },
   });
+});
+
+function queryLogLine(summary: string, requestId: string): string {
+  return JSON.stringify({
+    level: "DEBUG",
+    fields: { summary, "db.statement": "" },
+    span: { request_id: requestId },
+  });
+}
+
+test("try scenario asks the plan of each query with a where of its calls and warns about a whole table read", async () => {
+  await setupWithDatabase();
+  await writeGatedState();
+  const byName = "select id from items where name = ?";
+  fakeSidecar({
+    records: [callRecord({ request_id: "r-1" })],
+    logs: [queryLogLine(byName, "r-1"), queryLogLine("select id from items", "r-1")].join("\n"),
+    plan: [{ detail: "SCAN items" }],
+  });
+
+  const run = await tenbox(["try", "scenario", "T-1", "1"], taskWorktree);
+
+  expect(databaseQueries).toEqual([`/* tenbox */ EXPLAIN QUERY PLAN ${byName}`]);
+  expect(run.json).toMatchObject({
+    event: {
+      ok: true,
+      warnings: [`SCAN in POST /items: ${byName} reads the whole table items`],
+    },
+  });
+});
+
+test("try scenario gives no plan warning for a query that uses an index", async () => {
+  await setupWithDatabase();
+  await writeGatedState();
+  fakeSidecar({
+    records: [callRecord({ request_id: "r-1" })],
+    logs: queryLogLine("select id from items where id = ?", "r-1"),
+    plan: [{ detail: "SEARCH items USING INTEGER PRIMARY KEY (rowid=?)" }],
+  });
+
+  const run = await tenbox(["try", "scenario", "T-1", "1"], taskWorktree);
+
+  expect(run.json).toMatchObject({ event: { warnings: [] } });
+});
+
+test("a query record marked by Tenbox is no Try record and no record of a scenario", async () => {
+  await setup();
+  await writeGatedState();
+  const marked = queryRecord({ sql: "/* tenbox */ EXPLAIN QUERY PLAN select 1" });
+  fakeSidecar({ records: [marked] });
+
+  const run = await tenbox(["try", "scenario", "T-1", "1"], taskWorktree);
+
+  expect(run.exitCode).toBe(1);
+  expect(run.json).toMatchObject({ code: "scenario-without-records" });
+  const recorded = await loggedRecords();
+  expect(recorded).toEqual([]);
+});
+
+test("try scenario asks no plan when the manifest has no try database", async () => {
+  await setup();
+  await writeGatedState();
+  fakeSidecar({
+    records: [callRecord({ request_id: "r-1" })],
+    logs: queryLogLine("select id from items where name = ?", "r-1"),
+    plan: [{ detail: "SCAN items" }],
+  });
+
+  const run = await tenbox(["try", "scenario", "T-1", "1"], taskWorktree);
+
+  expect(databaseQueries).toEqual([]);
+  expect(run.json).toMatchObject({ event: { warnings: [] } });
 });

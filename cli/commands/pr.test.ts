@@ -308,7 +308,11 @@ test("the Try section lists the scenarios and says that no Try run happened", as
   );
 });
 
-async function writeTryRun(run: { ok: boolean; errors: string[] }): Promise<void> {
+async function writeTryRun(run: {
+  ok: boolean;
+  errors: string[];
+  warnings?: string[];
+}): Promise<void> {
   await writeScenarios();
   await writeGateAtHead();
   const sha = await head();
@@ -331,4 +335,28 @@ test("the Try section shows a green Try run", async () => {
   const description = await tryDescription();
 
   expect(description).toContain("Try run: green.\n\n## Review");
+});
+
+test("the Try section lists the warnings of a green Try run", async () => {
+  await writeTryRun({
+    ok: true,
+    errors: [],
+    warnings: ["N+1 in GET /items: select x ran 3 times"],
+  });
+
+  const description = await tryDescription();
+
+  expect(description).toContain(
+    "Try run: green, with 1 warning:\n- N+1 in GET /items: select x ran 3 times\n\n## Review",
+  );
+});
+
+test("the Try section lists the warnings of a red Try run after its errors", async () => {
+  await writeTryRun({ ok: false, errors: ["e1"], warnings: ["w1", "w2"] });
+
+  const description = await tryDescription();
+
+  expect(description).toContain(
+    "Try run: failed with 1 errors:\n- e1\n\nWarnings:\n- w1\n- w2\n\n## Review",
+  );
 });

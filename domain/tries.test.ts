@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { errorsAndWarningsOf, repeatedQueriesOf } from "./tries.ts";
+import { errorsAndWarningsOf, fullScanTablesOf, repeatedQueriesOf } from "./tries.ts";
 
 const CALL = { method: "POST", path: "/projects" };
 
@@ -58,4 +58,15 @@ test("errorsAndWarningsOf adds the error field of a line to its message", () => 
   expect(errorsAndWarningsOf([line], CALL).warnings).toEqual([
     "log WARN in POST /projects: the webhook failed: missing field",
   ]);
+});
+
+test("fullScanTablesOf gives each table that a plan reads whole, with no index", () => {
+  const details = [
+    "SCAN projects",
+    "SCAN TABLE runs",
+    "SCAN tasks USING INDEX tasks_by_project",
+    "SEARCH users USING INDEX sqlite_autoindex_users_1 (id=?)",
+    "SCAN CONSTANT ROW",
+  ];
+  expect(fullScanTablesOf(details)).toEqual(["projects", "runs"]);
 });

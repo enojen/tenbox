@@ -129,11 +129,11 @@ export interface TryRun {
   sha: string;
   ok: boolean;
   errors: string[];
+  warnings?: string[];
 }
 
 interface TryFinishedBody extends EventTask, TryRun {
   type: typeof TENPORT_EVENT.tryFinished;
-  warnings?: string[];
 }
 
 interface TryRecordFields extends EventTask {
@@ -998,8 +998,8 @@ function proofOf(recorded: RecordedProof): Proof {
 }
 
 function tryRunOf(finished: FinishedTry): TryRun {
-  const { sha, ok, errors } = finished;
-  return { sha, ok, errors };
+  const { sha, ok, errors, warnings = [] } = finished;
+  return { sha, ok, errors, warnings };
 }
 
 function scenarioReportOf(finished: FinishedScenario): ScenarioReport {

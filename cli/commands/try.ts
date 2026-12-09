@@ -24,8 +24,10 @@ import {
   bodyText,
   errorsAndWarningsOfNoScenario,
   errorsAndWarningsOfScenario,
+  fullScanWarnings,
   linesOfRequest,
   newRecords,
+  queriesWithWhereOfScenario,
   SIDECAR_RECORD_KIND,
   type SidecarRecord,
 } from "../../domain/tries.ts";
@@ -197,11 +199,28 @@ export async function reportScenario(input: TryScenarioInput): Promise<RecordRes
   const logs = errorsAndWarningsOfScenario(taken, logLines, scenario);
   const found = [...errors, ...logs.errors];
   const ok = found.length === 0;
-  const { warnings } = logs;
+  const plans = await fullScanWarningsOfScenario(target, taken, logLines, scenario);
+  const warnings = [...logs.warnings, ...plans];
   const report = { ...task, sha: target.sha, scenario, text, ok, errors: found, warnings };
   const body = tryScenarioFinished(report);
   const event = await events.save({ taskDir: taskDirLink(gated.taskWorktree), body });
   return { ok: true, task: id, event };
+}
+
+async function fullScanWarningsOfScenario(
+  target: TryTarget,
+  taken: SidecarRecord[],
+  logLines: string[],
+  scenario: number,
+): Promise<string[]> {
+  const database = await tries.findDatabase(target);
+  if (database === null) return [];
+  const queries = queriesWithWhereOfScenario(taken, logLines, scenario);
+  const plans = await tries.readQueryPlans(
+    target,
+    queries.map((query) => query.sql),
+  );
+  return queries.flatMap((query, index) => fullScanWarnings(query, plans[index] ?? []));
 }
 
 async function recordWholeLog(gated: GatedTask): Promise<string[]> {
