@@ -35,7 +35,8 @@ questions. Ask the open questions before you work on what depends on them.
   a worker who knows nothing of this session can build the task.
 - A task is built in its task worktree. Ask the user who builds it: a worker session
   (`tenbox start <id>`, run in the lane clone of its project), or the user with you. Follow a
-  task with `tenbox status <id>`. When its PR is merged, its issue closes and the lane shows the
+  task with `tenbox status <id>`. After the user merges its PR, run
+  `tenbox close <id>` in the lane clone of its project: it closes the task, and the lane shows the
   task `closed`.
 - When every task of the phase is closed and its "done when" holds, finish it with the
   evidence that shows it, such as the merged PRs: `tenbox phase finish $ARGUMENTS <phase>
