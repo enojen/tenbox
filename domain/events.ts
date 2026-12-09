@@ -183,6 +183,8 @@ interface ScenarioReport {
 interface TryScenarioFinishedBody extends EventTask, ScenarioReport {
   type: typeof TENPORT_EVENT.tryScenarioFinished;
   text: string;
+  reading?: string;
+  scenario_trace?: unknown;
 }
 
 interface RuntimeFailure {
@@ -491,6 +493,8 @@ export function tryLogsRead(read: ReadTryLogs): TenportEventBody {
 
 export function tryScenarioFinished(finished: FinishedScenario): TenportEventBody {
   const { project, task, sha, scenario, text, ok, errors, warnings = [] } = finished;
+  const { reading, scenario_trace } = finished;
+  const read = reading === undefined ? {} : { reading, scenario_trace };
   return {
     type: TENPORT_EVENT.tryScenarioFinished,
     project,
@@ -501,6 +505,7 @@ export function tryScenarioFinished(finished: FinishedScenario): TenportEventBod
     ok,
     errors,
     warnings,
+    ...read,
   };
 }
 
@@ -682,6 +687,8 @@ const SingleShapeEventSchema = z.discriminatedUnion("type", [
     ok: z.boolean(),
     errors: z.array(z.string()),
     warnings: z.array(z.string()).exactOptional(),
+    reading: z.string().exactOptional(),
+    scenario_trace: z.unknown().exactOptional(),
   }),
   z.object({
     ...TaskEventFields,

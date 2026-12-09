@@ -33,10 +33,10 @@ afterEach(async () => {
   await project.remove();
 });
 
-async function databaseAnswer(request: Request, plan: unknown[]): Promise<Response> {
+async function planAnswer(request: Request, plan: unknown[]): Promise<Response> {
   const text = await request.text();
   const { sql } = JSON.parse(text);
-  databaseQueries.push(String(sql));
+  plannedQueries.push(String(sql));
   return Response.json({ rows: plan });
 }
 
@@ -44,38 +44,51 @@ const PORT_CALL = ["compose", "-p", "tenbox-demo-t-1", "port", "api", "7701"];
 
 let startedScenarios: number[] = [];
 
-let databaseQueries: string[] = [];
+let plannedQueries: string[] = [];
+
+let changesAsked = 0;
 
 interface FakeSidecarInput {
   records?: unknown[];
   logs?: string;
   plan?: unknown[];
+  tables?: unknown[];
 }
 
 function fakeSidecar(input: FakeSidecarInput = {}): string[][] {
-  const { records = [], logs = "", plan = [] } = input;
+  const { records = [], logs = "", plan = [], tables = [] } = input;
   startedScenarios = [];
-  databaseQueries = [];
-  const server = Bun.serve({ port: 0, fetch: (request) => sidecarAnswer(request, records, plan) });
+  plannedQueries = [];
+  changesAsked = 0;
+  const answers = { records, plan, tables };
+  const server = Bun.serve({ port: 0, fetch: (request) => sidecarAnswer(request, answers) });
   sidecar = server;
   return fakeDocker((args) =>
     args[3] === "port" ? { stdout: `127.0.0.1:${server.port}\n` } : { stdout: logs },
   );
 }
 
-async function sidecarAnswer(
-  request: Request,
-  records: unknown[],
-  plan: unknown[],
-): Promise<Response> {
+interface SidecarAnswers {
+  records: unknown[];
+  plan: unknown[];
+  tables: unknown[];
+}
+
+async function sidecarAnswer(request: Request, answers: SidecarAnswers): Promise<Response> {
   const { pathname } = new URL(request.url);
-  if (pathname === "/db") return databaseAnswer(request, plan);
-  if (pathname !== "/scenario") return Response.json({ records });
+  if (pathname === "/plan") return planAnswer(request, answers.plan);
+  if (pathname === "/changes") {
+    changesAsked += 1;
+    return Response.json({ tables: answers.tables });
+  }
+  if (pathname !== "/scenario") return Response.json({ records: answers.records });
   if (request.method === "GET") return Response.json({ scenario: startedScenarios.at(-1) ?? null });
   const text = await request.text();
   startedScenarios.push(Number(JSON.parse(text).scenario));
   return new Response(null, { status: 204 });
 }
+
+const READING = "no problem: one query per call";
 
 test("try write --none writes try.written with the reason", async () => {
   await setup();
@@ -593,7 +606,7 @@ test("try scenario with no record of its own is scenario-without-records and wri
   await writeGatedState();
   fakeSidecar({ records: [callRecord({ scenario: null }), queryRecord({ scenario: 2 })] });
 
-  const run = await tenbox(["try", "scenario", "T-1", "1"], taskWorktree);
+  const run = await tenbox(["try", "scenario", "T-1", "1", "--reading", READING], taskWorktree);
 
   expect(run.exitCode).toBe(1);
   expect(run.json).toMatchObject({
@@ -613,7 +626,7 @@ test("try scenario counts a log read made while the scenario was started as its 
   await tenbox(["try", "scenario", "T-1", "1", "--start"], taskWorktree);
   await tenbox(["try", "logs", "T-1"], taskWorktree);
 
-  const run = await tenbox(["try", "scenario", "T-1", "1"], taskWorktree);
+  const run = await tenbox(["try", "scenario", "T-1", "1", "--reading", READING], taskWorktree);
 
   expect(run.json).toMatchObject({ ok: true, event: { scenario: 1 } });
 });
@@ -627,13 +640,13 @@ test("try scenario records try.scenario_finished with the text of the scenario a
       callRecord({ scenario: 2, started_at: "2026-12-08T11:54:50Z" }),
     ],
   });
-  const green = await tenbox(["try", "scenario", "T-1", "1"], taskWorktree);
+  const green = await tenbox(["try", "scenario", "T-1", "1", "--reading", READING], taskWorktree);
   expect(green.json).toMatchObject({
     ok: true,
     event: { type: "try.scenario_finished", sha, scenario: 1, text: "s1", ok: true, errors: [] },
   });
   const red = await tenbox(
-    ["try", "scenario", "T-1", "2", "--error", "GET /items gives 500"],
+    ["try", "scenario", "T-1", "2", "--reading", READING, "--error", "GET /items gives 500"],
     taskWorktree,
   );
   expect(red.json).toMatchObject({
@@ -658,7 +671,7 @@ test("try done with a scenario that has no report is unreported-scenarios and wr
   await setup();
   await writeGatedState();
   const calls = fakeSidecar({ records: [callRecord({ scenario: 1 })] });
-  await tenbox(["try", "scenario", "T-1", "1"], taskWorktree);
+  await tenbox(["try", "scenario", "T-1", "1", "--reading", READING], taskWorktree);
   calls.length = 0;
 
   const run = await tenbox(["try", "done", "T-1"], taskWorktree);
@@ -681,9 +694,15 @@ test("try done writes the errors of the scenario reports, the last report of a s
     records: [callRecord(), callRecord({ scenario: 2, started_at: "2026-12-08T11:54:50Z" })],
   });
   const claude = await makeFakeClaude(project.root);
-  await tenbox(["try", "scenario", "T-1", "1", "--error", "first look"], taskWorktree);
-  await tenbox(["try", "scenario", "T-1", "1"], taskWorktree);
-  await tenbox(["try", "scenario", "T-1", "2", "--error", "POST /items gives 500"], taskWorktree);
+  await tenbox(
+    ["try", "scenario", "T-1", "1", "--reading", READING, "--error", "first look"],
+    taskWorktree,
+  );
+  await tenbox(["try", "scenario", "T-1", "1", "--reading", READING], taskWorktree);
+  await tenbox(
+    ["try", "scenario", "T-1", "2", "--reading", READING, "--error", "POST /items gives 500"],
+    taskWorktree,
+  );
 
   await tenbox(
     ["try", "done", "T-1", "--error", "the server wrote an ERROR"],
@@ -744,7 +763,7 @@ test("try scenario sends the new records of the try sidecar before its report, e
   const records: unknown[] = [callRecord(), queryRecord()];
   fakeSidecar({ records });
 
-  await tenbox(["try", "scenario", "T-1", "1"], taskWorktree);
+  await tenbox(["try", "scenario", "T-1", "1", "--reading", READING], taskWorktree);
   records.push(
     queryRecord({
       sql: "select x",
@@ -754,7 +773,7 @@ test("try scenario sends the new records of the try sidecar before its report, e
       scenario: 2,
     }),
   );
-  await tenbox(["try", "scenario", "T-1", "2"], taskWorktree);
+  await tenbox(["try", "scenario", "T-1", "2", "--reading", READING], taskWorktree);
 
   const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
   const types = logged.map((event) => event?.type).filter((type) => type?.startsWith("try."));
@@ -795,7 +814,7 @@ test("a call record keeps an answer that is not JSON as text and cuts a large on
     ],
   });
 
-  await tenbox(["try", "scenario", "T-1", "1"], taskWorktree);
+  await tenbox(["try", "scenario", "T-1", "1", "--reading", READING], taskWorktree);
 
   const [notFound, cut] = await loggedRecords();
   expect(notFound).toMatchObject({ body: null, status: 404, answer: "not found" });
@@ -829,7 +848,7 @@ test("a call record gets its request_id and the log lines of its request", async
     logs: `${error}\n{"level":"INFO"}\nnot json\n${warning}\n`,
   });
 
-  await tenbox(["try", "scenario", "T-1", "1"], taskWorktree);
+  await tenbox(["try", "scenario", "T-1", "1", "--reading", READING], taskWorktree);
 
   const [first, second] = await loggedRecords();
   expect(first).toMatchObject({ request_id: "r-1", logs: [error] });
@@ -841,7 +860,7 @@ test("a call record of a sidecar without request ids gets no request_id and no l
   await writeGatedState();
   fakeSidecar({ records: [callRecord()], logs: '{"level":"INFO"}\n' });
 
-  await tenbox(["try", "scenario", "T-1", "1"], taskWorktree);
+  await tenbox(["try", "scenario", "T-1", "1", "--reading", READING], taskWorktree);
 
   const [call] = await loggedRecords();
   expect(call).not.toHaveProperty("request_id");
@@ -873,7 +892,7 @@ test("try scenario when the try sidecar does not answer is try-records and write
   fakeSidecar();
   sidecar?.stop(true);
 
-  const run = await tenbox(["try", "scenario", "T-1", "1"], taskWorktree);
+  const run = await tenbox(["try", "scenario", "T-1", "1", "--reading", READING], taskWorktree);
 
   expect(run.json).toMatchObject({ ok: false, code: "try-records" });
   const types = await eventTypes();
@@ -903,7 +922,7 @@ test("try scenario adds the ERROR lines of its own calls to its errors and their
     ].join("\n"),
   });
 
-  const run = await tenbox(["try", "scenario", "T-1", "1"], taskWorktree);
+  const run = await tenbox(["try", "scenario", "T-1", "1", "--reading", READING], taskWorktree);
 
   expect(run.json).toMatchObject({
     event: {
@@ -923,7 +942,10 @@ test("try scenario keeps the errors of the try agent before the log errors", asy
     logs: logLine("ERROR", "insert failed", "r-1"),
   });
 
-  const run = await tenbox(["try", "scenario", "T-1", "1", "--error", "gives 500"], taskWorktree);
+  const run = await tenbox(
+    ["try", "scenario", "T-1", "1", "--reading", READING, "--error", "gives 500"],
+    taskWorktree,
+  );
 
   expect(run.json).toMatchObject({
     event: { errors: ["gives 500", "log ERROR in POST /items: insert failed"], warnings: [] },
@@ -949,8 +971,8 @@ test("try done adds the log lines of no reported scenario to try.finished, and t
     ].join("\n"),
   });
   const claude = await makeFakeClaude(project.root);
-  await tenbox(["try", "scenario", "T-1", "1"], taskWorktree);
-  await tenbox(["try", "scenario", "T-1", "2"], taskWorktree);
+  await tenbox(["try", "scenario", "T-1", "1", "--reading", READING], taskWorktree);
+  await tenbox(["try", "scenario", "T-1", "2", "--reading", READING], taskWorktree);
 
   await tenbox(["try", "done", "T-1"], taskWorktree, claude.env);
 
@@ -986,97 +1008,128 @@ test("try done with only WARN lines is green and keeps them as warnings", async 
   ]);
 });
 
-test("try scenario warns about a query that one call of the scenario runs three times or more", async () => {
-  await setup();
-  await writeGatedState();
-  const query = JSON.stringify({
-    level: "DEBUG",
-    fields: { summary: "select * from runs where project = ?", "db.statement": "" },
-    span: { request_id: "r-1" },
-  });
-  fakeSidecar({
-    records: [callRecord({ request_id: "r-1" })],
-    logs: [query, query, query].join("\n"),
-  });
-
-  const run = await tenbox(["try", "scenario", "T-1", "1"], taskWorktree);
-
-  expect(run.json).toMatchObject({
-    event: {
-      ok: true,
-      warnings: ["N+1 in POST /items: select * from runs where project = ? ran 3 times"],
-    },
-  });
-});
-
-function queryLogLine(summary: string, requestId: string): string {
+function queryLogLine(fields: Record<string, string>, requestId: string): string {
   return JSON.stringify({
     level: "DEBUG",
-    fields: { summary, "db.statement": "" },
+    target: "sqlx::query",
+    fields,
     span: { request_id: requestId },
   });
 }
 
-test("try scenario asks the plan of each query with a where of its calls and warns about a whole table read", async () => {
-  await setupWithDatabase();
-  await writeGatedState();
-  const byName = "select id from items where name = ?";
-  fakeSidecar({
-    records: [callRecord({ request_id: "r-1" })],
-    logs: [queryLogLine(byName, "r-1"), queryLogLine("select id from items", "r-1")].join("\n"),
-    plan: [{ detail: "SCAN items" }],
-  });
+const QUERIES_MANIFEST = `${DATABASE_MANIFEST}  queries:
+    match: { target: "sqlx::query" }
+    sql: [fields.db.statement, fields.summary]
+`;
 
-  const run = await tenbox(["try", "scenario", "T-1", "1"], taskWorktree);
+async function setupWithQueries(): Promise<void> {
+  project = await makeTempProject({ "tenbox.yaml": QUERIES_MANIFEST, "compose.yaml": COMPOSE });
+  await tenbox(["start", "T-1", "--no-claude", "--no-setup"], project.mainDir);
+  taskWorktree = path.join(project.wtRoot, "demo", "T-1");
+}
 
-  expect(databaseQueries).toEqual([`/* tenbox */ EXPLAIN QUERY PLAN ${byName}`]);
-  expect(run.json).toMatchObject({
-    event: {
-      ok: true,
-      warnings: [`SCAN in POST /items: ${byName} reads the whole table items`],
-    },
-  });
-});
-
-test("try scenario gives no plan warning for a query that uses an index", async () => {
-  await setupWithDatabase();
-  await writeGatedState();
-  fakeSidecar({
-    records: [callRecord({ request_id: "r-1" })],
-    logs: queryLogLine("select id from items where id = ?", "r-1"),
-    plan: [{ detail: "SEARCH items USING INTEGER PRIMARY KEY (rowid=?)" }],
-  });
-
-  const run = await tenbox(["try", "scenario", "T-1", "1"], taskWorktree);
-
-  expect(run.json).toMatchObject({ event: { warnings: [] } });
-});
-
-test("a query record marked by Tenbox is no Try record and no record of a scenario", async () => {
+test("try scenario without --reading gives the scenario trace and writes no report", async () => {
   await setup();
   await writeGatedState();
-  const marked = queryRecord({ sql: "/* tenbox */ EXPLAIN QUERY PLAN select 1" });
-  fakeSidecar({ records: [marked] });
+  const info = logLine("INFO", "item added", "r-1");
+  fakeSidecar({
+    records: [callRecord({ request_id: "r-1" }), queryRecord(), callRecord({ scenario: 2 })],
+    logs: [info, logLine("INFO", "other", "r-2")].join("\n"),
+  });
 
   const run = await tenbox(["try", "scenario", "T-1", "1"], taskWorktree);
 
   expect(run.exitCode).toBe(1);
-  expect(run.json).toMatchObject({ code: "scenario-without-records" });
-  const recorded = await loggedRecords();
-  expect(recorded).toEqual([]);
+  expect(run.json).toMatchObject({ code: "reading-missing" });
+  expect(run.json).toMatchObject({
+    details: {
+      scenario_trace: {
+        records: [{ ...callRecord({ request_id: "r-1" }), logs: [info] }, queryRecord()],
+        plans: [],
+        changes: [],
+      },
+    },
+  });
+  const types = await eventTypes();
+  expect(types).not.toContain("try.scenario_finished");
 });
 
-test("try scenario asks no plan when the manifest has no try database", async () => {
+test("try scenario --reading writes the reading and the scenario trace into try.scenario_finished", async () => {
   await setup();
   await writeGatedState();
+  fakeSidecar({ records: [callRecord()] });
+
+  const run = await tenbox(["try", "scenario", "T-1", "1", "--reading", READING], taskWorktree);
+
+  expect(run.json).toMatchObject({
+    event: {
+      ok: true,
+      reading: READING,
+      scenario_trace: { records: [callRecord()], plans: [], changes: [] },
+    },
+  });
+});
+
+test("the scenario trace has the plan of each distinct query of its calls and the changed rows", async () => {
+  await setupWithQueries();
+  await writeGatedState();
+  const byName = "select id from items where name = ?";
+  const lines = [
+    queryLogLine({ summary: "select id …", "db.statement": byName }, "r-1"),
+    queryLogLine({ summary: "select 2", "db.statement": "" }, "r-1"),
+    queryLogLine({ summary: "select id …", "db.statement": byName }, "r-1"),
+    queryLogLine({ summary: "select 3", "db.statement": "" }, "r-9"),
+    JSON.stringify({ level: "DEBUG", target: "other", fields: { summary: "select 4" } }),
+  ];
+  const plan = [{ detail: "SCAN items" }];
+  const tables = [{ table: "items", added: [{ id: 1 }], removed: [], changed: [] }];
   fakeSidecar({
     records: [callRecord({ request_id: "r-1" })],
-    logs: queryLogLine("select id from items where name = ?", "r-1"),
-    plan: [{ detail: "SCAN items" }],
+    logs: lines.join("\n"),
+    plan,
+    tables,
   });
 
   const run = await tenbox(["try", "scenario", "T-1", "1"], taskWorktree);
 
-  expect(databaseQueries).toEqual([]);
-  expect(run.json).toMatchObject({ event: { warnings: [] } });
+  expect(plannedQueries).toEqual([byName, "select 2"]);
+  expect(run.json).toMatchObject({
+    details: {
+      scenario_trace: {
+        plans: [
+          { sql: byName, rows: plan },
+          { sql: "select 2", rows: plan },
+        ],
+        changes: tables,
+      },
+    },
+  });
+});
+
+test("the scenario trace asks no plan without try queries and no changes without a try database", async () => {
+  await setup();
+  await writeGatedState();
+  const line = queryLogLine({ summary: "select 1", "db.statement": "" }, "r-1");
+  fakeSidecar({ records: [callRecord({ request_id: "r-1" })], logs: line });
+
+  const run = await tenbox(["try", "scenario", "T-1", "1"], taskWorktree);
+
+  expect(plannedQueries).toEqual([]);
+  expect(changesAsked).toBe(0);
+  expect(run.json).toMatchObject({ details: { scenario_trace: { plans: [], changes: [] } } });
+});
+
+test("the scenario trace keeps at most 50 records and says that it cut them", async () => {
+  await setup();
+  await writeGatedState();
+  const records = Array.from({ length: 51 }, (_, index) =>
+    callRecord({ started_at: `2026-12-08T11:54:${String(index).padStart(2, "0")}Z` }),
+  );
+  fakeSidecar({ records });
+
+  const run = await tenbox(["try", "scenario", "T-1", "1"], taskWorktree);
+
+  expect(run.json).toMatchObject({
+    details: { scenario_trace: { records: records.slice(0, 50), truncated: true } },
+  });
 });

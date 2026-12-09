@@ -60,7 +60,9 @@ existing tests must still pass.
 - Write Try scenarios (`tenbox try write <id> --scenario S...`) when the task changes behaviour
   that the running project shows over HTTP; else `tenbox try write <id> --none --reason R`. A
   scenario names the call, the expected answer and, when the task changes them, the expected
-  rows or schema in the database and the expected side effects. When the project has
+  rows or schema in the database and the expected side effects. The try agent follows the
+  scenarios in order on one database: a scenario that uses the data of an earlier one says so
+  ("the item of scenario 1"). When the project has
   `docs/try.md`, read it first: it gives the keys and the Try paths a scenario can use.
 - Never run the `full` checks; after `tenbox done` the check run does it. After `tenbox done` stop; a red full check brings a new worker.
 

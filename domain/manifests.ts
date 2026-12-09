@@ -67,9 +67,17 @@ const TryDatabaseSchema = z
   .object({ service: z.string().min(1), path: z.string().startsWith("/") })
   .strict();
 
-const TrySchema = z.object({ database: TryDatabaseSchema.optional() }).strict();
+const TryQueriesSchema = z
+  .object({ match: z.record(z.string(), z.string()), sql: z.array(z.string().min(1)).min(1) })
+  .strict();
+
+const TrySchema = z
+  .object({ database: TryDatabaseSchema.optional(), queries: TryQueriesSchema.optional() })
+  .strict();
 
 export type TryDatabase = z.infer<typeof TryDatabaseSchema>;
+
+export type TryQueries = z.infer<typeof TryQueriesSchema>;
 
 const ManifestSchema = z.object({
   id: z

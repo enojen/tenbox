@@ -1,5 +1,6 @@
 import { noGateError } from "../../domain/errors/events.ts";
 import {
+  readingMissingError,
   scenarioWithoutRecordsError,
   unreportedScenariosError,
 } from "../../domain/errors/tries.ts";
@@ -24,12 +25,13 @@ import {
   bodyText,
   errorsAndWarningsOfNoScenario,
   errorsAndWarningsOfScenario,
-  fullScanWarnings,
   linesOfRequest,
   newRecords,
-  queriesWithWhereOfScenario,
+  queriesOfScenario,
+  type ScenarioTrace,
   SIDECAR_RECORD_KIND,
   type SidecarRecord,
+  scenarioTraceOf,
 } from "../../domain/tries.ts";
 import { events } from "../application/events.ts";
 import { type TryTarget, tries } from "../application/tries.ts";
@@ -161,6 +163,7 @@ export interface TryScenarioInput {
   id: TaskId;
   scenario: number;
   errors: string[];
+  reading: string | undefined;
 }
 
 export interface ScenarioStartInput {
@@ -190,37 +193,36 @@ function hasRecords(state: FoldedState, taken: SidecarRecord[], scenario: number
 }
 
 export async function reportScenario(input: TryScenarioInput): Promise<RecordResult> {
-  const { id, scenario, errors } = input;
+  const { id, scenario, errors, reading } = input;
   const gated = await getGatedTask(id);
   const { task, target, state } = gated;
   const text = writtenScenarioText(state, scenario);
   const { taken, logLines } = await sendNewRecords(gated);
   if (!hasRecords(state, taken, scenario)) throw scenarioWithoutRecordsError(scenario);
+  const trace = await traceOfScenario({ target, taken, logLines, scenario });
+  if (reading === undefined) throw readingMissingError(scenario, trace);
   const logs = errorsAndWarningsOfScenario(taken, logLines, scenario);
   const found = [...errors, ...logs.errors];
   const ok = found.length === 0;
-  const plans = await fullScanWarningsOfScenario(target, taken, logLines, scenario);
-  const warnings = [...logs.warnings, ...plans];
+  const { warnings } = logs;
   const report = { ...task, sha: target.sha, scenario, text, ok, errors: found, warnings };
-  const body = tryScenarioFinished(report);
+  const body = tryScenarioFinished({ ...report, reading, scenario_trace: trace });
   const event = await events.save({ taskDir: taskDirLink(gated.taskWorktree), body });
   return { ok: true, task: id, event };
 }
 
-async function fullScanWarningsOfScenario(
-  target: TryTarget,
-  taken: SidecarRecord[],
-  logLines: string[],
-  scenario: number,
-): Promise<string[]> {
-  const database = await tries.findDatabase(target);
-  if (database === null) return [];
-  const queries = queriesWithWhereOfScenario(taken, logLines, scenario);
-  const plans = await tries.readQueryPlans(
-    target,
-    queries.map((query) => query.sql),
-  );
-  return queries.flatMap((query, index) => fullScanWarnings(query, plans[index] ?? []));
+interface ScenarioOfTarget extends TakenRecords {
+  target: TryTarget;
+  scenario: number;
+}
+
+async function traceOfScenario(input: ScenarioOfTarget): Promise<ScenarioTrace> {
+  const { target, taken, logLines, scenario } = input;
+  const queries = await tries.findQueries(target);
+  const sqls = queries === null ? [] : queriesOfScenario(taken, logLines, scenario, queries);
+  const plans = await tries.readPlans(target, sqls);
+  const changes = await tries.readChanges(target);
+  return scenarioTraceOf({ records: taken, lines: logLines, scenario, plans, changes });
 }
 
 async function recordWholeLog(gated: GatedTask): Promise<string[]> {

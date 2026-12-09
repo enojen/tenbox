@@ -55,12 +55,22 @@ the record.
      through the Try paths; when the scenario changes data, check the database even if the
      scenario does not ask, so that the answer and the stored state agree;
    - read the logs since the noted time when the scenario names a log line;
-   - report it: `tenbox try scenario <id> <number>`, with one `--error E` for each error found in
-     it, or no `--error` when it passed. `<number>` is its place in the list, 1 for the first.
-     Tenbox adds the `ERROR` lines of the scenario's calls to its errors and their `WARN` lines
-     to its `warnings`, a query that one call runs 3 times or more (N+1) and a query that reads
-     a whole table with no index (`SCAN`) to its `warnings`;
-     read both in the printed event, and do not report them again.
+   - look at what happened: `tenbox try scenario <id> <number>`. It does not report yet: it
+     fails with `reading-missing`, and its `details.scenario_trace` shows the whole scenario as
+     the records saw it: `records` (each call with its answer, its time and its log lines, the
+     query lines among them, in order; each of your queries), `plans` (the plan of each distinct
+     query of the calls) and `changes` (the rows that the scenario added, removed and changed).
+     Read it whole. Look for what the answers alone do not show: a query that runs once per
+     item (N+1), a plan that reads a whole table where an index would do, a row that changed
+     but should not, a row that should change but did not, a slow call, an unexpected log line;
+   - report it: `tenbox try scenario <id> <number> --reading R`, with one `--error E` for each
+     error found in it, or no `--error` when it passed. `<number>` is its place in the list, 1
+     for the first. `R` says what the scenario trace shows, in one or two sentences, also when
+     it shows no problem ("one query per call, each plan uses an index, one row added"). A
+     problem that you find in the trace and that the scenario does not want is an `--error`;
+     one that is only slower or larger than it needs to be goes into `R`. Tenbox adds the
+     `ERROR` lines of the scenario's calls to its errors and their `WARN` lines to its
+     `warnings`; read both in the printed event, and do not report them again.
      A scenario with no call, query or log read of its own since its start is refused with
      `scenario-without-records`: start it, try it, then report it.
 4. Do not stop at the first error. Go on with the next scenario. Report every scenario, also one

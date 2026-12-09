@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { tryRecordsError, trySidecarError } from "./errors/tries.ts";
-import { jsons } from "./utils.ts";
+import type { TryQueries } from "./manifests.ts";
+import { jsons, objects } from "./utils.ts";
 
 const RECORD_ITEMS = 50;
 const BYTES_PER_KIB = 1024;
@@ -138,12 +139,6 @@ const LevelLogLineSchema = z.object({
     .exactOptional(),
 });
 
-const REPEATED_QUERY_LIMIT = 3;
-
-const QueryLogLineSchema = z.object({
-  fields: z.object({ summary: z.string(), "db.statement": z.string() }),
-});
-
 function joinErrorsAndWarnings(parts: ErrorsAndWarnings[]): ErrorsAndWarnings {
   return {
     errors: parts.flatMap((part) => part.errors),
@@ -178,41 +173,6 @@ function messageOf(line: z.infer<typeof LevelLogLineSchema>): string | undefined
   return `${message}: ${fields.error}`;
 }
 
-interface RepeatedQuery {
-  summary: string;
-  times: number;
-}
-
-export function repeatedQueriesOf(lines: string[], call: CallOfLines): string[] {
-  const queries = new Map<string, RepeatedQuery>();
-  for (const line of lines) countQuery(queries, line);
-  return [...queries.values()]
-    .filter((query) => query.times >= REPEATED_QUERY_LIMIT)
-    .map(
-      (query) => `N+1 in ${call.method} ${call.path}: ${query.summary} ran ${query.times} times`,
-    );
-}
-
-interface LoggedQuery {
-  summary: string;
-  sql: string;
-}
-
-function queryOfLine(line: string): LoggedQuery | null {
-  const checked = jsons.check(QueryLogLineSchema, line);
-  if (!checked.ok) return null;
-  const { summary, "db.statement": statement } = checked.value.fields;
-  return { summary, sql: statement.trim() || summary };
-}
-
-function countQuery(queries: Map<string, RepeatedQuery>, line: string): void {
-  const query = queryOfLine(line);
-  if (query === null) return;
-  const { summary, sql } = query;
-  const counted = queries.get(sql) ?? { summary, times: 0 };
-  queries.set(sql, { summary, times: counted.times + 1 });
-}
-
 type CallRecord = Extract<SidecarRecord, { kind: typeof SIDECAR_RECORD_KIND.call }>;
 
 interface TiedCall extends CallRecord {
@@ -231,70 +191,103 @@ function errorsAndWarningsOfCalls(calls: TiedCall[], lines: string[]): ErrorsAnd
 }
 
 function errorsAndWarningsOfCall(call: TiedCall, lines: string[]): ErrorsAndWarnings {
-  const own = linesOfRequest(lines, call.request_id);
-  const found = errorsAndWarningsOf(own, call);
-  return { ...found, warnings: [...found.warnings, ...repeatedQueriesOf(own, call)] };
+  return errorsAndWarningsOf(linesOfRequest(lines, call.request_id), call);
 }
 
-const TENBOX_QUERY_MARK = "/* tenbox */";
-
-const WHERE_WORD = /\bwhere\b/i;
-const FULL_SCAN = /^SCAN (?:TABLE )?(\w+)$/;
-
-export function withoutTenboxQueries(records: SidecarRecord[]): SidecarRecord[] {
-  return records.filter(
-    (record) =>
-      record.kind !== SIDECAR_RECORD_KIND.query || !record.sql.startsWith(TENBOX_QUERY_MARK),
-  );
+export function sqlOfLine(line: string, queries: TryQueries): string | null {
+  const parsed = jsons.parse(line);
+  if (!isMatch(parsed, queries.match)) return null;
+  for (const field of queries.sql) {
+    const value = valueAt(parsed, field);
+    if (typeof value === "string" && value.trim() !== "") return value.trim();
+  }
+  return null;
 }
 
-export function explainQuery(sql: string): string {
-  return `${TENBOX_QUERY_MARK} EXPLAIN QUERY PLAN ${sql}`;
+function isMatch(parsed: unknown, match: Record<string, string>): boolean {
+  if (!objects.isRecord(parsed)) return false;
+  return Object.entries(match).every(([field, value]) => valueAt(parsed, field) === value);
 }
 
-export interface CallQuery extends LoggedQuery {
-  call: CallOfLines;
+function valueAt(value: unknown, field: string): unknown {
+  if (!objects.isRecord(value)) return undefined;
+  if (field in value) return value[field];
+  const dots = [...field.matchAll(/\./g)].map((found) => found.index);
+  const split = dots.find((index) => field.slice(0, index) in value);
+  if (split === undefined) return undefined;
+  return valueAt(value[field.slice(0, split)], field.slice(split + 1));
 }
 
-export function queriesWithWhereOfScenario(
+function recordsOfScenario(records: SidecarRecord[], scenario: number): SidecarRecord[] {
+  return records.filter((record) => record.scenario === scenario);
+}
+
+export function queriesOfScenario(
   records: SidecarRecord[],
   lines: string[],
   scenario: number,
-): CallQuery[] {
-  const calls = tiedCalls(records).filter((call) => call.scenario === scenario);
-  const queries = new Map<string, CallQuery>();
-  for (const call of calls) {
-    for (const line of linesOfRequest(lines, call.request_id))
-      addQueryWithWhere(queries, line, call);
-  }
-  return [...queries.values()];
+  queries: TryQueries,
+): string[] {
+  const calls = tiedCalls(recordsOfScenario(records, scenario));
+  const own = calls.flatMap((call) => linesOfRequest(lines, call.request_id));
+  const sqls = own.map((line) => sqlOfLine(line, queries)).filter((sql) => sql !== null);
+  return [...new Set(sqls)];
 }
 
-function addQueryWithWhere(queries: Map<string, CallQuery>, line: string, call: CallOfLines): void {
-  const query = queryOfLine(line);
-  if (query === null || !WHERE_WORD.test(query.sql) || queries.has(query.sql)) return;
-  queries.set(query.sql, { ...query, call });
+export interface QueryPlan {
+  sql: string;
+  rows: unknown[];
 }
 
-const PlanSchema = z.object({ rows: z.array(z.object({ detail: z.string() })) });
-
-export function planDetailsOf(text: string): string[] {
-  const checked = jsons.check(PlanSchema, text);
-  return checked.ok ? checked.value.rows.map((row) => row.detail) : [];
+export interface ScenarioTrace {
+  records: unknown[];
+  plans: QueryPlan[];
+  changes: unknown[];
+  truncated?: true;
 }
 
-export function fullScanTablesOf(details: string[]): string[] {
-  return details.flatMap((detail) => {
-    const table = FULL_SCAN.exec(detail)?.[1];
-    return table === undefined ? [] : [table];
-  });
+export interface ScenarioTraceParts {
+  records: SidecarRecord[];
+  lines: string[];
+  scenario: number;
+  plans: QueryPlan[];
+  changes: unknown[];
 }
 
-export function fullScanWarnings(query: CallQuery, details: string[]): string[] {
-  const { call, summary } = query;
-  return fullScanTablesOf(details).map(
-    (table) => `SCAN in ${call.method} ${call.path}: ${summary} reads the whole table ${table}`,
-  );
+export function scenarioTraceOf(parts: ScenarioTraceParts): ScenarioTrace {
+  const { records, lines, scenario, plans, changes } = parts;
+  const traced = recordsOfScenario(records, scenario).map((record) => withLogs(record, lines));
+  const kept = limitItems(traced);
+  const keptPlans = limitItems(plans);
+  const keptChanges = limitItems(changes);
+  const truncated = kept.truncated || keptPlans.truncated || keptChanges.truncated;
+  return {
+    records: kept.value,
+    plans: keptPlans.value,
+    changes: keptChanges.value,
+    ...truncatedField(truncated),
+  };
+}
+
+function withLogs(record: SidecarRecord, lines: string[]): unknown {
+  if (record.kind !== SIDECAR_RECORD_KIND.call || record.request_id === undefined) return record;
+  return { ...record, logs: limitItems(linesOfRequest(lines, record.request_id)).value };
+}
+
+const PlanRowsSchema = z.object({ rows: z.array(z.unknown()) });
+
+export function readPlanRows(text: string): unknown[] {
+  const checked = jsons.check(PlanRowsSchema, text);
+  if (!checked.ok) throw trySidecarError(checked.issues.join("; "));
+  return checked.value.rows;
+}
+
+const ChangedTablesSchema = z.object({ tables: z.array(z.unknown()) });
+
+export function readChangedTables(text: string): unknown[] {
+  const checked = jsons.check(ChangedTablesSchema, text);
+  if (!checked.ok) throw trySidecarError(checked.issues.join("; "));
+  return checked.value.tables;
 }
 
 export function errorsAndWarningsOfScenario(

@@ -12,15 +12,15 @@ import { errorMessage } from "../../domain/errors/index.ts";
 import { tryRecordsError, trySidecarError } from "../../domain/errors/tries.ts";
 import type { EventTask } from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
-import type { TryDatabase } from "../../domain/manifests.ts";
+import type { TryDatabase, TryQueries } from "../../domain/manifests.ts";
 import { taskDirLink, tryComposeFile, tryDir } from "../../domain/taskDirs.ts";
 import {
-  explainQuery,
-  planDetailsOf,
+  type QueryPlan,
+  readChangedTables,
+  readPlanRows,
   readSidecarRecords,
   readStartedScenario,
   type SidecarRecord,
-  withoutTenboxQueries,
 } from "../../domain/tries.ts";
 import { docker } from "../infra/docker.ts";
 import { env } from "../infra/env.ts";
@@ -36,10 +36,12 @@ export const tries = {
   stopRuntime,
   findAddress,
   findDatabase,
+  findQueries,
   findGuide,
   findSidecarAddress,
   takeRecords,
-  readQueryPlans,
+  readPlans,
+  readChanges,
   startScenario,
   findScenario,
   readLogs,
@@ -117,6 +119,11 @@ async function findDatabase(target: TryTarget): Promise<TryDatabase | null> {
   return manifest.try?.database ?? null;
 }
 
+async function findQueries(target: TryTarget): Promise<TryQueries | null> {
+  const { manifest } = await projects.get(target.taskWorktree);
+  return manifest.try?.queries ?? null;
+}
+
 function findGuide(target: TryTarget): Promise<string | null> {
   return git.findFileAt(target.taskWorktree, target.sha, GUIDE_FILE);
 }
@@ -132,25 +139,34 @@ async function findSidecarAddress(target: TryTarget): Promise<string> {
 async function takeRecords(target: TryTarget): Promise<SidecarRecord[]> {
   const address = await findSidecarAddress(target);
   const text = await readRecords(address);
-  return withoutTenboxQueries(readSidecarRecords(text));
+  return readSidecarRecords(text);
 }
 
-async function readQueryPlans(target: TryTarget, sqls: string[]): Promise<string[][]> {
+async function readPlans(target: TryTarget, sqls: string[]): Promise<QueryPlan[]> {
   if (sqls.length === 0) return [];
   const address = await findSidecarAddress(target);
-  const plans: string[][] = [];
+  const plans: QueryPlan[] = [];
   for (const sql of sqls) {
-    const plan = await readQueryPlan(address, sql);
-    plans.push(plan);
+    const rows = await readPlan(address, sql);
+    plans.push({ sql, rows });
   }
   return plans;
 }
 
-async function readQueryPlan(address: string, sql: string): Promise<string[]> {
+async function readPlan(address: string, sql: string): Promise<unknown[]> {
   const headers = { "Content-Type": "application/json" };
-  const body = JSON.stringify({ sql: explainQuery(sql) });
-  const answer = await callSidecar({ url: `${address}/db`, method: "POST", headers, body });
-  return planDetailsOf(answer.text);
+  const body = JSON.stringify({ sql });
+  const answer = await callSidecar({ url: `${address}/plan`, method: "POST", headers, body });
+  return readPlanRows(answer.text);
+}
+
+async function readChanges(target: TryTarget): Promise<unknown[]> {
+  const database = await findDatabase(target);
+  if (database === null) return [];
+  const address = await findSidecarAddress(target);
+  const request = { url: `${address}/changes`, method: "GET", headers: {}, body: null };
+  const answer = await callSidecar(request);
+  return readChangedTables(answer.text);
 }
 
 async function readRecords(address: string): Promise<string> {

@@ -24,3 +24,11 @@ export function unreportedScenariosError(scenarios: number[]): TenboxError {
     { scenarios },
   );
 }
+
+export function readingMissingError(scenario: number, trace: unknown): TenboxError {
+  return new TenboxError(
+    `scenario ${scenario} has no reading: read its scenario trace in details, then run tenbox try scenario <id> ${scenario} --reading <what the trace shows>`,
+    "reading-missing",
+    { scenario_trace: trace },
+  );
+}

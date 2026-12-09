@@ -90,7 +90,7 @@ const RECORD_USAGE =
   "tenbox record intent <id> --goal G [--behaviour B]... [--new-file P]... | tenbox record decision <id> --text T | tenbox record note <id> --text T";
 const PROOF_USAGE = "tenbox proof <id> --behaviour B --file F --test T --failure X";
 const TRY_USAGE =
-  "tenbox try write <id> --scenario S [--scenario S]... | tenbox try write <id> --none --reason R | tenbox try show <id> | tenbox try logs <id> [--since T] | tenbox try scenario <id> <number> --start | tenbox try scenario <id> <number> [--error E]... | tenbox try done <id> [--error E]...";
+  "tenbox try write <id> --scenario S [--scenario S]... | tenbox try write <id> --none --reason R | tenbox try show <id> | tenbox try logs <id> [--since T] | tenbox try scenario <id> <number> --start | tenbox try scenario <id> <number> [--reading R] [--error E]... | tenbox try done <id> [--error E]...";
 const TASK_USAGE =
   "tenbox task show <id> | tenbox task new --project P --title T --description D --lane L --phase N [--organization O]";
 const LANE_USAGE =
@@ -241,6 +241,7 @@ const COMMANDS: Record<CommandName, Command> = {
       scenario: { type: "string", multiple: true },
       error: { type: "string", multiple: true },
       since: { type: "string" },
+      reading: { type: "string" },
     },
     run: (positionals, values) => {
       const [action, id, ...rest] = positionals;
@@ -406,9 +407,10 @@ function runTryScenario(
   const scenario = positiveIntValue({ scenario: number }, "scenario");
   if (scenario === undefined) throw usageError(`usage: ${TRY_USAGE}`);
   const errors = textListValue({ values, name: "error", usage: TRY_USAGE });
-  if (!flagValue(values, "start")) return reportScenario({ id, scenario, errors });
-  if (errors.length > 0)
-    throw usageError(`try scenario --start takes no --error; usage: ${TRY_USAGE}`);
+  const reading = stringValue(values, "reading");
+  if (!flagValue(values, "start")) return reportScenario({ id, scenario, errors, reading });
+  if (errors.length > 0 || reading !== undefined)
+    throw usageError(`try scenario --start takes no --error and no --reading; usage: ${TRY_USAGE}`);
   return startScenario({ id, scenario });
 }
 

@@ -63,7 +63,8 @@ Else work in this order:
    scenarios, one sentence each, in plain words: `tenbox try write <id> --scenario S...`. A
    scenario names the call, the answer it expects and, when the task changes them, the rows or
    the schema it expects in the database and the side effects it expects; the try agent
-   checks each one, and the logs too. The project must have a `compose.yaml` (only `image`,
+   checks each one, and the logs too. The scenarios run in order on one database: a scenario
+   that uses the data of an earlier one says so. The project must have a `compose.yaml` (only `image`,
    `build`, `environment`, `ports`, `healthcheck`, `depends_on`, and a published host port);
    for the database check also `try.database` in `tenbox.yaml`. When the project has
    `docs/try.md`, read it before you write: it gives the keys and the Try paths. Else:

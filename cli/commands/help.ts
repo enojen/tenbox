@@ -140,9 +140,16 @@ scenario <id> <number> --start
                 starts the scenario on the try sidecar (POST <sidecar>/scenario): every
                 call, query and log read after it belongs to it. Writes no event.
 scenario <id> <number>
-                [--error E]...: the report of one scenario, 1 for the first. First sends
-                the new records of the try sidecar, then writes try.scenario_finished
-                { sha, scenario, text, ok, errors }. A scenario with no call, query or log
+                [--reading R] [--error E]...: the report of one scenario, 1 for the first.
+                First sends the new records of the try sidecar and builds the scenario
+                trace { records, plans, changes }: the records of the scenario (a call
+                with its log lines), the plan of each query that try.queries finds in
+                them (POST <sidecar>/plan) and the rows changed since the start
+                (GET <sidecar>/changes, with a try database); each part keeps at most 50
+                items or 64 KiB, and truncated: true says it was cut. Without --reading
+                it fails with reading-missing and the trace in details. With it, it
+                writes try.scenario_finished { sha, scenario, text, ok, errors, warnings,
+                reading, scenario_trace }. A scenario with no call, query or log
                 read of its own is scenario-without-records and is not written. A sidecar
                 that gives no records is try-records; one that does not answer a start or
                 a log read is try-sidecar.

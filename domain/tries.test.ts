@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { errorsAndWarningsOf, fullScanTablesOf, repeatedQueriesOf } from "./tries.ts";
+import { errorsAndWarningsOf, sqlOfLine } from "./tries.ts";
 
 const CALL = { method: "POST", path: "/projects" };
 
@@ -36,21 +36,24 @@ function queryLine(summary: string, statement = ""): string {
   });
 }
 
-test("repeatedQueriesOf warns once for each query that runs three times or more in one call", () => {
-  const runs = queryLine("select * from runs where project = ?");
-  const lines = [queryLine("select * from projects"), runs, runs, runs, runs];
-  expect(repeatedQueriesOf(lines, CALL)).toEqual([
-    "N+1 in POST /projects: select * from runs where project = ? ran 4 times",
-  ]);
+const QUERIES = {
+  match: { target: "sqlx::query" },
+  sql: ["fields.db.statement", "fields.summary"],
+};
+
+test("sqlOfLine takes the first sql field that is not empty, trimmed", () => {
+  expect(sqlOfLine(queryLine("select a …", "\n\nselect a from t where x = ?\n"), QUERIES)).toBe(
+    "select a from t where x = ?",
+  );
+  expect(sqlOfLine(queryLine("select 1", "  "), QUERIES)).toBe("select 1");
 });
 
-test("repeatedQueriesOf tells queries apart by the whole statement and shows the summary", () => {
-  const first = queryLine("select a …", "\n\nselect a from t where x = ?\n");
-  const second = queryLine("select a …", "\n\nselect a from t where y = ?\n");
-  expect(repeatedQueriesOf([first, second, first], CALL)).toEqual([]);
-  expect(repeatedQueriesOf([first, first, first], CALL)).toEqual([
-    "N+1 in POST /projects: select a … ran 3 times",
-  ]);
+test("sqlOfLine gives null for a line that does not match, is no JSON or has no sql", () => {
+  const other = JSON.stringify({ target: "tenport", fields: { summary: "select 1" } });
+  const empty = JSON.stringify({ target: "sqlx::query", fields: {} });
+  expect(sqlOfLine(other, QUERIES)).toBeNull();
+  expect(sqlOfLine("select 1", QUERIES)).toBeNull();
+  expect(sqlOfLine(empty, QUERIES)).toBeNull();
 });
 
 test("errorsAndWarningsOf adds the error field of a line to its message", () => {
@@ -58,15 +61,4 @@ test("errorsAndWarningsOf adds the error field of a line to its message", () => 
   expect(errorsAndWarningsOf([line], CALL).warnings).toEqual([
     "log WARN in POST /projects: the webhook failed: missing field",
   ]);
-});
-
-test("fullScanTablesOf gives each table that a plan reads whole, with no index", () => {
-  const details = [
-    "SCAN projects",
-    "SCAN TABLE runs",
-    "SCAN tasks USING INDEX tasks_by_project",
-    "SEARCH users USING INDEX sqlite_autoindex_users_1 (id=?)",
-    "SCAN CONSTANT ROW",
-  ];
-  expect(fullScanTablesOf(details)).toEqual(["projects", "runs"]);
 });
