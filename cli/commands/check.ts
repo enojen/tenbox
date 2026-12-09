@@ -124,10 +124,10 @@ export interface FinishedResult {
 }
 
 export async function saveCheckFinished(run: TierRun, result: FinishedResult): Promise<void> {
-  const { id, projectId, dir, head, tier } = run;
+  const { id, projectId, head, tier } = run;
   if (projectId === undefined) return;
   const { ok, summary, output } = result;
   const finished = { project: projectId, task: id, sha: head, tier, ok, summary };
   const body = checkFinished(output === undefined ? finished : { ...finished, output });
-  await events.save({ taskDir: dir, body });
+  await events.save(body);
 }

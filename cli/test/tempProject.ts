@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
+import { type FakeTenport, startFakeTenport } from "./tenport.ts";
 
 export type ProjectFiles = Record<string, string>;
 
@@ -11,6 +12,7 @@ export interface TempProject {
   wtRoot: string;
   mainDir: string;
   tenboxHome: string;
+  tenport: FakeTenport;
   addOrigin(): Promise<string>;
   remove(): Promise<void>;
 }
@@ -27,15 +29,19 @@ export async function makeTempProject(projectFiles: ProjectFiles): Promise<TempP
   const wtRoot = path.join(root, "wt");
   const mainDir = path.join(wtRoot, PROJECT, MAIN_BRANCH);
   const tenboxHome = path.join(root, "tenbox-home");
+  const tenport = startFakeTenport();
   const restoreEnv = setEnv(testEnv({ root, wtRoot, tenboxHome }));
+  tenport.use();
   await initRepo(mainDir, projectFiles);
   return {
     root,
     wtRoot,
     mainDir,
     tenboxHome,
+    tenport,
     addOrigin: () => addOrigin(root, mainDir),
     remove: async () => {
+      tenport.stop();
       restoreEnv();
       await rm(root, { recursive: true, force: true });
     },

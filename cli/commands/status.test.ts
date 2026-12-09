@@ -34,8 +34,18 @@ test("status of a task with an intent and a missing proof prints the step, the g
   expect(run.json.context).toContain('Next step: prove "b"');
 });
 
+test("status prints the events of the task as Tenport gives them, with the base of task.started", async () => {
+  await tenbox(["record", "note", "T-1", "--text", "n"], taskWorktree);
+  const run = await tenbox(["status", "T-1"], taskWorktree);
+  expect(run.json.events).toEqual(project.tenport.storedEvents);
+  expect(run.json.events).toMatchObject([
+    { type: "task.started", base: "main" },
+    { type: "note.added", text: "n" },
+  ]);
+});
+
 test("status shows the open card and a next step of none", async () => {
-  await writeTaskEvent(taskWorktree, {
+  writeTaskEvent(project.tenport, {
     id: "019a0000-0000-7000-8000-00000000ca7d",
     type: "card.opened",
     question: "Which one?",
@@ -54,13 +64,13 @@ test("status shows the open card and a next step of none", async () => {
 });
 
 test("status shows an answered card with its answer", async () => {
-  await writeTaskEvent(taskWorktree, {
+  writeTaskEvent(project.tenport, {
     id: "019a0000-0000-7000-8000-00000000ca7d",
     type: "card.opened",
     question: "Which one?",
     options: ["a", "b"],
   });
-  await writeTaskEvent(taskWorktree, {
+  writeTaskEvent(project.tenport, {
     id: "019a0000-0000-7000-8000-00000000ca7e",
     type: "card.answered",
     card: "019a0000-0000-7000-8000-00000000ca7d",
@@ -74,19 +84,19 @@ test("status shows an answered card with its answer", async () => {
 });
 
 test("status shows the running sessions: started and not stopped", async () => {
-  await writeTaskEvent(taskWorktree, {
+  writeTaskEvent(project.tenport, {
     id: "019a0000-0000-7000-8000-000000000001",
     type: "session.started",
     session: "s-1",
     source: "startup",
   });
-  await writeTaskEvent(taskWorktree, {
+  writeTaskEvent(project.tenport, {
     id: "019a0000-0000-7000-8000-000000000002",
     type: "session.started",
     session: "s-2",
     source: "startup",
   });
-  await writeTaskEvent(taskWorktree, {
+  writeTaskEvent(project.tenport, {
     id: "019a0000-0000-7000-8000-000000000003",
     type: "session.stopped",
     session: "s-1",

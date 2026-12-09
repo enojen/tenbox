@@ -8,9 +8,8 @@ import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
 import { type CliRun, makeFakeClaude, tenbox } from "../test/cli.ts";
 import { type FakeTool, fakeTool } from "../test/fakeTools.ts";
-import { exists, readEventLog } from "../test/helpers.ts";
+import { exists } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
-import { startFakeTenport } from "../test/tenport.ts";
 
 let project: TempProject;
 let taskWorktree: string;
@@ -47,19 +46,12 @@ afterEach(async () => {
 });
 
 describe("tenbox close", () => {
-  test("start and close send task.started and task.closed to Tenport and the event log", async () => {
-    const tenport = startFakeTenport();
-    try {
-      project = await makeTempProject({ "tenbox.yaml": "project: demo\n", "a.txt": "a\n" });
-      tenport.use();
-      await tenbox(["start", "T-1", "--no-claude"], project.mainDir);
-      await closeT1();
-    } finally {
-      tenport.stop();
-    }
+  test("start and close send task.started and task.closed to Tenport", async () => {
+    project = await makeTempProject({ "tenbox.yaml": "project: demo\n", "a.txt": "a\n" });
+    await tenbox(["start", "T-1", "--no-claude"], project.mainDir);
+    await closeT1();
     const id = await manifests.ensureId(project.mainDir);
-    const [started, closed] = tenport.events();
-    const logged = await readEventLog(taskDir(project.tenboxHome, id, taskId("T-1")));
+    const [started, closed] = project.tenport.events();
     expect(started).toMatchObject({
       type: "task.started",
       project: id,
@@ -68,8 +60,7 @@ describe("tenbox close", () => {
       base: "main",
     });
     expect(closed).toMatchObject({ type: "task.closed", project: id, task: "T-1" });
-    expect(tenport.events()).toHaveLength(2);
-    expect(logged.map((event) => event?.type)).toEqual(["task.started", "task.closed"]);
+    expect(project.tenport.events()).toHaveLength(2);
   });
 
   test("closes a clean task and removes worktree and branch, the task dir stays", async () => {

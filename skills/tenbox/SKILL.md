@@ -7,7 +7,7 @@ allowed-tools: Bash(tenbox help *)
 # Tenbox
 
 Tenbox runs one tracker task in its own task worktree and background Claude Code session.
-One task, one PR. Every step of the work leaves an event in the event log of the task, and
+One task, one PR. Every step of the work leaves an event of the task in Tenport, and
 a new session starts from those events, not from the old context.
 
 ## The commands, from the installed tenbox

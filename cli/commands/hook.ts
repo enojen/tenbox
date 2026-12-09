@@ -57,9 +57,9 @@ export async function runSessionStartHook(
   if (taskWorktree === null) return {};
   const id = taskId(path.basename(taskWorktree));
   const task = await findEventTask(taskWorktree, id);
-  const taskDir = taskDirLink(taskWorktree);
-  if (task !== null) await saveStarted(taskDir, task, input);
-  const logged = await events.list({ taskDir, task });
+  if (task === null) return {};
+  await saveStarted(task, input);
+  const logged = await events.list(task);
   const worktreeHead = await getWorktreeHead(taskWorktree);
   const state = foldEvents(logged);
   const taskText = await findTaskText(task);
@@ -97,7 +97,7 @@ async function saveStopped(text: string): Promise<NoHookOutput> {
   const task = await findEventTask(taskWorktree, taskId(path.basename(taskWorktree)));
   if (task === null) return {};
   const body = sessionStopped({ ...task, session: input.session_id, reason: input.reason });
-  await events.save({ taskDir: taskDirLink(taskWorktree), body });
+  await events.save(body);
   return {};
 }
 
@@ -114,7 +114,7 @@ export async function runSubagentStopHook(text: string): Promise<NoHookOutput> {
   const withSha = sha === null ? {} : { sha };
   const withAgent = input.agent_id === undefined ? {} : { agent: input.agent_id };
   const body = reviewFinished({ ...task, ...review, ...withSha, ...withAgent });
-  await events.save({ taskDir: taskDirLink(taskWorktree), body });
+  await events.save(body);
   return {};
 }
 
@@ -164,7 +164,8 @@ async function continueChain(text: string): Promise<void> {
   if (taskWorktree === null) return;
   const id = taskId(path.basename(taskWorktree));
   const task = await findEventTask(taskWorktree, id);
-  const logged = await events.list({ taskDir: taskDirLink(taskWorktree), task });
+  if (task === null) return;
+  const logged = await events.list(task);
   if (!gatePassedInSession(logged, input.session_id)) return;
   await continueAfterStop({ id, session: input.session_id });
 }
@@ -185,13 +186,12 @@ async function findEventTask(taskWorktree: string, id: TaskId): Promise<EventTas
   return manifest.id === undefined ? null : { project: manifest.id, task: id };
 }
 
-async function saveStarted(taskDir: string, task: EventTask, input: SessionStartInput) {
+async function saveStarted(task: EventTask, input: SessionStartInput) {
   const body = sessionStarted({ ...task, session: input.session_id, source: input.source });
-  await events.save({ taskDir, body });
+  await events.save(body);
 }
 
-export async function findTaskText(task: EventTask | null): Promise<TaskTextState> {
-  if (task === null) return failedState("tenbox.yaml has no id");
+export async function findTaskText(task: EventTask): Promise<TaskTextState> {
   try {
     const { title, description } = await tenport.getTask(task);
     return { title, description: description ?? null };

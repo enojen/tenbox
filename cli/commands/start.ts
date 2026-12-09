@@ -33,7 +33,7 @@ export async function startTask(input: StartInput): Promise<StartResult> {
   const projectId = await manifests.ensureId(project.mainDir);
   const { tenboxHome } = env();
   const dir = taskDir(tenboxHome, projectId, id);
-  const logged = await events.list({ taskDir: dir, task: { project: projectId, task: id } });
+  const logged = await events.list({ project: projectId, task: id });
   const state = foldEvents(logged);
   const alreadyStarted = state.base !== null;
   const base = input.base ?? state.base ?? manifest.base;
@@ -64,7 +64,7 @@ export async function startTask(input: StartInput): Promise<StartResult> {
   });
   if (!alreadyStarted) {
     const body = taskStarted({ project: projectId, task: id, branch, base });
-    await events.save({ taskDir: dir, body });
+    await events.save(body);
   }
   const agent = await sessions.ensure({
     target: { dir: taskWorktree },

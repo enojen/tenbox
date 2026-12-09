@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import path from "node:path";
-import type { LoggedEvent } from "../../domain/events.ts";
 import { tenbox } from "../test/cli.ts";
-import { readEventLog, writeTaskEvent } from "../test/helpers.ts";
+import { writeTaskEvent } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
 
 const USAGE_EXIT = 2;
@@ -23,15 +22,9 @@ afterEach(async () => {
   await project.remove();
 });
 
-const loggedEvents = async (): Promise<LoggedEvent[]> => {
-  const all = await readEventLog(path.join(taskWorktree, ".tenbox"));
-  return all.filter((event) => event !== undefined);
-};
-
 async function waitForOpenedCard(): Promise<string> {
-  const events = await loggedEvents();
-  const opened = events.find((event) => event.type === "card.opened");
-  if (opened !== undefined) return opened.id;
+  const opened = project.tenport.storedEvents.find((event) => event.type === "card.opened");
+  if (typeof opened?.id === "string") return opened.id;
   await Bun.sleep(CARD_WAIT_MS);
   return await waitForOpenedCard();
 }
@@ -43,13 +36,13 @@ test("ask opens a card and prints the answer once a card.answered for its card a
     FAST_POLL,
   );
   const card = await waitForOpenedCard();
-  await writeTaskEvent(taskWorktree, {
+  writeTaskEvent(project.tenport, {
     id: "019a0000-0000-7000-8000-00000000aaaa",
     type: "card.answered",
     card: "another-card",
     answer: "not mine",
   });
-  await writeTaskEvent(taskWorktree, {
+  writeTaskEvent(project.tenport, {
     id: "019a0000-0000-7000-8000-00000000bbbb",
     type: "card.answered",
     card,
@@ -60,7 +53,7 @@ test("ask opens a card and prints the answer once a card.answered for its card a
 
   expect(ask.exitCode).toBe(0);
   expect(ask.json).toEqual({ ok: true, task: "T-1", card, answer: "b" });
-  const events = await loggedEvents();
+  const events = project.tenport.storedEvents;
   const opened = events.find((event) => event.type === "card.opened");
   expect(opened).toMatchObject({ question: "Which one?", options: ["a", "b"] });
 });
@@ -74,7 +67,7 @@ test("ask with a short timeout writes card.expired, no note, and fails with card
 
   expect(ask.exitCode).toBe(FAILURE_EXIT);
   expect(ask.json).toMatchObject({ ok: false, code: "card-unanswered" });
-  const events = await loggedEvents();
+  const events = project.tenport.storedEvents;
   const card = events.find((event) => event.type === "card.opened")?.id;
   const expired = events.find((event) => event.type === "card.expired");
   expect(expired).toMatchObject({ card, seconds: 1 });
@@ -87,7 +80,7 @@ test("an expired card stays the open card: status shows it and answer answers it
     taskWorktree,
     FAST_POLL,
   );
-  const afterAsk = await loggedEvents();
+  const afterAsk = project.tenport.storedEvents;
   const card = afterAsk.find((event) => event.type === "card.opened")?.id;
 
   const status = await tenbox(["status", "T-1"], taskWorktree);
@@ -95,7 +88,7 @@ test("an expired card stays the open card: status shows it and answer answers it
 
   const answer = await tenbox(["answer", "T-1", "--text", "a"], taskWorktree);
   expect(answer.json).toMatchObject({ ok: true, card });
-  const afterAnswer = await loggedEvents();
+  const afterAnswer = project.tenport.storedEvents;
   const answered = afterAnswer.find((event) => event.type === "card.answered");
   expect(answered).toMatchObject({ card, answer: "a" });
 });

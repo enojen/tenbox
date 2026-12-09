@@ -7,7 +7,6 @@ import {
   foldEvents,
 } from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
-import { taskDirLink } from "../../domain/taskDirs.ts";
 import { durations } from "../../domain/utils.ts";
 import { events } from "../application/events.ts";
 import { elapsedMs, sleepMs } from "../infra/clock.ts";
@@ -23,7 +22,6 @@ export interface AskInput {
 }
 
 interface AnswerWait {
-  taskDir: string;
   task: EventTask;
   card: string;
   timeoutMs: number;
@@ -32,24 +30,20 @@ interface AnswerWait {
 
 export async function askCard(input: AskInput): Promise<AskResult> {
   const { id, question, options, timeoutSeconds } = input;
-  const { taskWorktree, task } = await getWorktreeTask(id);
-  const taskDir = taskDirLink(taskWorktree);
-  const opened = await events.save({ taskDir, body: cardOpened({ ...task, question, options }) });
+  const { task } = await getWorktreeTask(id);
+  const opened = await events.save(cardOpened({ ...task, question, options }));
   const timeoutMs = timeoutSeconds * durations.MS_PER_SECOND;
-  const wait = { taskDir, task, card: opened.id, timeoutMs, started: performance.now() };
+  const wait = { task, card: opened.id, timeoutMs, started: performance.now() };
   const answer = await waitForAnswer(wait);
   if (answer !== null) return { ok: true, task: id, card: opened.id, answer };
   const error = cardUnansweredError(opened.id, timeoutSeconds);
-  await events.save({
-    taskDir,
-    body: cardExpired({ ...task, card: opened.id, seconds: timeoutSeconds }),
-  });
+  await events.save(cardExpired({ ...task, card: opened.id, seconds: timeoutSeconds }));
   throw error;
 }
 
 async function waitForAnswer(wait: AnswerWait): Promise<string | null> {
-  const { taskDir, task, card, timeoutMs, started } = wait;
-  const logged = await events.list({ taskDir, task });
+  const { task, card, timeoutMs, started } = wait;
+  const logged = await events.list(task);
   const answer = cardAnswer(foldEvents(logged), card);
   if (answer !== null) return answer;
   const remainingMs = timeoutMs - elapsedMs(started);

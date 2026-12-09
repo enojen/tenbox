@@ -1,14 +1,7 @@
 import { spyOn } from "bun:test";
 import { stat } from "node:fs/promises";
-import path from "node:path";
-import {
-  eventLogDir,
-  eventLogFile,
-  type LoggedEvent,
-  readLoggedEvent,
-} from "../../domain/events.ts";
-import { files } from "../infra/files.ts";
 import { hasErrorCode } from "../infra/nodeErrors.ts";
+import type { FakeTenport } from "./tenport.ts";
 
 export interface Captured<T> {
   value: T;
@@ -39,23 +32,12 @@ export async function exists(p: string): Promise<boolean> {
   }
 }
 
-export async function readEventLog(taskDir: string): Promise<(LoggedEvent | undefined)[]> {
-  const eventLog = eventLogDir(taskDir);
-  const names = await files.list(eventLog);
-  const texts = await Promise.all(
-    names.sort().map((name) => files.read(path.join(eventLog, name))),
-  );
-  return texts.map((text) => readLoggedEvent(text ?? ""));
-}
-
-export async function writeTaskEvent(
-  taskWorktree: string,
+export function writeTaskEvent(
+  tenport: FakeTenport,
   event: Record<string, unknown> & { id: string },
-): Promise<void> {
-  const eventLog = eventLogDir(path.join(taskWorktree, ".tenbox"));
+): void {
   const at = new Date().toISOString();
-  const task = { at, project: "k7f3qa", task: "T-1" };
-  await files.writeJson(eventLogFile(eventLog, event.id), { ...task, ...event });
+  tenport.storedEvents.push({ at, project: "k7f3qa", task: "T-1", ...event });
 }
 
 const WAIT_STEP_MS = 50;

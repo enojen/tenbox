@@ -1,14 +1,16 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import path from "node:path";
-import { eventLogDir, eventLogFile, foldEvents } from "../../domain/events.ts";
+import { foldEvents } from "../../domain/events.ts";
+import { projectId, taskId } from "../../domain/ids.ts";
 import { GIT_STASH_DENIED } from "../../domain/sessions.ts";
+import { events } from "../application/events.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
 import { type FakeClaude, makeFakeClaude, tenbox } from "../test/cli.ts";
 import { fakeDocker } from "../test/fakeTools.ts";
-import { captureStderr, readEventLog } from "../test/helpers.ts";
+import { captureStderr } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
-import { startFakeTenport, TASK_DESCRIPTION, TASK_TITLE, TENPORT_TOKEN } from "../test/tenport.ts";
+import { TASK_DESCRIPTION, TASK_TITLE, TENPORT_TOKEN } from "../test/tenport.ts";
 import {
   runPreToolUseHook,
   runSessionEndHook,
@@ -49,7 +51,7 @@ test("session-start writes session.started and prints the folded state with the 
   await tenbox(["record", "decision", "T-1", "--text", "d"], taskWorktree);
   await files.mkdir(path.join(taskWorktree, "src"));
   const output = await runSessionStartHook(hookInput(path.join(taskWorktree, "src")));
-  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
+  const logged = project.tenport.storedEvents;
   expect(logged.at(-1)).toMatchObject({
     type: "session.started",
     project: "k7f3qa",
@@ -61,7 +63,9 @@ test("session-start writes session.started and prints the folded state with the 
     hookSpecificOutput: {
       hookEventName: "SessionStart",
       additionalContext: [
-        "Task T-1: could not be read from Tenport (failed: no Tenport; set TENPORT_URL and TENPORT_TOKEN); go on without it.",
+        `Task T-1: ${TASK_TITLE}`,
+        "Description:",
+        TASK_DESCRIPTION,
         "Tenbox task T-1: the folded state of its events.",
         "Intent: g",
         "Behaviours:",
@@ -80,30 +84,10 @@ test("session-start writes session.started and prints the folded state with the 
   });
 });
 
-test("session-start joins the events of Tenport", async () => {
-  await setup();
-  const tenport = startFakeTenport();
-  tenport.use();
-  tenport.storedEvents.push({
-    id: "019a0000-0000-7000-8000-000000000001",
-    at: "2026-12-05T10:00:00.000Z",
-    type: "note.added",
-    project: "k7f3qa",
-    task: "T-1",
-    text: "written on the cluster",
-  });
-  const output = await runSessionStartHook(hookInput(taskWorktree));
-  tenport.stop();
-  expect(JSON.stringify(output)).toContain("Last note: written on the cluster");
-  expect(tenport.events()).toMatchObject([{ type: "session.started" }]);
-});
-
 test("session-start puts the title and the description of the task from Tenport first", async () => {
   await setup();
-  const tenport = startFakeTenport();
-  tenport.use();
+  const tenport = project.tenport;
   const output = await runSessionStartHook(hookInput(taskWorktree));
-  tenport.stop();
   const context = output.hookSpecificOutput?.additionalContext ?? "";
   expect(context.split("\n").slice(0, 4)).toEqual([
     `Task T-1: ${TASK_TITLE}`,
@@ -122,13 +106,11 @@ test("session-start puts the title and the description of the task from Tenport 
 
 test("session-start goes on when Tenport fails to give the task", async () => {
   await setup();
-  const tenport = startFakeTenport();
-  tenport.use();
+  const tenport = project.tenport;
   tenport.answerNext(HTTP_OK);
   tenport.answerNext(HTTP_OK);
   tenport.answerNext(HTTP_SERVER_ERROR);
   const output = await runSessionStartHook(hookInput(taskWorktree));
-  tenport.stop();
   const context = output.hookSpecificOutput?.additionalContext ?? "";
   expect(context).toStartWith("Task T-1: could not be read from Tenport (failed: GET ");
   expect(context).toContain("HTTP 500");
@@ -140,8 +122,8 @@ test("session-start outside a task worktree prints {} and writes nothing", async
   const inMain = await runSessionStartHook(hookInput(project.mainDir));
   const outsideGit = await runSessionStartHook(hookInput(project.root));
   expect([inMain, outsideGit]).toEqual([{}, {}]);
-  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
-  expect(logged.map((event) => event?.type)).toEqual(["task.started"]);
+  const logged = project.tenport.storedEvents;
+  expect(logged.map((event) => event.type)).toEqual(["task.started"]);
 });
 
 test("a hook input without session_id, source or cwd is a usage error", async () => {
@@ -164,15 +146,15 @@ const stopInput = (cwd: string, agentType = "tenbox:reviewer") =>
   });
 
 const eventTypes = async () => {
-  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
-  return logged.map((event) => event?.type);
+  const logged = project.tenport.storedEvents;
+  return logged.map((event) => event.type);
 };
 
 test("subagent-stop of the reviewer writes review.finished from its last JSON block, at HEAD", async () => {
   await setup();
   const head = await git.run(["rev-parse", "HEAD"], taskWorktree);
   const output = await runSubagentStopHook(stopInput(taskWorktree));
-  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
+  const logged = project.tenport.storedEvents;
   expect(output).toEqual({});
   expect(logged.at(-1)).toMatchObject({
     type: "review.finished",
@@ -228,8 +210,8 @@ const writeTranscript = async (name: string, text: string) => {
 };
 
 const foldedReviews = async () => {
-  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
-  return foldEvents(logged.filter((event) => event !== undefined)).reviews;
+  const listed = await events.list({ project: projectId("k7f3qa"), task: taskId("T-1") });
+  return foldEvents(listed).reviews;
 };
 
 test("a reviewer that stops after its text and again after SubagentHandback gives one review with its JSON report", async () => {
@@ -367,7 +349,7 @@ const sessionEndInput = (cwd: string) =>
 test("session-end writes session.stopped with the session and the reason", async () => {
   await setup();
   const output = await runSessionEndHook(sessionEndInput(taskWorktree));
-  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
+  const logged = project.tenport.storedEvents;
   expect(output).toEqual({});
   expect(logged.at(-1)).toMatchObject({
     type: "session.stopped",
@@ -383,8 +365,8 @@ test("session-end outside a task worktree, or on a broken input, prints {} and w
   const inMain = await runSessionEndHook(sessionEndInput(project.mainDir));
   const broken = await runSessionEndHook('{"reason":"other"}');
   expect([inMain, broken]).toEqual([{}, {}]);
-  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
-  expect(logged.map((event) => event?.type)).toEqual(["task.started"]);
+  const logged = project.tenport.storedEvents;
+  expect(logged.map((event) => event.type)).toEqual(["task.started"]);
 });
 
 describe("Stop hook", () => {
@@ -406,17 +388,10 @@ describe("Stop hook", () => {
 
   let eventNumber = 0;
 
-  async function writeEvent(at: string, event: Record<string, unknown>): Promise<void> {
+  function writeEvent(at: string, event: Record<string, unknown>): void {
     eventNumber += 1;
     const id = `019a0000-0000-7000-8000-${String(eventNumber).padStart(12, "0")}`;
-    const eventLog = eventLogDir(path.join(taskWorktree, ".tenbox"));
-    await files.writeJson(eventLogFile(eventLog, id), {
-      id,
-      at,
-      project: "k7f3qa",
-      task: "T-1",
-      ...event,
-    });
+    project.tenport.storedEvents.push({ id, at, project: "k7f3qa", task: "T-1", ...event });
   }
 
   const sessionStarted = (at: string, session = WORKER_SESSION) =>
@@ -424,12 +399,12 @@ describe("Stop hook", () => {
 
   async function writeGate(at: string): Promise<string> {
     const sha = await git.run(["rev-parse", "HEAD"], taskWorktree);
-    await writeEvent(at, { type: "gate.passed", sha });
+    writeEvent(at, { type: "gate.passed", sha });
     return sha;
   }
 
   async function writeFullCheck(at: string, sha: string): Promise<void> {
-    await writeEvent(at, { type: "check.finished", tier: "full", sha, ok: true, summary: "green" });
+    writeEvent(at, { type: "check.finished", tier: "full", sha, ok: true, summary: "green" });
   }
 
   async function addFullCheck(): Promise<void> {
@@ -440,7 +415,7 @@ describe("Stop hook", () => {
   }
 
   async function writeTryScenarios(): Promise<void> {
-    await writeEvent(TRY_WRITTEN, { type: "try.written", scenarios: ["s"] });
+    writeEvent(TRY_WRITTEN, { type: "try.written", scenarios: ["s"] });
   }
 
   async function commitCompose(): Promise<void> {
@@ -485,7 +460,7 @@ describe("Stop hook", () => {
   async function setupGatedWorker(): Promise<void> {
     await addFullCheck();
     await commitCompose();
-    await sessionStarted(BEFORE);
+    sessionStarted(BEFORE);
     const sha = await writeGate(AFTER);
     await writeTryScenarios();
     await writeFullCheck(LATER, sha);
@@ -548,7 +523,7 @@ describe("Stop hook", () => {
   test("a Stop of a worker with no gate.passed after its session.started starts nothing", async () => {
     await addFullCheck();
     const sha = await writeGate(BEFORE);
-    await sessionStarted(AFTER);
+    sessionStarted(AFTER);
     await writeFullCheck(LATER, sha);
     await setBusyWorker(WORKER_SESSION);
 
@@ -559,7 +534,7 @@ describe("Stop hook", () => {
   });
 
   test("a Stop of a worker that never passed a gate starts nothing", async () => {
-    await sessionStarted(BEFORE);
+    sessionStarted(BEFORE);
     await setBusyWorker(WORKER_SESSION);
 
     await runStopHook(stopInput());
@@ -570,7 +545,7 @@ describe("Stop hook", () => {
 
   test("a Stop while the step is check starts nothing, not even the check run", async () => {
     await addFullCheck();
-    await sessionStarted(BEFORE);
+    sessionStarted(BEFORE);
     await writeGate(AFTER);
     await setBusyWorker(WORKER_SESSION);
 

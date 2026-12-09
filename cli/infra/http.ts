@@ -13,11 +13,10 @@ import {
   unansweredError,
   unexpectedAnswerError,
 } from "../../domain/errors/tools.ts";
-import { durations, jsons, objects, strings } from "../../domain/utils.ts";
+import { durations, jsons, strings } from "../../domain/utils.ts";
 
 const REQUEST_TIMEOUT_MS = 30_000;
 const ERROR_BODY_CHARS = 200;
-const EVENT_REFUSED_CODE = "event-refused";
 const BUSY_RETRIES = 3;
 const MAX_RETRY_AFTER_SECONDS = 300;
 
@@ -152,12 +151,6 @@ function busyRetryAfterSeconds(error: unknown): number | null {
 
 export function failedStatus(error: unknown): number | null {
   return isHTTPError(error) ? error.response.status : null;
-}
-
-export function isEventRefused(error: unknown): boolean {
-  if (failedStatus(error) !== HTTP_STATUS.conflict) return false;
-  if (!isHTTPError(error) || !objects.isRecord(error.data)) return false;
-  return error.data.code === EVENT_REFUSED_CODE;
 }
 
 export function httpFailureMessage(error: unknown): string | null {

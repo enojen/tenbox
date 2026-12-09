@@ -1,10 +1,9 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import path from "node:path";
-import { eventLogDir, eventLogFile } from "../../domain/events.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
 import { type FakeClaude, makeFakeClaude, tenbox } from "../test/cli.ts";
-import { readEventLog, waitFor } from "../test/helpers.ts";
+import { waitFor, writeTaskEvent } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
 
 const USAGE_EXIT = 2;
@@ -42,19 +41,14 @@ async function pushedHead(): Promise<string | null> {
   return await git.findCommit(origin, "refs/heads/feat/T-1");
 }
 
-async function writeReview(): Promise<void> {
-  const eventLog = eventLogDir(path.join(taskWorktree, ".tenbox"));
-  const review = {
+function writeReview(): void {
+  writeTaskEvent(project.tenport, {
     id: REVIEW_ID,
-    at: new Date().toISOString(),
     type: "review.finished",
-    project: "k7f3qa",
-    task: "T-1",
     items: [],
     new_words: [],
     findings: [],
-  };
-  await files.writeJson(eventLogFile(eventLog, REVIEW_ID), review);
+  });
 }
 
 async function writeProof(): Promise<void> {
@@ -66,7 +60,7 @@ async function writeEveryRecord(): Promise<void> {
   await run(["record", "intent", "T-1", "--goal", "Cancel a booking", "--behaviour", BEHAVIOUR]);
   await writeProof();
   await run(["check", "T-1"]);
-  await writeReview();
+  writeReview();
   await run(["try", "write", "T-1", "--none", "--reason", "no HTTP change"]);
   await run(["record", "note", "T-1", "--text", "ready"]);
 }
@@ -79,8 +73,8 @@ async function addFullCheck(): Promise<void> {
 }
 
 const fullChecks = async () => {
-  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
-  return logged.filter((event) => event?.type === "check.finished" && event.tier === "full");
+  const logged = project.tenport.storedEvents;
+  return logged.filter((event) => event.type === "check.finished" && event.tier === "full");
 };
 
 const settledFullCheck = () =>
@@ -90,8 +84,8 @@ const settledFullCheck = () =>
   });
 
 const gateEvents = async () => {
-  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
-  return logged.filter((event) => event?.type === "gate.passed");
+  const logged = project.tenport.storedEvents;
+  return logged.filter((event) => event.type === "gate.passed");
 };
 
 test("with every record it pushes the branch, writes gate.passed at HEAD and starts the check run in the background", async () => {
@@ -244,7 +238,7 @@ test("a review before the last gate.passed does not count for the next gate", as
 test("without an intent and a note it passes with a warning on stderr", async () => {
   await addFullCheck();
   await run(["check", "T-1"]);
-  await writeReview();
+  writeReview();
   await run(["try", "write", "T-1", "--none", "--reason", "no HTTP change"]);
 
   const done = await run(["done", "T-1"]);

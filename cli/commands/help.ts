@@ -26,7 +26,7 @@ Flags:
 Output: { ok, task, project, worktree, branch, base, created, setup, agent }
   With --cluster: { ok, task, project, branch, base, run } (run is the name of the run).
   agent.state is started, exists, skipped or unavailable.
-  Writes the event task.started, with branch and base, to .tenbox/events/.
+  Sends the event task.started, with branch and base, to Tenport.
 
 Example:
   tenbox start TEN-301`,
@@ -39,7 +39,7 @@ Flags:
 
 Output: { ok, task, task_worktree, sha, checks, summary, tier }
   ok is false when a check failed in both runs; flaky is true when it passed on the rerun.
-  The exit code stays 0. Writes the event check.finished to .tenbox/events/.
+  The exit code stays 0. Sends the event check.finished to Tenport.
 
 Example:
   tenbox check TEN-301 --tier full`,
@@ -51,7 +51,7 @@ Flags:
             whose branch head is not in the base; never from inside the task worktree
 
 Output: { ok, task, project, forced, pull, session, worktree, branch, remote_branch }
-  Writes the event task.closed to the event log in the task dir, which stays.
+  Sends the event task.closed to Tenport. The task dir stays.
 
 Example:
   tenbox close TEN-301`,
@@ -98,8 +98,8 @@ Output: { ok, report, state }; state is new.
 Example:
   tenbox report --title "Bug" --why "..." --what "..." --done "..." --evidence "$ tenbox check ..."`,
 
-  record: `Writes a record of the worker agent to the event log of the task: the intent, a decision
-it took alone, or a note.
+  record: `Sends a record of the worker agent to Tenport as an event of the task: the intent,
+a decision it took alone, or a note.
 
 intent <id>     --goal G, the goal of the task (required); --behaviour B, a behaviour that
                 the task adds or changes, repeat it for more; --new-file P, a new file, repeat
@@ -107,7 +107,7 @@ intent <id>     --goal G, the goal of the task (required); --behaviour B, a beha
 decision <id>   --text T (required). Writes the event decision.made { text }.
 note <id>       --text T (required). Writes the event note.added { text }.
 
-Output: { ok, task, event }; event is the event as written to .tenbox/events/.
+Output: { ok, task, event }; event is the event as sent to Tenport.
 
 Example:
   tenbox record intent TEN-301 --goal "Cancel a booking" --behaviour "a cancelled booking frees its slot"`,
@@ -331,8 +331,8 @@ and returns at once; see tenbox help try. When the project or the try agent cann
 (compose-unsupported, docker, claude), it writes runtime.failed { sha, reason }, runs
 docker compose down and starts a worker.
 
-On a task that runs on the cluster (its task.started has runs_on cluster, read from the event log
-joined with Tenport; no task worktree is needed) it asks Tenport for the run of the step instead of
+On a task that runs on the cluster (its task.started has runs_on cluster, read from Tenport;
+no task worktree is needed) it asks Tenport for the run of the step instead of
 starting a process: worker and pr-worker a worker agent run, check a check run with the sha of the
 last gate.passed and build_image true when the last try.written has scenarios, try nothing (a note
 says that the task waits), none nothing.
@@ -365,12 +365,14 @@ Example:
 open decision card and the text that the session-start hook gives a session. Run it in the
 task worktree. It writes nothing.
 
-Output: { ok, task, step, missing, card, context }; step is worker, check, try, pr-worker or none (as
+Output: { ok, task, step, missing, card, context, events }; step is worker, check, try, pr-worker or none (as
 tenbox next); missing lists the gaps of the gate (intent, proof, clean-worktree, fast-check,
 review, try, note; see tenbox done); card is the open decision card { card, question, options } or null; context
 is the same text as the additionalContext of tenbox hook session-start. It has a line
 "Running sessions" with the sessions that started and did not stop; an idle background session
-never stops, so the line can name a session that is idle.
+never stops, so the line can name a session that is idle. events are the events of the task as
+Tenport gives them, oldest first; the reviewer reads the base, the intent, the proofs and the
+decisions there.
 
 Example:
   tenbox status TEN-301`,

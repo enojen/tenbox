@@ -73,13 +73,12 @@ describe("one task from start to close", () => {
     expect(setupRan).toBe(true);
   });
 
-  test("check passes a commit whose checks exit 0, and the event log holds two events", async () => {
+  test("check passes a commit whose checks exit 0, and Tenport holds two events", async () => {
     await files.write(path.join(taskWorktree, "feature.txt"), "feature\n");
     await git.run(["add", "feature.txt"], taskWorktree);
     await git.run(["commit", "-q", "-m", "feature"], taskWorktree);
     const head = await git.run(["rev-parse", "HEAD"], taskWorktree);
     const r = await tenbox(["check", "T-1"], main);
-    const logged = await files.list(path.join(taskWorktree, ".tenbox", "events"));
     expect(r.exitCode).toBe(0);
     expect(r.json).toMatchObject({ ok: true, task_worktree: taskWorktree, sha: head });
     expect(unitCheck(r.json)).toMatchObject({
@@ -87,7 +86,7 @@ describe("one task from start to close", () => {
       exit_code: 0,
       flaky: false,
     });
-    expect(logged).toHaveLength(2);
+    expect(project.tenport.storedEvents).toHaveLength(2);
   });
 
   test("close after the merge pulls the base and removes the worktree and both branches", async () => {

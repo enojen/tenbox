@@ -1,6 +1,12 @@
 import type { Agent } from "../../domain/agents.ts";
 import type { FailedState } from "../../domain/errors/index.ts";
-import type { GateGap, NextStep, OpenCard, TenportEvent } from "../../domain/events.ts";
+import type {
+  GateGap,
+  LoggedEvent,
+  NextStep,
+  OpenCard,
+  TenportEvent,
+} from "../../domain/events.ts";
 import type { FoldedLane, Handoff, LaneClone, PhaseState } from "../../domain/lanes.ts";
 import type { TryDatabase } from "../../domain/manifests.ts";
 import type { SessionStartInfo, SessionStopState } from "../application/sessions.ts";
@@ -167,6 +173,7 @@ export interface StatusResult {
   missing: GateGap[];
   card: OpenCard | null;
   context: string;
+  events: LoggedEvent[];
 }
 
 export interface AskResult {

@@ -6,7 +6,7 @@ import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
 import { type FakeClaude, makeFakeClaude, tenbox } from "../test/cli.ts";
 import { fakeDocker } from "../test/fakeTools.ts";
-import { readEventLog, writeTaskEvent } from "../test/helpers.ts";
+import { writeTaskEvent } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
 
 const GATE_ID = "019a0000-0000-7000-8000-00000000ga7e";
@@ -33,14 +33,14 @@ async function setup(manifest: Record<string, unknown>, compose?: string | null)
   await git.run(["commit", "-m", "work"], taskWorktree);
   sha = await git.run(["rev-parse", "HEAD"], taskWorktree);
   await files.write(path.join(taskWorktree, "untracked.txt"), "untracked\n");
-  await writeTaskEvent(taskWorktree, { id: GATE_ID, type: "gate.passed", sha });
+  writeTaskEvent(project.tenport, { id: GATE_ID, type: "gate.passed", sha });
 }
 
 const checkRun = () => tenbox(["check-run", "T-1", "--sha", sha], taskWorktree, claude.env);
 
 const finishedChecks = async () => {
-  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
-  return logged.filter((event) => event?.type === "check.finished");
+  const logged = project.tenport.storedEvents;
+  return logged.filter((event) => event.type === "check.finished");
 };
 
 const allCloneDirs = async () => {
@@ -146,7 +146,7 @@ describe("tenbox check-run", () => {
   test("a sha that is not in the repository writes a red check.finished", async () => {
     await setup({ checks: { full: { unit: "true" } } });
     sha = "0000000000000000000000000000000000000001";
-    await writeTaskEvent(taskWorktree, { id: `${GATE_ID}x`, type: "gate.passed", sha });
+    writeTaskEvent(project.tenport, { id: `${GATE_ID}x`, type: "gate.passed", sha });
 
     const run = await checkRun();
 
@@ -159,7 +159,7 @@ describe("tenbox check-run", () => {
 
   describe("the Try image", () => {
     const writeScenarios = () =>
-      writeTaskEvent(taskWorktree, { id: "019a-try-1", type: "try.written", scenarios: ["s"] });
+      writeTaskEvent(project.tenport, { id: "019a-try-1", type: "try.written", scenarios: ["s"] });
 
     test("a green full tier with scenarios builds the image project:sha in the clean clone", async () => {
       await setup({ checks: { full: { unit: "true" } } });
@@ -177,7 +177,7 @@ describe("tenbox check-run", () => {
 
     test("without scenarios or after a no Try record no image is built", async () => {
       await setup({ checks: { full: { unit: "true" } } });
-      await writeTaskEvent(taskWorktree, {
+      writeTaskEvent(project.tenport, {
         id: "019a-try-1",
         type: "try.written",
         none: true,

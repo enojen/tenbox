@@ -19,7 +19,6 @@ import {
   tryWritten,
 } from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
-import { taskDirLink } from "../../domain/taskDirs.ts";
 import {
   bodyText,
   errorsAndWarningsOfNoScenario,
@@ -75,7 +74,7 @@ interface GatedTask extends WorktreeTask {
 async function getGatedTask(id: TaskId): Promise<GatedTask> {
   const worktreeTask = await getWorktreeTask(id);
   const { taskWorktree, task } = worktreeTask;
-  const logged = await events.list({ taskDir: taskDirLink(taskWorktree), task });
+  const logged = await events.list(task);
   const state = foldEvents(logged);
   const sha = state.gates.at(-1);
   if (sha === undefined) {
@@ -101,13 +100,13 @@ interface TakenRecords {
 }
 
 async function sendNewRecords(gated: GatedTask): Promise<TakenRecords> {
-  const { task, target, state, taskWorktree } = gated;
+  const { task, target, state } = gated;
   const taken = await tries.takeRecords(target);
   const fresh = newRecords(taken, state.tryRecordTimesSinceGate);
   const logLines = await logLinesFor(target, taken);
   for (const record of fresh) {
     const body = recordEvent({ ...task, sha: target.sha, record, logLines });
-    await events.save({ taskDir: taskDirLink(taskWorktree), body });
+    await events.save(body);
   }
   return { taken, logLines };
 }
@@ -153,7 +152,7 @@ export async function showTryLogs(input: TryLogsInput): Promise<TryLogsResult> {
   const scenario = await tries.findScenario(target);
   const lines = await tries.readLogs({ target, since });
   const body = tryLogsRead({ ...task, sha: target.sha, since: since ?? null, lines, scenario });
-  await events.save({ taskDir: taskDirLink(gated.taskWorktree), body });
+  await events.save(body);
   return { ok: true, task: id, lines };
 }
 
@@ -203,7 +202,7 @@ export async function reportScenario(input: TryScenarioInput): Promise<RecordRes
   const warnings = [...logs.warnings, ...plans];
   const report = { ...task, sha: target.sha, scenario, text, ok, errors: found, warnings };
   const body = tryScenarioFinished(report);
-  const event = await events.save({ taskDir: taskDirLink(gated.taskWorktree), body });
+  const event = await events.save(body);
   return { ok: true, task: id, event };
 }
 
@@ -224,17 +223,17 @@ async function fullScanWarningsOfScenario(
 }
 
 async function recordWholeLog(gated: GatedTask): Promise<string[]> {
-  const { task, target, taskWorktree } = gated;
+  const { task, target } = gated;
   const lines = await tries.readLogs({ target, since: undefined });
   const body = tryLogsRead({ ...task, sha: target.sha, since: null, lines, scenario: null });
-  await events.save({ taskDir: taskDirLink(taskWorktree), body });
+  await events.save(body);
   return lines;
 }
 
 export async function finishTry(input: TryDoneInput): Promise<NextResult> {
   const { id, errors } = input;
   const gated = await getGatedTask(id);
-  const { task, taskWorktree, state, target } = gated;
+  const { task, state, target } = gated;
   const ran = state.tryRunsSinceGate.some((run) => run.sha === target.sha);
   if (!ran) {
     const outcome = scenarioOutcome(state, target.sha);
@@ -246,7 +245,7 @@ export async function finishTry(input: TryDoneInput): Promise<NextResult> {
     const warnings = [...outcome.warnings, ...logs.warnings];
     const run = { ...task, sha: target.sha, ok: found.length === 0, errors: found, warnings };
     const body = tryFinished(run);
-    await events.save({ taskDir: taskDirLink(taskWorktree), body });
+    await events.save(body);
   }
   await tries.stopRuntime(target);
   return await startStepOfTask(id);

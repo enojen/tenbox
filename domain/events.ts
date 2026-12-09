@@ -1,4 +1,3 @@
-import path from "node:path";
 import { z } from "zod";
 import { CHECK_TIER, type CheckTier } from "./checks.ts";
 import { isProjectId, isSafeName, type ProjectId, projectId, type TaskId, taskId } from "./ids.ts";
@@ -739,11 +738,6 @@ const LoggedEventSchema = z.union([TenportEventSchema, UnknownEventSchema]);
 
 export type LoggedEvent = z.infer<typeof LoggedEventSchema>;
 
-export function readLoggedEvent(text: string): LoggedEvent | undefined {
-  const result = jsons.check(LoggedEventSchema, text);
-  return result.ok ? result.value : undefined;
-}
-
 const StoredEventSchema = z.looseObject({ position: z.number() });
 
 export const StoredEventsSchema = z.array(StoredEventSchema);
@@ -754,16 +748,6 @@ export function loggedEventOf(stored: StoredEvent): LoggedEvent | undefined {
   const { position: _position, ...event } = stored;
   const result = LoggedEventSchema.safeParse(event);
   return result.success ? result.data : undefined;
-}
-
-export function joinEvents(logged: LoggedEvent[], stored: LoggedEvent[]): LoggedEvent[] {
-  const byId = new Map<string, LoggedEvent>();
-  for (const event of [...logged, ...stored]) if (!byId.has(event.id)) byId.set(event.id, event);
-  return [...byId.values()].sort(byTime);
-}
-
-function byTime(a: LoggedEvent, b: LoggedEvent): number {
-  return a.at.localeCompare(b.at) || a.id.localeCompare(b.id);
 }
 
 function isTenportEvent(event: LoggedEvent): event is TenportEvent {
@@ -1216,34 +1200,4 @@ export function failedFullCheckAtGate(input: GateInput): LastCheck | null {
   const gateSha = state.gates.at(-1);
   if (full === null || full.ok || full.sha !== gateSha) return null;
   return clean && head === gateSha ? full : null;
-}
-
-export function readOutboxEvent(text: string): unknown {
-  return jsons.parse(text);
-}
-
-const EVENT_FILE_EXTENSION = ".json";
-
-function eventFile(dir: string, id: string): string {
-  return path.join(dir, `${id}${EVENT_FILE_EXTENSION}`);
-}
-
-export function eventLogDir(taskDir: string): string {
-  return path.join(taskDir, "events");
-}
-
-export function eventLogFile(eventLog: string, id: string): string {
-  return eventFile(eventLog, id);
-}
-
-export function outboxDir(projectHome: string): string {
-  return path.join(projectHome, "outbox");
-}
-
-export function outboxEventFile(outbox: string, id: string): string {
-  return eventFile(outbox, id);
-}
-
-export function isEventFile(name: string): boolean {
-  return name.endsWith(EVENT_FILE_EXTENSION);
 }

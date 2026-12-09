@@ -2,13 +2,11 @@ import { afterEach, describe, expect, test } from "bun:test";
 import path from "node:path";
 import type { CheckTier } from "../../domain/checks.ts";
 import { taskId } from "../../domain/ids.ts";
-import { taskDirLink } from "../../domain/taskDirs.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
 import { tenbox } from "../test/cli.ts";
-import { exists, readEventLog } from "../test/helpers.ts";
+import { exists } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
-import { startFakeTenport } from "../test/tenport.ts";
 import { runChecks } from "./check.ts";
 
 const TIMEOUT_MS = 20_000;
@@ -154,19 +152,12 @@ describe("runChecks tiers", () => {
 describe("tenbox check events", () => {
   const SHA = /^[0-9a-f]{40}$/;
 
-  test("check writes one check.finished to the event log and to Tenport, and no checks.json", async () => {
-    const tenport = startFakeTenport();
-    let head = "";
-    try {
-      await setup({ unit: GREEN });
-      tenport.use();
-      head = await git.run(["rev-parse", "HEAD"], taskWorktree);
-      const r = await tenbox(["check", "T-1"], taskWorktree);
-      expect(r.json).toMatchObject({ ok: true, tier: "fast" });
-      expect(r.json).not.toHaveProperty("file");
-    } finally {
-      tenport.stop();
-    }
+  test("check sends one check.finished to Tenport, and writes no checks.json", async () => {
+    await setup({ unit: GREEN });
+    const head = await git.run(["rev-parse", "HEAD"], taskWorktree);
+    const r = await tenbox(["check", "T-1"], taskWorktree);
+    expect(r.json).toMatchObject({ ok: true, tier: "fast" });
+    expect(r.json).not.toHaveProperty("file");
     const finished = {
       type: "check.finished",
       project: "k7f3qa",
@@ -176,12 +167,8 @@ describe("tenbox check events", () => {
       ok: true,
       summary: "all 1 check(s) pass",
     };
-    const logged = await readEventLog(taskDirLink(taskWorktree));
     const checkResult = await exists(path.join(taskWorktree, ".tenbox", "checks.json"));
-    expect(logged.filter((event) => event?.type === "check.finished")).toEqual([
-      expect.objectContaining(finished),
-    ]);
-    expect(tenport.events().filter((event) => event.type === "check.finished")).toEqual([
+    expect(project.tenport.events().filter((event) => event.type === "check.finished")).toEqual([
       expect.objectContaining(finished),
     ]);
     expect(head).toMatch(SHA);

@@ -9,7 +9,6 @@ import { manifests } from "../application/manifests.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
 import { type FakeClaude, makeFakeClaude } from "../test/cli.ts";
-import { readEventLog } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
 import { type StartInput, startTask } from "./start.ts";
 
@@ -242,13 +241,13 @@ const ID_MANIFEST = `project: demo\nid: ${PROJECT_ID}\n`;
 const taskDirPath = (): string => path.join(project.tenboxHome, PROJECT_ID, "T-1");
 const linkPath = (): string => path.join(taskWorktree, ".tenbox");
 
-test("the task dir starts with the event log, and the project folder holds only the task dir", async () => {
+test("the task dir starts empty, and the project folder holds only the task dir", async () => {
   await setup(ID_MANIFEST);
   await startTask(input({ setup: false }));
   const inTaskDir = await files.list(taskDirPath());
   const inProjectHome = await files.list(path.join(project.tenboxHome, PROJECT_ID));
-  const logged = await readEventLog(taskDirPath());
-  expect([inTaskDir, inProjectHome]).toEqual([["events"], ["T-1"]]);
+  const logged = project.tenport.storedEvents;
+  expect([inTaskDir, inProjectHome]).toEqual([[], ["T-1"]]);
   expect(logged).toEqual([
     expect.objectContaining({
       type: "task.started",
@@ -382,23 +381,21 @@ async function pushTaskBranchWithCommit(): Promise<string> {
 test("a cluster task whose branch is on origin starts its worktree from that branch and writes no second task.started", async () => {
   await setup("project: demo\n");
   const projectId = await manifests.ensureId(project.mainDir);
-  const dir = taskDir(project.tenboxHome, projectId, taskId("T-1"));
-  await events.save({
-    taskDir: dir,
-    body: taskStarted({
+  await events.save(
+    taskStarted({
       project: projectId,
       task: taskId("T-1"),
       branch: "feat/T-1",
       base: "main",
       runs_on: RUNS_ON.cluster,
     }),
-  });
+  );
   const pushed = await pushTaskBranchWithCommit();
   const r = await startTask(input({ setup: false }));
   const head = await git.run(["rev-parse", "HEAD"], taskWorktree);
   const work = await files.read(path.join(taskWorktree, "work.txt"));
-  const logged = await readEventLog(dir);
-  const started = logged.filter((event) => event?.type === "task.started");
+  const logged = project.tenport.storedEvents;
+  const started = logged.filter((event) => event.type === "task.started");
   expect(r.created).toBe(true);
   expect(head).toBe(pushed);
   expect(work).toBe("work\n");
@@ -409,25 +406,20 @@ test("a cluster task whose branch is not on origin starts a new branch from the 
   await setup("project: demo\n");
   await project.addOrigin();
   const projectId = await manifests.ensureId(project.mainDir);
-  const dir = taskDir(project.tenboxHome, projectId, taskId("T-1"));
-  await events.save({
-    taskDir: dir,
-    body: taskStarted({
+  await events.save(
+    taskStarted({
       project: projectId,
       task: taskId("T-1"),
       branch: "feat/T-1",
       base: "main",
       runs_on: RUNS_ON.cluster,
     }),
-  });
+  );
   const r = await startTask(input({ setup: false }));
-  const logged = await readEventLog(dir);
-  const started = logged.filter((event) => event?.type === "task.started");
-  const joined = await events.list({
-    taskDir: dir,
-    task: { project: projectId, task: taskId("T-1") },
-  });
-  const state = foldEvents(joined);
+  const logged = project.tenport.storedEvents;
+  const started = logged.filter((event) => event.type === "task.started");
+  const listed = await events.list({ project: projectId, task: taskId("T-1") });
+  const state = foldEvents(listed);
   expect(r.created).toBe(true);
   expect(started).toHaveLength(1);
   expect(isClusterTask(state)).toBe(true);

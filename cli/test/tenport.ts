@@ -142,7 +142,7 @@ function answer(state: FakeState, planned: PlannedAnswer = { status: HTTP_OK }):
   const laneAnswer = answerLanes(state.lanes, { ...request, query: state.query });
   if (laneAnswer !== null) return laneAnswer;
   if (method === "GET" && path.startsWith("/tasks/")) return answerTasks(state);
-  if (path === "/events") return Response.json({ stored: eventsOf(request).length, skipped: 0 });
+  if (path === "/events") return storeEvents(state);
   if (method === "GET" && path === "/agents") return Response.json(agents);
   if (method === "POST" && path === "/agents") return addAgent(agents, request.body);
   if (method === "POST" && path === "/reports") return fileReport(request.body);
@@ -150,6 +150,12 @@ function answer(state: FakeState, planned: PlannedAnswer = { status: HTTP_OK }):
   if (method === "POST" && path === "/pull-requests")
     return openPullRequest(pullRequests, request.body);
   return answerAgentLogin(request);
+}
+
+function storeEvents(state: FakeState): Response {
+  const sent = eventsOf(state.request);
+  state.storedEvents.push(...sent);
+  return Response.json({ stored: sent.length, skipped: 0 });
 }
 
 function answerAgentLogin(request: TenportRequest): Response {
