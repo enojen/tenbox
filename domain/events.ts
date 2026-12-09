@@ -133,6 +133,7 @@ export interface TryRun {
 
 interface TryFinishedBody extends EventTask, TryRun {
   type: typeof TENPORT_EVENT.tryFinished;
+  warnings?: string[];
 }
 
 interface TryRecordFields extends EventTask {
@@ -176,6 +177,7 @@ interface ScenarioReport {
   scenario: number;
   ok: boolean;
   errors: string[];
+  warnings?: string[];
 }
 
 interface TryScenarioFinishedBody extends EventTask, ScenarioReport {
@@ -411,8 +413,8 @@ function tryRecordOf(record: TryRecord): TryRecord {
 }
 
 export function tryFinished(finished: FinishedTry): TenportEventBody {
-  const { project, task, sha, ok, errors } = finished;
-  return { type: TENPORT_EVENT.tryFinished, project, task, sha, ok, errors };
+  const { project, task, sha, ok, errors, warnings = [] } = finished;
+  return { type: TENPORT_EVENT.tryFinished, project, task, sha, ok, errors, warnings };
 }
 
 export function tryCallMade(made: MadeTryCall): TenportEventBody {
@@ -488,7 +490,7 @@ export function tryLogsRead(read: ReadTryLogs): TenportEventBody {
 }
 
 export function tryScenarioFinished(finished: FinishedScenario): TenportEventBody {
-  const { project, task, sha, scenario, text, ok, errors } = finished;
+  const { project, task, sha, scenario, text, ok, errors, warnings = [] } = finished;
   return {
     type: TENPORT_EVENT.tryScenarioFinished,
     project,
@@ -498,6 +500,7 @@ export function tryScenarioFinished(finished: FinishedScenario): TenportEventBod
     text,
     ok,
     errors,
+    warnings,
   };
 }
 
@@ -644,6 +647,7 @@ const SingleShapeEventSchema = z.discriminatedUnion("type", [
     sha: z.string(),
     ok: z.boolean(),
     errors: z.array(z.string()),
+    warnings: z.array(z.string()).exactOptional(),
   }),
   z.object({
     ...TryRecordSchemaFields,
@@ -677,6 +681,7 @@ const SingleShapeEventSchema = z.discriminatedUnion("type", [
     text: z.string(),
     ok: z.boolean(),
     errors: z.array(z.string()),
+    warnings: z.array(z.string()).exactOptional(),
   }),
   z.object({
     ...TaskEventFields,
@@ -998,8 +1003,8 @@ function tryRunOf(finished: FinishedTry): TryRun {
 }
 
 function scenarioReportOf(finished: FinishedScenario): ScenarioReport {
-  const { sha, scenario, ok, errors } = finished;
-  return { sha, scenario, ok, errors };
+  const { sha, scenario, ok, errors, warnings = [] } = finished;
+  return { sha, scenario, ok, errors, warnings };
 }
 
 function runtimeFailureOf(failed: FailedRuntime): RuntimeFailure {
@@ -1015,6 +1020,7 @@ export function tryScenarios(state: FoldedState): string[] {
 export interface ScenarioOutcome {
   unreported: number[];
   errors: string[];
+  warnings: string[];
 }
 
 export function scenarioOutcome(state: FoldedState, sha: string): ScenarioOutcome {
@@ -1022,13 +1028,19 @@ export function scenarioOutcome(state: FoldedState, sha: string): ScenarioOutcom
   const reports = state.scenarioReportsSinceGate.filter((report) => report.sha === sha);
   const unreported: number[] = [];
   const errors: string[] = [];
+  const warnings: string[] = [];
   scenarios.forEach((text, index) => {
     const scenario = index + 1;
     const report = reports.findLast((found) => found.scenario === scenario);
-    if (report === undefined) unreported.push(scenario);
-    else errors.push(...report.errors.map((error) => `scenario ${scenario} (${text}): ${error}`));
+    if (report === undefined) {
+      unreported.push(scenario);
+      return;
+    }
+    const prefix = (line: string) => `scenario ${scenario} (${text}): ${line}`;
+    errors.push(...report.errors.map(prefix));
+    warnings.push(...(report.warnings ?? []).map(prefix));
   });
-  return { unreported, errors };
+  return { unreported, errors, warnings };
 }
 
 function reviewOf(review: Review): Review {

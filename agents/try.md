@@ -54,10 +54,11 @@ the record.
    - when the scenario names rows, a schema or a side effect, check them in the database or
      through the Try paths; when the scenario changes data, check the database even if the
      scenario does not ask, so that the answer and the stored state agree;
-   - read the logs since the noted time: an `ERROR` line, or a `WARN` line that the scenario
-     does not expect, is an error;
+   - read the logs since the noted time when the scenario names a log line;
    - report it: `tenbox try scenario <id> <number>`, with one `--error E` for each error found in
      it, or no `--error` when it passed. `<number>` is its place in the list, 1 for the first.
+     Tenbox adds the `ERROR` lines of the scenario's calls to its errors and their `WARN` lines
+     to its `warnings`; read both in the printed event, and do not report them again.
      A scenario with no call, query or log read of its own since its start is refused with
      `scenario-without-records`: start it, try it, then report it.
 4. Do not stop at the first error. Go on with the next scenario. Report every scenario, also one
@@ -71,8 +72,9 @@ the record.
 - Call only the two addresses of `tenbox try show`, `address` and `sidecar`. Never call another
   host.
 - Use only the `tenbox try` commands named here; they work from any directory.
-- An error is a wrong answer, a missing path, a failed call, a wrong row or schema, or an
-  unexpected `ERROR` or `WARN` log line. A scenario that you cannot follow because the API has
+- An error is a wrong answer, a missing path, a failed call, a wrong row or schema, or a log
+  line that the scenario does not expect and Tenbox does not add (a `WARN` line of a call is a
+  warning, not an error, unless the scenario says so). A scenario that you cannot follow because the API has
   no path for it is an error too.
 - Write each error so that a worker can fix it without asking you: the request, what you saw
   (the answer, the rows or the log line) and what you expected.
