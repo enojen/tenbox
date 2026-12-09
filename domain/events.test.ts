@@ -4,17 +4,13 @@ import {
   cardOpened,
   checkFinished,
   decisionMade,
-  eventLogDir,
-  eventLogFile,
   type FoldedState,
   failedFullCheckAtGate,
   foldEvents,
   gateGaps,
   intentWritten,
   isClusterTask,
-  isEventFile,
   isWarningGap,
-  joinEvents,
   type LastCheck,
   type LoggedEvent,
   loggedEventOf,
@@ -22,12 +18,8 @@ import {
   nextStep,
   noteAdded,
   openCard,
-  outboxDir,
-  outboxEventFile,
   proofRecorded,
   type Review,
-  readLoggedEvent,
-  readOutboxEvent,
   reviewFinished,
   reviewItemLine,
   reviewOfMessage,
@@ -53,53 +45,34 @@ test("a started task sends its project, task id, branch and base", () => {
   );
 });
 
-test("an outbox event is any JSON, and a text that is not JSON is undefined", () => {
-  expect(readOutboxEvent('{"type":"task.paused"}\n')).toEqual({ type: "task.paused" });
-  expect(readOutboxEvent("{not json")).toBeUndefined();
-});
-
-test("the outbox of a project holds one file per event", () => {
-  const outbox = outboxDir("/h/.tenbox/k7f3qa");
-  expect(outbox).toBe("/h/.tenbox/k7f3qa/outbox");
-  expect(outboxEventFile(outbox, "e1")).toBe("/h/.tenbox/k7f3qa/outbox/e1.json");
-  expect([isEventFile("e1.json"), isEventFile("e1.json.tmp")]).toEqual([true, false]);
-});
-
-test("the event log of a task holds one file per event in the task dir", () => {
-  const eventLog = eventLogDir("/wt/app/T-1/.tenbox");
-  expect(eventLog).toBe("/wt/app/T-1/.tenbox/events");
-  expect(eventLogFile(eventLog, "e1")).toBe("/wt/app/T-1/.tenbox/events/e1.json");
-});
-
-test("an event log file of a known type is read with its fields", () => {
+test("an event of a known type is read with its fields", () => {
   const finished = { ...stamp, type: "check.finished", ...task, sha, tier: "fast", ok: true };
-  const text = JSON.stringify({ ...finished, summary: "all 1 check(s) pass" });
-  expect(readLoggedEvent(text)).toEqual({ ...finished, summary: "all 1 check(s) pass" });
+  const stored = { ...finished, summary: "all 1 check(s) pass", position: 1 };
+  expect(loggedEventOf(stored)).toEqual({ ...finished, summary: "all 1 check(s) pass" });
 });
 
-test("an event log file of a known type with a wrong field is undefined", () => {
+test("an event of a known type with a wrong field is undefined", () => {
   const finished = { ...stamp, type: "check.finished", ...task, sha, tier: "slow", ok: true };
-  expect(readLoggedEvent(JSON.stringify({ ...finished, summary: "s" }))).toBeUndefined();
-  expect(readLoggedEvent(JSON.stringify({ ...stamp, type: "task.closed" }))).toBeUndefined();
+  expect(loggedEventOf({ ...finished, summary: "s", position: 1 })).toBeUndefined();
+  expect(loggedEventOf({ ...stamp, type: "task.closed", position: 1 })).toBeUndefined();
 });
 
-test("an event log file of an unknown type is kept as it is", () => {
+test("an event of an unknown type is kept as it is", () => {
   const recorded = { ...stamp, type: "task.paused", items: [], extra: [1] };
-  expect(readLoggedEvent(JSON.stringify(recorded))).toEqual(recorded);
-  expect(readLoggedEvent("{not json")).toBeUndefined();
+  expect(loggedEventOf({ ...recorded, position: 1 })).toEqual(recorded);
 });
 
-test("an intent.written file is read with its goal, behaviours and new files", () => {
+test("an intent.written is read with its goal, behaviours and new files", () => {
   const written = { ...stamp, type: "intent.written", ...task, goal: "g" };
-  const text = JSON.stringify({ ...written, behaviours: ["b"], new_files: ["a.ts"] });
-  expect(readLoggedEvent(text)).toEqual({ ...written, behaviours: ["b"], new_files: ["a.ts"] });
-  expect(readLoggedEvent(JSON.stringify({ ...written, behaviours: "b" }))).toBeUndefined();
+  const stored = { ...written, behaviours: ["b"], new_files: ["a.ts"], position: 1 };
+  expect(loggedEventOf(stored)).toEqual({ ...written, behaviours: ["b"], new_files: ["a.ts"] });
+  expect(loggedEventOf({ ...written, behaviours: "b", position: 1 })).toBeUndefined();
 });
 
-test("a gate.passed file is read with its sha", () => {
+test("a gate.passed is read with its sha", () => {
   const passed = { ...stamp, type: "gate.passed", ...task, sha };
-  expect(readLoggedEvent(JSON.stringify(passed))).toEqual(passed);
-  expect(readLoggedEvent(JSON.stringify({ ...passed, sha: null }))).toBeUndefined();
+  expect(loggedEventOf({ ...passed, position: 1 })).toEqual(passed);
+  expect(loggedEventOf({ ...passed, sha: null, position: 1 })).toBeUndefined();
 });
 
 test("an event from Tenport loses its position and keeps its fields", () => {
@@ -118,19 +91,6 @@ function logged(body: TenportEventBody): LoggedEvent {
 
 const intent = intentWritten({ ...task, goal: "g", behaviours: ["b1", "b2"], new_files: ["a.ts"] });
 const proof = { behaviour: "b1", file: "a.test.ts", test: "t1", failure: "f1" };
-
-test("joining keeps one event per id, in the order of their time", () => {
-  const first = logged(noteAdded({ ...task, text: "first" }));
-  const second = logged(noteAdded({ ...task, text: "second" }));
-  const fromTenport = {
-    ...stamp,
-    id: "019a-pr",
-    at: "2026-12-05T09:00:00.000Z",
-    type: "pr.opened",
-  };
-  const joined = joinEvents([second, first], [first, fromTenport]);
-  expect(joined.map((event) => event.id)).toEqual(["019a-pr", first.id, second.id]);
-});
 
 test("the fold of no events is empty", () => {
   expect(foldEvents([])).toEqual({
@@ -227,15 +187,15 @@ test("a review.finished and a pr.opened count since the last gate.passed only", 
 });
 
 test("a review.finished and a pr.opened from Tenport are read as known events", () => {
-  const text = (event: object) => JSON.stringify(event);
-  expect(readLoggedEvent(text({ ...review, text: "two bugs" }))).toEqual({
+  const read = (event: object) => loggedEventOf({ ...event, position: 1 });
+  expect(read({ ...review, text: "two bugs" })).toEqual({
     ...review,
     text: "two bugs",
   });
-  expect(readLoggedEvent(text(pullRequest))).toEqual(pullRequest);
-  expect(readLoggedEvent(text({ ...review, items: undefined }))).toBeUndefined();
-  expect(readLoggedEvent(text({ ...review, items: [{ file: "a.ts" }] }))).toBeUndefined();
-  expect(readLoggedEvent(text({ ...review, sha }))).toEqual({ ...review, sha });
+  expect(read(pullRequest)).toEqual(pullRequest);
+  expect(read({ ...review, items: undefined })).toBeUndefined();
+  expect(read({ ...review, items: [{ file: "a.ts" }] })).toBeUndefined();
+  expect(read({ ...review, sha })).toEqual({ ...review, sha });
 });
 
 const item = { file: "a.ts", lines: "3-4", reason: "returns the old slot" };
@@ -482,9 +442,9 @@ test("reviews without an agent each count, as before", () => {
   expect(state.reviews).toHaveLength(2);
 });
 
-test("a review.finished file with an agent is read with it", () => {
+test("a review.finished with an agent is read with it", () => {
   const event = { ...review, agent: "a1" };
-  expect(readLoggedEvent(JSON.stringify(event))).toEqual(event);
+  expect(loggedEventOf({ ...event, position: 1 })).toEqual(event);
 });
 
 test("a session.stopped carries the session and the reason", () => {
@@ -505,9 +465,9 @@ test("the fold keeps the sessions that started and did not stop", () => {
   expect(foldEvents(events).runningSessions).toEqual(["s-2", "s-3"]);
 });
 
-test("a session.stopped is read from the event log", () => {
+test("a session.stopped from Tenport is read with its session and reason", () => {
   const stopped = { ...stamp, type: "session.stopped", ...task, session: "s-1", reason: "other" };
-  expect(readLoggedEvent(JSON.stringify(stopped))).toEqual(stopped);
+  expect(loggedEventOf({ ...stopped, position: 1 })).toEqual(stopped);
 });
 
 const scenarioRecord = (scenarios: string[]) => logged(tryWritten({ ...task, scenarios }));
@@ -529,15 +489,15 @@ test("the fold keeps the scenarios of the last try.written and the Try runs per 
   ]);
 });
 
-test("a try.written with scenarios and a try.finished are read from the event log", () => {
+test("a try.written with scenarios and a try.finished from Tenport are read with their fields", () => {
   const written = { ...stamp, ...tryWritten({ ...task, scenarios: ["s"] }) };
   const finishedRun = {
     ...stamp,
     id: "019a-try",
     ...tryFinished({ ...task, sha, ok: true, errors: [] }),
   };
-  expect(readLoggedEvent(JSON.stringify(written))).toEqual(written);
-  expect(readLoggedEvent(JSON.stringify(finishedRun))).toEqual(finishedRun);
+  expect(loggedEventOf({ ...written, position: 1 })).toEqual(written);
+  expect(loggedEventOf({ ...finishedRun, position: 1 })).toEqual(finishedRun);
 });
 
 test("the next step is try after a green full check with scenarios, until a Try run of this sha or two runs", () => {
@@ -595,9 +555,9 @@ test("the fold keeps each runtime.failed with its sha and reason, and it is no T
   expect(state.tryRuns).toEqual([]);
 });
 
-test("a runtime.failed is read from the event log", () => {
+test("a runtime.failed from Tenport is read with its sha and reason", () => {
   const failed = { ...stamp, ...runtimeFailed({ ...task, sha, reason: "r" }) };
-  expect(readLoggedEvent(JSON.stringify(failed))).toEqual(failed);
+  expect(loggedEventOf({ ...failed, position: 1 })).toEqual(failed);
 });
 
 test("the next step is worker after a runtime.failed at the gate sha, and try after a new gate", () => {
@@ -625,7 +585,7 @@ test("a gate at the same sha after a runtime.failed gives try", () => {
 });
 
 function loggedOf(event: Record<string, unknown>): LoggedEvent[] {
-  const read = readLoggedEvent(JSON.stringify(event));
+  const read = loggedEventOf({ ...event, position: 1 });
   return read === undefined ? [] : [read];
 }
 

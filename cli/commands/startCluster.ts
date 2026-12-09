@@ -1,6 +1,5 @@
 import { RUNS_ON, taskStarted } from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
-import { taskDir } from "../../domain/taskDirs.ts";
 import { taskBranch } from "../../domain/worktrees.ts";
 import { events } from "../application/events.ts";
 import { manifests } from "../application/manifests.ts";
@@ -21,7 +20,6 @@ export async function startClusterTask(input: ClusterStartInput): Promise<Cluste
   const base = input.base ?? manifest.base;
   await manifests.assertCommitted(project.mainDir, base);
   const branch = taskBranch(manifest.names, id);
-  const dir = taskDir(env().tenboxHome, projectId, id);
   const body = taskStarted({
     project: projectId,
     task: id,
@@ -29,7 +27,7 @@ export async function startClusterTask(input: ClusterStartInput): Promise<Cluste
     base,
     runs_on: RUNS_ON.cluster,
   });
-  await events.save({ taskDir: dir, body });
+  await events.save(body);
   const run = await runs.startWorkerAgent({ project: projectId, task: id, base });
   return { ok: true, task: id, project: project.name, branch, base, run };
 }

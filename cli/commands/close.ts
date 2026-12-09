@@ -8,7 +8,6 @@ import {
 } from "../../domain/errors/worktrees.ts";
 import { taskClosed } from "../../domain/events.ts";
 import type { ProjectId, TaskId } from "../../domain/ids.ts";
-import { taskDir } from "../../domain/taskDirs.ts";
 import { taskBranch, taskWorktreeDir } from "../../domain/worktrees.ts";
 import { events } from "../application/events.ts";
 import { projects } from "../application/projects.ts";
@@ -74,10 +73,8 @@ export async function closeTask(input: CloseInput): Promise<CloseResult> {
 }
 
 async function saveClosed(projectId: ProjectId, id: TaskId): Promise<void> {
-  const dir = taskDir(env().tenboxHome, projectId, id);
-  const hasTaskDir = await files.isDir(dir);
   const body = taskClosed({ project: projectId, task: id });
-  await events.save({ taskDir: hasTaskDir ? dir : null, body });
+  await events.save(body);
 }
 
 async function assertSafe(target: CloseTarget, force: boolean): Promise<boolean> {

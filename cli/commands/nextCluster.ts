@@ -14,7 +14,6 @@ import {
 import type { TaskId } from "../../domain/ids.ts";
 import { hasFullChecks, type Manifest } from "../../domain/manifests.ts";
 import { sessionName } from "../../domain/sessions.ts";
-import { taskDir, taskDirLink } from "../../domain/taskDirs.ts";
 import { events } from "../application/events.ts";
 import { projects } from "../application/projects.ts";
 import { runs } from "../application/runs.ts";
@@ -26,24 +25,11 @@ import type { NextResult } from "./results.ts";
 export interface ClusterTask {
   task: EventTask;
   manifest: Manifest;
-  taskDir: string;
   state: FoldedState;
 }
 
 const TRY_WAITS_NOTE =
   "The task runs on the cluster and the step is try, but Tenport has no project runtime and no try agent yet, so the task waits.";
-
-interface ClusterTaskSource {
-  task: EventTask;
-  manifest: Manifest;
-  taskWorktree: string;
-  state: FoldedState;
-}
-
-export function clusterTaskOf(source: ClusterTaskSource): ClusterTask {
-  const { task, manifest, taskWorktree, state } = source;
-  return { task, manifest, taskDir: taskDirLink(taskWorktree), state };
-}
 
 export async function findClusterTask(id: TaskId): Promise<ClusterTask | null> {
   const found = await hasWorktree(id);
@@ -51,11 +37,10 @@ export async function findClusterTask(id: TaskId): Promise<ClusterTask | null> {
   const { manifest } = await projects.get(env().cwd);
   if (manifest.id === undefined) throw noWorktreeError(id);
   const task = { project: manifest.id, task: id };
-  const dir = taskDir(env().tenboxHome, manifest.id, id);
-  const logged = await events.list({ taskDir: dir, task });
+  const logged = await events.list(task);
   const state = foldEvents(logged);
   if (!isClusterTask(state)) throw noWorktreeError(id);
-  return { task, manifest, taskDir: dir, state };
+  return { task, manifest, state };
 }
 
 async function hasWorktree(id: TaskId): Promise<boolean> {
@@ -103,5 +88,5 @@ async function startCheckRun(cluster: ClusterTask): Promise<string | null> {
 
 async function noteTryWaits(cluster: ClusterTask): Promise<void> {
   const body = noteAdded({ ...cluster.task, text: TRY_WAITS_NOTE });
-  await events.save({ taskDir: cluster.taskDir, body });
+  await events.save(body);
 }

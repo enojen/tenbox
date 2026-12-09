@@ -9,7 +9,6 @@ import {
   unprovedBehaviours,
 } from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
-import { taskDirLink } from "../../domain/taskDirs.ts";
 import { taskBranch } from "../../domain/worktrees.ts";
 import { events } from "../application/events.ts";
 import { git } from "../infra/git.ts";
@@ -22,15 +21,11 @@ export async function passGate(id: TaskId): Promise<NextResult> {
   const worktreeTask = await getWorktreeTask(id);
   const { taskWorktree, task, manifest } = worktreeTask;
   const worktreeHead = await getWorktreeHead(taskWorktree);
-  const taskDir = taskDirLink(taskWorktree);
-  const logged = await events.list({ taskDir, task });
+  const logged = await events.list(task);
   const state = foldEvents(logged);
   assertGateOpen(id, gateGaps({ ...worktreeHead, state }), unprovedBehaviours(state));
   await git.pushBranch(taskWorktree, taskBranch(manifest.names, id));
-  const gate = await events.save({
-    taskDir,
-    body: gatePassed({ ...task, sha: worktreeHead.head }),
-  });
+  const gate = await events.save(gatePassed({ ...task, sha: worktreeHead.head }));
   return await startStep({ ...worktreeTask, state: foldEvents([...logged, gate]) });
 }
 

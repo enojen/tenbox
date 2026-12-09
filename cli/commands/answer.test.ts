@@ -1,10 +1,9 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import path from "node:path";
-import type { LoggedEvent } from "../../domain/events.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
 import { type FakeClaude, makeFakeClaude, tenbox } from "../test/cli.ts";
-import { readEventLog, waitFor, writeTaskEvent } from "../test/helpers.ts";
+import { waitFor, writeTaskEvent } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
 
 const USAGE_EXIT = 2;
@@ -29,7 +28,7 @@ afterEach(async () => {
 const run = (args: string[]) => tenbox(args, taskWorktree, claude.env);
 
 const openCard = () =>
-  writeTaskEvent(taskWorktree, {
+  writeTaskEvent(project.tenport, {
     id: CARD,
     type: "card.opened",
     question: "Which one?",
@@ -41,17 +40,12 @@ const backgroundStarts = async () => {
   return calls.filter((call) => call.args[0] === "--bg");
 };
 
-const loggedTypes = async (): Promise<string[]> => {
-  const all = await readEventLog(path.join(taskWorktree, ".tenbox"));
-  return all.filter((event): event is LoggedEvent => event !== undefined).map((e) => e.type);
-};
-
 test("answer without an open card fails with no-card and writes nothing", async () => {
   const answer = await run(["answer", "T-1", "--text", "a"]);
 
   expect(answer.exitCode).toBe(FAILURE_EXIT);
   expect(answer.json).toMatchObject({ ok: false, code: "no-card" });
-  const types = await loggedTypes();
+  const types = project.tenport.storedEvents.map((event) => event.type);
   expect(types).toEqual(["task.started"]);
 });
 
@@ -76,8 +70,8 @@ test("answer writes card.answered for the open card and starts a worker when non
     card: CARD,
     agent: { session: "tenbox-T-1", state: "started" },
   });
-  const events = await readEventLog(path.join(taskWorktree, ".tenbox"));
-  expect(events.find((event) => event?.type === "card.answered")).toMatchObject({
+  const events = project.tenport.storedEvents;
+  expect(events.find((event) => event.type === "card.answered")).toMatchObject({
     card: CARD,
     answer: "b",
   });
@@ -119,7 +113,7 @@ test("answer starts the next step of the task: after a gate with no full check, 
     'checks:\n  fast:\n    unit: "true"\n  full:\n    e2e: "true"\n',
   );
   const sha = await git.run(["rev-parse", "HEAD"], taskWorktree);
-  await writeTaskEvent(taskWorktree, {
+  writeTaskEvent(project.tenport, {
     id: "019a0000-0000-7000-8000-00000000ga7e",
     type: "gate.passed",
     sha,
@@ -130,8 +124,8 @@ test("answer starts the next step of the task: after a gate with no full check, 
 
   expect(answer.json).toMatchObject({ ok: true, agent: { state: "skipped" } });
   const finished = await waitFor(async () => {
-    const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
-    return logged.find((event) => event?.type === "check.finished");
+    const logged = project.tenport.storedEvents;
+    return logged.find((event) => event.type === "check.finished");
   });
   expect(finished).toMatchObject({ tier: "full", sha });
 });

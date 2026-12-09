@@ -47,7 +47,7 @@ test("task show reads the task from Tenport with the project id of tenbox.yaml",
 });
 
 test("without Tenport it is no-tenport", async () => {
-  const run = await tenbox(["task", "show", "42"], project.mainDir);
+  const run = await tenbox(["task", "show", "42"], project.mainDir, { TENPORT_URL: "" });
 
   expect(run.exitCode).toBe(FAILURE_EXIT);
   expect(run.json).toMatchObject({ ok: false, code: "no-tenport" });

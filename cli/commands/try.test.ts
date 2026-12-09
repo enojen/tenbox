@@ -7,7 +7,7 @@ import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
 import { type FakeClaude, failureCodes, makeFakeClaude, tenbox } from "../test/cli.ts";
 import { fakeDocker } from "../test/fakeTools.ts";
-import { readEventLog, writeTaskEvent } from "../test/helpers.ts";
+import { writeTaskEvent } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
 
 let project: TempProject;
@@ -83,7 +83,7 @@ test("try write --none writes try.written with the reason", async () => {
   const written = { type: "try.written", project: "k7f3qa", task: "T-1", none: true };
   expect(run.exitCode).toBe(0);
   expect(run.json).toMatchObject({ ok: true, task: "T-1", event: { ...written, reason: "a CLI" } });
-  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
+  const logged = project.tenport.storedEvents;
   expect(run.json.event).toEqual(logged.at(-1));
 });
 
@@ -97,13 +97,13 @@ test("try write without --none or a reason, or another action, is a usage error"
   ];
   const codes = await failureCodes(argsList, taskWorktree);
   expect(codes).toEqual(argsList.map(() => [2, "usage"]));
-  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
-  expect(logged.map((event) => event?.type)).toEqual(["task.started"]);
+  const logged = project.tenport.storedEvents;
+  expect(logged.map((event) => event.type)).toEqual(["task.started"]);
 });
 
 const eventTypes = async () => {
-  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
-  return logged.map((event) => event?.type);
+  const logged = project.tenport.storedEvents;
+  return logged.map((event) => event.type);
 };
 
 test("try write --scenario writes try.written with the scenarios, in order", async () => {
@@ -120,7 +120,7 @@ test("try write --scenario writes try.written with the scenarios, in order", asy
   expect(run.exitCode).toBe(0);
   expect(run.json).toMatchObject({ ok: true, task: "T-1", event: written });
   expect(run.json.event).not.toHaveProperty("none");
-  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
+  const logged = project.tenport.storedEvents;
   expect(run.json.event).toEqual(logged.at(-1));
 });
 
@@ -144,20 +144,20 @@ const FULL_ID = "019a0000-0000-7000-8000-0000000fc4ec";
 
 async function writeGatedState(): Promise<string> {
   const sha = await git.run(["rev-parse", "HEAD"], taskWorktree);
-  await writeTaskEvent(taskWorktree, {
+  writeTaskEvent(project.tenport, {
     id: WRITTEN_ID,
     type: "try.written",
     scenarios: ["s1", "s2"],
   });
-  await writeTaskEvent(taskWorktree, { id: GATE_ID, type: "gate.passed", sha });
+  writeTaskEvent(project.tenport, { id: GATE_ID, type: "gate.passed", sha });
   const full = { id: FULL_ID, type: "check.finished", tier: "full", sha, ok: true, summary: "g" };
-  await writeTaskEvent(taskWorktree, full);
+  writeTaskEvent(project.tenport, full);
   return sha;
 }
 
 async function reportScenarios(sha: string, round: string): Promise<void> {
   for (const [index, text] of ["s1", "s2"].entries()) {
-    await writeTaskEvent(taskWorktree, {
+    writeTaskEvent(project.tenport, {
       id: `019a0000-0000-7000-8000-00000rep${round}-${index + 1}`,
       type: "try.scenario_finished",
       sha,
@@ -229,8 +229,8 @@ test("try done writes try.finished green, runs compose down and starts the next 
   const run = await tenbox(["try", "done", "T-1"], taskWorktree, claude.env);
 
   expect(run.json).toMatchObject({ ok: true, step: "pr-worker", agent: { state: "started" } });
-  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
-  expect(logged.filter((event) => event?.type === "try.finished")).toMatchObject([
+  const logged = project.tenport.storedEvents;
+  expect(logged.filter((event) => event.type === "try.finished")).toMatchObject([
     { sha, ok: true, errors: [] },
   ]);
   expect(calls).toEqual([
@@ -255,8 +255,8 @@ test("try done with --error writes try.finished red with every error", async () 
   );
 
   expect(run.json).toMatchObject({ ok: true, step: "worker", agent: { state: "started" } });
-  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
-  expect(logged.filter((event) => event?.type === "try.finished")).toMatchObject([
+  const logged = project.tenport.storedEvents;
+  expect(logged.filter((event) => event.type === "try.finished")).toMatchObject([
     { sha, ok: false, errors: ["POST /items gives 500", "GET /items is empty"] },
   ]);
 });
@@ -348,12 +348,12 @@ test("next on the step try with a compose.yaml outside the subset writes runtime
 
   expect(run.exitCode).toBe(0);
   expect(run.json).toMatchObject({ ok: true, step: "worker", agent: { state: "started" } });
-  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
-  const failed = logged.filter((event) => event?.type === "runtime.failed");
+  const logged = project.tenport.storedEvents;
+  const failed = logged.filter((event) => event.type === "runtime.failed");
   expect(failed).toMatchObject([
     { sha, reason: expect.stringContaining("compose.yaml is not supported") },
   ]);
-  expect(logged.some((event) => event?.type === "try.finished")).toBe(false);
+  expect(logged.some((event) => event.type === "try.finished")).toBe(false);
   expect(calls).toEqual([["compose", "-p", "tenbox-demo-t-1", "down", "-v"]]);
   const starts = await backgroundStarts(claude);
   expect(starts).toHaveLength(1);
@@ -370,8 +370,8 @@ test("next on the step try when docker fails writes runtime.failed with its reas
   const run = await tenbox(["next", "T-1"], taskWorktree, claude.env);
 
   expect(run.json).toMatchObject({ ok: true, step: "worker", agent: { state: "started" } });
-  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
-  expect(logged.filter((event) => event?.type === "runtime.failed")).toMatchObject([
+  const logged = project.tenport.storedEvents;
+  expect(logged.filter((event) => event.type === "runtime.failed")).toMatchObject([
     { sha, reason: expect.stringContaining("Cannot connect to the Docker daemon") },
   ]);
 });
@@ -459,7 +459,7 @@ test("try done after a new gate at the same sha writes a second try.finished", a
   const claude = await makeFakeClaude(project.root);
 
   await tenbox(["try", "done", "T-1", "--error", "e1"], taskWorktree, claude.env);
-  await writeTaskEvent(taskWorktree, {
+  writeTaskEvent(project.tenport, {
     id: "019a0000-0000-7000-8000-0000000gate2",
     type: "gate.passed",
     sha,
@@ -467,8 +467,8 @@ test("try done after a new gate at the same sha writes a second try.finished", a
   await reportScenarios(sha, "2");
   await tenbox(["try", "done", "T-1", "--error", "e2"], taskWorktree, claude.env);
 
-  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
-  expect(logged.filter((event) => event?.type === "try.finished")).toMatchObject([
+  const logged = project.tenport.storedEvents;
+  expect(logged.filter((event) => event.type === "try.finished")).toMatchObject([
     { sha, ok: false, errors: ["e1"] },
     { sha, ok: false, errors: ["e2"] },
   ]);
@@ -537,7 +537,7 @@ test("try show prints the guide, docs/try.md at the sha of the last gate.passed"
 });
 
 async function lastLogged() {
-  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
+  const logged = project.tenport.storedEvents;
   return logged.at(-1);
 }
 
@@ -691,8 +691,8 @@ test("try done writes the errors of the scenario reports, the last report of a s
     claude.env,
   );
 
-  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
-  expect(logged.filter((event) => event?.type === "try.finished")).toMatchObject([
+  const logged = project.tenport.storedEvents;
+  expect(logged.filter((event) => event.type === "try.finished")).toMatchObject([
     {
       sha,
       ok: false,
@@ -732,9 +732,9 @@ function queryRecord(fields: Record<string, unknown> = {}) {
 }
 
 async function loggedRecords() {
-  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
+  const logged = project.tenport.storedEvents;
   return logged.filter(
-    (event) => event?.type === "try.call_made" || event?.type === "try.db_queried",
+    (event) => event.type === "try.call_made" || event.type === "try.db_queried",
   );
 }
 
@@ -756,8 +756,10 @@ test("try scenario sends the new records of the try sidecar before its report, e
   );
   await tenbox(["try", "scenario", "T-1", "2"], taskWorktree);
 
-  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
-  const types = logged.map((event) => event?.type).filter((type) => type?.startsWith("try."));
+  const logged = project.tenport.storedEvents;
+  const types = logged
+    .map((event) => event.type)
+    .filter((type) => typeof type === "string" && type.startsWith("try."));
   expect(types).toEqual([
     "try.written",
     "try.call_made",
@@ -811,8 +813,8 @@ test("try done sends the records left after the last scenario report", async () 
 
   await tenbox(["try", "done", "T-1"], taskWorktree, claude.env);
 
-  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
-  const types = logged.map((event) => event?.type);
+  const logged = project.tenport.storedEvents;
+  const types = logged.map((event) => event.type);
   expect(types.indexOf("try.call_made")).toBeLessThan(types.indexOf("try.finished"));
 });
 
@@ -856,9 +858,9 @@ test("try done records the whole log as a try.logs_read with no scenario, before
 
   await tenbox(["try", "done", "T-1"], taskWorktree, claude.env);
 
-  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
-  const types = logged.map((event) => event?.type);
-  const read = logged.findLast((event) => event?.type === "try.logs_read");
+  const logged = project.tenport.storedEvents;
+  const types = logged.map((event) => event.type);
+  const read = logged.findLast((event) => event.type === "try.logs_read");
   expect(read).toMatchObject({
     since: null,
     scenario: null,
@@ -954,8 +956,8 @@ test("try done adds the log lines of no reported scenario to try.finished, and t
 
   await tenbox(["try", "done", "T-1"], taskWorktree, claude.env);
 
-  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
-  expect(logged.filter((event) => event?.type === "try.finished")).toMatchObject([
+  const logged = project.tenport.storedEvents;
+  expect(logged.filter((event) => event.type === "try.finished")).toMatchObject([
     {
       sha,
       ok: false,
@@ -980,8 +982,8 @@ test("try done with only WARN lines is green and keeps them as warnings", async 
 
   await tenbox(["try", "done", "T-1"], taskWorktree, claude.env);
 
-  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
-  expect(logged.filter((event) => event?.type === "try.finished")).toMatchObject([
+  const logged = project.tenport.storedEvents;
+  expect(logged.filter((event) => event.type === "try.finished")).toMatchObject([
     { ok: true, errors: [], warnings: ["log WARN: buildkit is not ready"] },
   ]);
 });

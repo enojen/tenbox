@@ -12,7 +12,7 @@ second review it also names the items of the first review and the commit before 
 
 ## Read first
 
-1. The events of the task in `.tenbox/events/*.json`: `task.started` has the `base` branch,
+1. The events of the task, `events` in the output of `tenbox status <id>`: `task.started` has the `base` branch,
    `intent.written` the goal and the behaviours, `proof.recorded` the proof of each
    behaviour, `decision.made` the choices the worker agent took alone. A recorded decision
    is not an item.

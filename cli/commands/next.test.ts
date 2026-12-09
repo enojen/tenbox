@@ -1,13 +1,11 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import path from "node:path";
-import { eventLogDir, eventLogFile } from "../../domain/events.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
 import { type FakeClaude, makeFakeClaude, tenbox } from "../test/cli.ts";
 import { fakeDocker } from "../test/fakeTools.ts";
-import { readEventLog, waitFor } from "../test/helpers.ts";
+import { waitFor, writeTaskEvent } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
-import { startFakeTenport, TENPORT_TOKEN } from "../test/tenport.ts";
 
 const USAGE_EXIT = 2;
 const TENBOX_ROOT = path.resolve(import.meta.dir, "..", "..");
@@ -34,21 +32,13 @@ afterEach(async () => {
 const run = (args: string[], env: Record<string, string> = {}) =>
   tenbox(args, taskWorktree, { ...claude.env, ...env });
 
-async function writeEvent(id: string, event: Record<string, unknown>): Promise<void> {
-  const eventLog = eventLogDir(path.join(taskWorktree, ".tenbox"));
-  const at = new Date().toISOString();
-  await files.writeJson(eventLogFile(eventLog, id), {
-    id,
-    at,
-    project: "k7f3qa",
-    task: "T-1",
-    ...event,
-  });
+function writeEvent(id: string, event: Record<string, unknown>): void {
+  writeTaskEvent(project.tenport, { id, ...event });
 }
 
 async function writeGate(): Promise<void> {
   const sha = await git.run(["rev-parse", "HEAD"], taskWorktree);
-  await writeEvent(GATE_ID, { type: "gate.passed", sha });
+  writeEvent(GATE_ID, { type: "gate.passed", sha });
 }
 
 async function addFullCheck(): Promise<void> {
@@ -61,7 +51,7 @@ async function addFullCheck(): Promise<void> {
 async function writeFullCheck(): Promise<void> {
   const sha = await git.run(["rev-parse", "HEAD"], taskWorktree);
   const finished = { type: "check.finished", tier: "full", sha, ok: true, summary: "green" };
-  await writeEvent(FULL_CHECK_ID, finished);
+  writeEvent(FULL_CHECK_ID, finished);
 }
 
 const backgroundStarts = async () => {
@@ -173,7 +163,7 @@ test("while a try agent of the task runs, next starts nothing, not even the proj
   await addFullCheck();
   await writeGate();
   await writeFullCheck();
-  await writeEvent(TRY_WRITTEN_ID, { type: "try.written", scenarios: ["s"] });
+  writeEvent(TRY_WRITTEN_ID, { type: "try.written", scenarios: ["s"] });
   await files.write(
     path.join(taskWorktree, "compose.yaml"),
     'services:\n  api:\n    build: .\n    ports:\n      - "8080:3000"\n',
@@ -226,8 +216,8 @@ test("after a gate.passed with no full check for its sha the step is check, and 
     agent: { session: "tenbox-T-1", state: "skipped" },
   });
   const finished = await waitFor(async () => {
-    const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
-    return logged.find((event) => event?.type === "check.finished");
+    const logged = project.tenport.storedEvents;
+    return logged.find((event) => event.type === "check.finished");
   });
   expect(finished).toMatchObject({ tier: "full", sha });
   const starts = await waitFor(async () => {
@@ -252,18 +242,9 @@ test("after a gate.passed and a green full check without a later pr.opened the s
 test("after a pr.opened from Tenport the step is none and no session starts", async () => {
   await writeGate();
   await writeFullCheck();
-  const tenport = startFakeTenport();
-  tenport.storedEvents.push({
-    id: PULL_REQUEST_ID,
-    at: new Date(Date.now() + 1000).toISOString(),
-    type: "pr.opened",
-    project: "k7f3qa",
-    task: "T-1",
-    number: 12,
-  });
+  writeEvent(PULL_REQUEST_ID, { type: "pr.opened", number: 12 });
 
-  const next = await run(["next", "T-1"], { TENPORT_URL: tenport.url, TENPORT_TOKEN });
-  tenport.stop();
+  const next = await run(["next", "T-1"]);
   const starts = await backgroundStarts();
 
   expect(next.json).toEqual({
@@ -276,7 +257,7 @@ test("after a pr.opened from Tenport the step is none and no session starts", as
 });
 
 test("a gate.passed after the pr.opened is pr-worker again", async () => {
-  await writeEvent(PULL_REQUEST_ID, { type: "pr.opened", number: 12 });
+  writeEvent(PULL_REQUEST_ID, { type: "pr.opened", number: 12 });
   await writeGate();
   await writeFullCheck();
 

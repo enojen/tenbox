@@ -8,7 +8,6 @@ import {
 } from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
 import type { Manifest } from "../../domain/manifests.ts";
-import { taskDirLink } from "../../domain/taskDirs.ts";
 import { events } from "../application/events.ts";
 import { projects } from "../application/projects.ts";
 import { worktrees } from "../application/worktrees/index.ts";
@@ -58,7 +57,7 @@ export async function getWorktreeTask(id: TaskId): Promise<WorktreeTask> {
 }
 
 export async function saveRecord(id: TaskId, bodyOf: BodyOf): Promise<RecordResult> {
-  const { taskWorktree, task } = await getWorktreeTask(id);
-  const event = await events.save({ taskDir: taskDirLink(taskWorktree), body: bodyOf(task) });
+  const { task } = await getWorktreeTask(id);
+  const event = await events.save(bodyOf(task));
   return { ok: true, task: id, event };
 }

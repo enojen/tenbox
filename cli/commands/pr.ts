@@ -13,7 +13,6 @@ import {
   type TryRun,
 } from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
-import { taskDirLink } from "../../domain/taskDirs.ts";
 import { events } from "../application/events.ts";
 import { git } from "../infra/git.ts";
 import { HTTP_STATUS } from "../infra/http.ts";
@@ -30,7 +29,7 @@ export async function openPullRequest(input: PullRequestInput): Promise<PullRequ
   const { id, ready } = input;
   const { taskWorktree, task } = await getWorktreeTask(id);
   const head = await getCleanHead(taskWorktree);
-  const logged = await events.list({ taskDir: taskDirLink(taskWorktree), task });
+  const logged = await events.list(task);
   const state = foldEvents(logged);
   if (!state.gates.includes(head)) throw noGateError(head);
   const description = pullRequestDescription(state);

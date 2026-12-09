@@ -1,7 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import path from "node:path";
 import { failureCodes, tenbox } from "../test/cli.ts";
-import { readEventLog } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
 
 let project: TempProject;
@@ -42,7 +41,7 @@ test("proof writes proof.recorded with the behaviour, the file, the test and the
   };
   expect(run.exitCode).toBe(0);
   expect(run.json).toMatchObject({ ok: true, task: "T-1", event: proof });
-  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
+  const logged = project.tenport.storedEvents;
   expect(run.json.event).toEqual(logged.at(-1));
 });
 

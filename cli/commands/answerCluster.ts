@@ -14,12 +14,12 @@ export interface ClusterAnswerInput extends AnswerInput {
 
 export async function answerClusterCard(input: ClusterAnswerInput): Promise<AnswerResult> {
   const { id, text, cluster } = input;
-  const { task, taskDir } = cluster;
+  const { task } = cluster;
   const open = openCard(cluster.state);
   if (open === null) throw noCardError(id);
   const body = cardAnswered({ ...task, card: open.card, answer: text });
-  await events.save({ taskDir, body });
-  const logged = await events.list({ taskDir, task });
+  await events.save(body);
+  const logged = await events.list(task);
   const state = foldEvents(logged);
   const answered = { ...cluster, state };
   const next = await startStepUnlessBusy(answered);

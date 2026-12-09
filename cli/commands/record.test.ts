@@ -1,7 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import path from "node:path";
 import { failureCodes, tenbox } from "../test/cli.ts";
-import { readEventLog } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
 import { startFakeTenport } from "../test/tenport.ts";
 
@@ -15,8 +14,8 @@ async function setup(): Promise<void> {
 }
 
 const loggedRecords = async () => {
-  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
-  return logged.filter((event) => event?.type !== "task.started");
+  const logged = project.tenport.storedEvents;
+  return logged.filter((event) => event.type !== "task.started");
 };
 
 afterEach(async () => {

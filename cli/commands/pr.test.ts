@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import path from "node:path";
 import { z } from "zod";
-import { eventLogDir, eventLogFile } from "../../domain/events.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
 import { tenbox } from "../test/cli.ts";
@@ -11,7 +10,6 @@ import {
   type FakeTenport,
   PULL_REQUEST_NUMBER,
   PULL_REQUEST_URL,
-  startFakeTenport,
   TENPORT_TOKEN,
 } from "../test/tenport.ts";
 import { runSubagentStopHook } from "./hook.ts";
@@ -24,22 +22,20 @@ const GATE_ID = "019a0000-0000-7000-8000-00000000ga7e";
 
 let project: TempProject;
 let tenport: FakeTenport;
-let env: Record<string, string>;
 let taskWorktree: string;
 
 beforeEach(async () => {
   project = await makeTempProject({ "tenbox.yaml": "project: demo\n" });
-  tenport = startFakeTenport();
-  env = { TENPORT_URL: tenport.url, TENPORT_TOKEN };
+  tenport = project.tenport;
   await tenbox(["start", "T-1", "--no-claude", "--no-setup"], project.mainDir);
   taskWorktree = path.join(project.wtRoot, "demo", "T-1");
   await files.write(path.join(taskWorktree, "a.ts"), "export const a = 1;\n");
   await git.run(["add", "a.ts"], taskWorktree);
   await git.run(["commit", "-q", "-m", "a"], taskWorktree);
+  tenport.requests().length = 0;
 });
 
 afterEach(async () => {
-  tenport.stop();
   await project.remove();
 });
 
@@ -52,16 +48,9 @@ async function head(): Promise<string> {
   return await git.run(["rev-parse", "HEAD"], taskWorktree);
 }
 
-async function writeGate(sha: string): Promise<void> {
-  const eventLog = eventLogDir(path.join(taskWorktree, ".tenbox"));
-  const at = new Date().toISOString();
-  const gate = { id: GATE_ID, at, type: "gate.passed", project: "k7f3qa", task: "T-1", sha };
-  await files.writeJson(eventLogFile(eventLog, GATE_ID), gate);
-}
-
 async function writeGateAtHead(): Promise<void> {
   const sha = await head();
-  await writeGate(sha);
+  writeTaskEvent(tenport, { id: GATE_ID, type: "gate.passed", sha });
 }
 
 async function writeRecords(): Promise<void> {
@@ -109,7 +98,7 @@ test("after a gate.passed at HEAD it sends the description of the records and pr
   await writeRecords();
   await writeGateAtHead();
 
-  const run = await tenbox(["pr", "T-1"], taskWorktree, env);
+  const run = await tenbox(["pr", "T-1"], taskWorktree);
 
   expect(run.exitCode).toBe(0);
   expect(run.json).toEqual({
@@ -131,9 +120,9 @@ test("after a gate.passed at HEAD it sends the description of the records and pr
 
 test("a second run with --ready updates the open PR and makes it ready", async () => {
   await writeGateAtHead();
-  await tenbox(["pr", "T-1"], taskWorktree, env);
+  await tenbox(["pr", "T-1"], taskWorktree);
 
-  const run = await tenbox(["pr", "T-1", "--ready"], taskWorktree, env);
+  const run = await tenbox(["pr", "T-1", "--ready"], taskWorktree);
 
   expect(run.json).toMatchObject({ state: "updated", pr: { draft: false } });
   expect(pullRequests()[1]?.body).toMatchObject({ ready: true });
@@ -142,7 +131,7 @@ test("a second run with --ready updates the open PR and makes it ready", async (
 test("without records each section says that nothing was recorded", async () => {
   await writeGateAtHead();
 
-  await tenbox(["pr", "T-1"], taskWorktree, env);
+  await tenbox(["pr", "T-1"], taskWorktree);
 
   const { description } = SentPullRequestSchema.parse(pullRequests()[0]?.body);
   expect(description).toContain("## Intent\n\nNo intent was recorded.");
@@ -177,7 +166,7 @@ test("the new words of every review and the last review go into New words and Re
   await writeReview({ items: [item], new_words: [], findings: [finding] });
   await writeGateAtHead();
 
-  await tenbox(["pr", "T-1"], taskWorktree, env);
+  await tenbox(["pr", "T-1"], taskWorktree);
 
   const { description } = SentPullRequestSchema.parse(pullRequests()[0]?.body);
   expect(description).toContain("## New words\n\n- `slot`: a free time of a room\n");
@@ -200,7 +189,7 @@ test("a last review without a JSON block shows its text", async () => {
   await writeReviewMessage("No bugs.\nAll good.");
   await writeGateAtHead();
 
-  await tenbox(["pr", "T-1"], taskWorktree, env);
+  await tenbox(["pr", "T-1"], taskWorktree);
 
   const { description } = SentPullRequestSchema.parse(pullRequests()[0]?.body);
   expect(description).toEndWith(
@@ -215,7 +204,7 @@ test("a last review without a JSON block shows its text", async () => {
 });
 
 test("without a gate.passed it is no-gate and sends nothing", async () => {
-  const run = await tenbox(["pr", "T-1"], taskWorktree, env);
+  const run = await tenbox(["pr", "T-1"], taskWorktree);
 
   expect(run.exitCode).toBe(FAILURE_EXIT);
   expect(run.json).toMatchObject({ ok: false, code: "no-gate" });
@@ -228,32 +217,16 @@ test("a gate.passed at an older commit is no-gate", async () => {
   await writeGateAtHead();
   await git.run(["commit", "-q", "--allow-empty", "-m", "later"], taskWorktree);
 
-  const run = await tenbox(["pr", "T-1"], taskWorktree, env);
+  const run = await tenbox(["pr", "T-1"], taskWorktree);
 
   expect(run.json).toMatchObject({ ok: false, code: "no-gate" });
   expect(pullRequests()).toEqual([]);
 });
 
-test("a gate.passed that only Tenport has counts", async () => {
-  const sha = await head();
-  tenport.storedEvents.push({
-    id: GATE_ID,
-    at: "2026-12-05T10:00:00.000Z",
-    type: "gate.passed",
-    project: "k7f3qa",
-    task: "T-1",
-    sha,
-  });
-
-  const run = await tenbox(["pr", "T-1"], taskWorktree, env);
-
-  expect(run.json).toMatchObject({ ok: true, state: "created" });
-});
-
 test("a dirty task worktree is dirty-worktree, before the gate and before any request", async () => {
   await files.write(path.join(taskWorktree, "b.ts"), "export const b = 2;\n");
 
-  const run = await tenbox(["pr", "T-1"], taskWorktree, env);
+  const run = await tenbox(["pr", "T-1"], taskWorktree);
 
   expect(run.exitCode).toBe(FAILURE_EXIT);
   expect(run.json).toMatchObject({ ok: false, code: "dirty-worktree" });
@@ -263,7 +236,7 @@ test("a dirty task worktree is dirty-worktree, before the gate and before any re
 test("without Tenport it is no-tenport", async () => {
   await writeGateAtHead();
 
-  const run = await tenbox(["pr", "T-1"], taskWorktree);
+  const run = await tenbox(["pr", "T-1"], taskWorktree, { TENPORT_URL: "" });
 
   expect(run.json).toMatchObject({ ok: false, code: "no-tenport" });
 });
@@ -273,7 +246,7 @@ test("a refusal of Tenport, such as stale checks, is an http error", async () =>
   tenport.answerNext(HTTP_OK);
   tenport.answerNext(HTTP_CONFLICT);
 
-  const run = await tenbox(["pr", "T-1"], taskWorktree, env);
+  const run = await tenbox(["pr", "T-1"], taskWorktree);
 
   expect(run.exitCode).toBe(FAILURE_EXIT);
   expect(run.json).toMatchObject({ ok: false, code: "http" });
@@ -281,14 +254,14 @@ test("a refusal of Tenport, such as stale checks, is an http error", async () =>
 });
 
 test("without an id it is a usage error", async () => {
-  const run = await tenbox(["pr"], taskWorktree, env);
+  const run = await tenbox(["pr"], taskWorktree);
 
   expect(run.exitCode).toBe(USAGE_EXIT);
   expect(run.json).toMatchObject({ code: "usage" });
 });
 
 async function tryDescription(): Promise<string> {
-  await tenbox(["pr", "T-1"], taskWorktree, env);
+  await tenbox(["pr", "T-1"], taskWorktree);
   return SentPullRequestSchema.parse(pullRequests()[0]?.body).description;
 }
 
@@ -316,7 +289,7 @@ async function writeTryRun(run: {
   await writeScenarios();
   await writeGateAtHead();
   const sha = await head();
-  await writeTaskEvent(taskWorktree, { id: "019a-try-1", type: "try.finished", ...run, sha });
+  writeTaskEvent(project.tenport, { id: "019a-try-1", type: "try.finished", ...run, sha });
 }
 
 test("the Try section shows the errors of a red Try run", async () => {

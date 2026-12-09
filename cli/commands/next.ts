@@ -13,7 +13,7 @@ import {
 import type { TaskId } from "../../domain/ids.ts";
 import { hasFullChecks } from "../../domain/manifests.ts";
 import { PLUGIN_AGENT, tryPrompt, trySessionName } from "../../domain/sessions.ts";
-import { taskDir, taskDirLink, tryDir } from "../../domain/taskDirs.ts";
+import { taskDir, tryDir } from "../../domain/taskDirs.ts";
 import { checkRuns } from "../application/checkRuns.ts";
 import { events } from "../application/events.ts";
 import { manifests } from "../application/manifests.ts";
@@ -23,7 +23,7 @@ import { type TryTarget, tries } from "../application/tries.ts";
 import type { ClaudeStart } from "../infra/claude/background.ts";
 import { env } from "../infra/env.ts";
 import { log } from "../infra/log.ts";
-import { clusterStepOf, clusterTaskOf, findClusterTask, startClusterStep } from "./nextCluster.ts";
+import { clusterStepOf, findClusterTask, startClusterStep } from "./nextCluster.ts";
 import { getWorktreeTask, type WorktreeTask } from "./record.ts";
 import type { NextResult } from "./results.ts";
 import { claudeStart } from "./start.ts";
@@ -74,8 +74,8 @@ export interface StepInput extends WorktreeTask {
 
 async function getStepInput(id: TaskId): Promise<StepInput> {
   const worktreeTask = await getWorktreeTask(id);
-  const { taskWorktree, task } = worktreeTask;
-  const logged = await events.list({ taskDir: taskDirLink(taskWorktree), task });
+  const { task } = worktreeTask;
+  const logged = await events.list(task);
   return { ...worktreeTask, state: foldEvents(logged) };
 }
 
@@ -102,7 +102,7 @@ export async function startStep(input: StepInput): Promise<NextResult> {
 }
 
 async function startStepOf(input: StepInput, step: NextStep): Promise<NextResult> {
-  if (isClusterTask(input.state)) return await startClusterStep(clusterTaskOf(input), step);
+  if (isClusterTask(input.state)) return await startClusterStep(input, step);
   if (step === NEXT_STEP.try) return await startTryOrFail(input);
   const agent = await startStepWork(input, step);
   return { ok: true, task: input.task.task, step, agent };
@@ -135,10 +135,9 @@ async function failRuntime(failure: RuntimeFailure): Promise<NextResult> {
   const { input, reason } = failure;
   const { task, taskWorktree, state } = input;
   const sha = state.gates.at(-1) ?? "";
-  const taskDir = taskDirLink(taskWorktree);
-  await events.save({ taskDir, body: runtimeFailed({ ...task, sha, reason }) });
+  await events.save(runtimeFailed({ ...task, sha, reason }));
   await stopRuntimeOnce({ id: task.task, sha, taskWorktree });
-  const logged = await events.list({ taskDir, task });
+  const logged = await events.list(task);
   return await startStep({ ...input, state: foldEvents(logged) });
 }
 

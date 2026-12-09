@@ -10,7 +10,6 @@ import {
 import { TenboxError } from "../../domain/errors/index.ts";
 import { foldEvents, tryScenarios } from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
-import { taskDirLink } from "../../domain/taskDirs.ts";
 import { durations } from "../../domain/utils.ts";
 import { backingServices } from "../application/backingServices.ts";
 import { events } from "../application/events.ts";
@@ -96,7 +95,7 @@ async function buildTryImage(run: TierRun): Promise<void> {
   const { project, manifest } = await projects.get(run.taskWorktree);
   if (manifest.id === undefined) return;
   const task = { project: manifest.id, task: run.id };
-  const logged = await events.list({ taskDir: taskDirLink(run.taskWorktree), task });
+  const logged = await events.list(task);
   if (tryScenarios(foldEvents(logged)).length === 0) return;
   await tries.buildImage({ cwd: run.cwd, project: project.name, sha: run.head });
 }
