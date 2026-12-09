@@ -141,6 +141,34 @@
         ],
         "type": "object"
       },
+      "Card": {
+        "properties": {
+          "answer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "card": {
+            "type": "string"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "question": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "card",
+          "question",
+          "options"
+        ],
+        "type": "object"
+      },
       "CardAnswered": {
         "additionalProperties": {},
         "properties": {
@@ -219,6 +247,14 @@
           "ok": {
             "type": [
               "boolean",
+              "null"
+            ]
+          },
+          "output": {
+            "description": "The end of the output of the checks that failed: the last 200 lines of each failed check, at most 32 KB in all, written by the check run. Absent when every check passes. A value longer than 64 KB (65536 bytes) is refused with 400.",
+            "example": "error: test failed",
+            "type": [
+              "string",
               "null"
             ]
           },
@@ -463,6 +499,100 @@
         ],
         "type": "string"
       },
+      "Finding": {
+        "properties": {
+          "done": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "what": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "why",
+          "what",
+          "done"
+        ],
+        "type": "object"
+      },
+      "FoldedTask": {
+        "properties": {
+          "card": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OpenCard"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "failed_full_check": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LastCheck"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gaps": {
+            "items": {
+              "$ref": "#/components/schemas/GateGap"
+            },
+            "type": "array"
+          },
+          "sha": {
+            "example": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/TaskState"
+          },
+          "step": {
+            "$ref": "#/components/schemas/NextStep"
+          },
+          "try_failure": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TryFailure"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "step",
+          "gaps",
+          "state"
+        ],
+        "type": "object"
+      },
+      "GateGap": {
+        "enum": [
+          "intent",
+          "proof",
+          "clean-worktree",
+          "fast-check",
+          "review",
+          "try",
+          "note"
+        ],
+        "type": "string"
+      },
       "GatePassed": {
         "additionalProperties": {},
         "properties": {
@@ -487,6 +617,31 @@
         ],
         "type": "object"
       },
+      "GateRefusal": {
+        "properties": {
+          "missing": {
+            "description": "Only with code gate-refused: the gaps of the gate that are not warnings, in the order of the work",
+            "items": {
+              "$ref": "#/components/schemas/GateGap"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "unproved": {
+            "description": "Only with code gate-refused: the behaviours of the intent without a proof.recorded",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "Health": {
         "properties": {
           "ok": {
@@ -495,6 +650,31 @@
         },
         "required": [
           "ok"
+        ],
+        "type": "object"
+      },
+      "Intent": {
+        "properties": {
+          "behaviours": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "goal": {
+            "type": "string"
+          },
+          "new_files": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "goal",
+          "behaviours",
+          "new_files"
         ],
         "type": "object"
       },
@@ -738,16 +918,32 @@
           "project": {
             "type": "string"
           },
+          "project_name": {
+            "type": "string"
+          },
           "state": {
             "$ref": "#/components/schemas/LaneTaskState"
           },
           "task": {
             "example": "TEN-301",
             "type": "string"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
           "project",
+          "project_name",
           "task",
           "state"
         ],
@@ -965,6 +1161,35 @@
           }
         ]
       },
+      "LastCheck": {
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "output": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sha": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "tier": {
+            "$ref": "#/components/schemas/CheckTier"
+          }
+        },
+        "required": [
+          "sha",
+          "tier",
+          "ok",
+          "summary"
+        ],
+        "type": "object"
+      },
       "Login": {
         "properties": {
           "changed": {
@@ -1041,6 +1266,26 @@
         "required": [
           "kind",
           "name"
+        ],
+        "type": "object"
+      },
+      "NewGate": {
+        "properties": {
+          "clean": {
+            "type": "boolean"
+          },
+          "full_checks": {
+            "type": "boolean"
+          },
+          "head": {
+            "example": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+            "type": "string"
+          }
+        },
+        "required": [
+          "head",
+          "clean",
+          "full_checks"
         ],
         "type": "object"
       },
@@ -1182,7 +1427,8 @@
           "author": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/Author"
+                "$ref": "#/components/schemas/Author",
+                "description": "The git identity of a worker agent run (needed). A check run takes it too (optional), for the git identity of its `tenbox next`."
               },
               {
                 "type": "null"
@@ -1388,6 +1634,31 @@
         ],
         "type": "object"
       },
+      "NewWord": {
+        "properties": {
+          "meaning": {
+            "type": "string"
+          },
+          "word": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "word",
+          "meaning"
+        ],
+        "type": "object"
+      },
+      "NextStep": {
+        "enum": [
+          "worker",
+          "check",
+          "try",
+          "pr-worker",
+          "none"
+        ],
+        "type": "string"
+      },
       "NoteAdded": {
         "additionalProperties": {},
         "properties": {
@@ -1411,6 +1682,49 @@
           "task"
         ],
         "type": "object"
+      },
+      "OpenCard": {
+        "properties": {
+          "card": {
+            "type": "string"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "question": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "card",
+          "question",
+          "options"
+        ],
+        "type": "object"
+      },
+      "PassedGate": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/FoldedTask"
+          },
+          {
+            "properties": {
+              "warnings": {
+                "items": {
+                  "$ref": "#/components/schemas/GateGap"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "warnings"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "Phase": {
         "properties": {
@@ -1690,33 +2004,46 @@
         "type": "object"
       },
       "Problem": {
-        "properties": {
-          "code": {
-            "type": "string"
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/GateRefusal"
           },
-          "detail": {
-            "type": "string"
+          {
+            "$ref": "#/components/schemas/ScenarioRefusal"
           },
-          "status": {
-            "format": "int32",
-            "minimum": 0,
-            "type": "integer"
+          {
+            "$ref": "#/components/schemas/StartRefusal"
           },
-          "title": {
-            "type": "string"
-          },
-          "type": {
-            "type": "string"
+          {
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "detail": {
+                "type": "string"
+              },
+              "status": {
+                "format": "int32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "title",
+              "status",
+              "detail",
+              "code"
+            ],
+            "type": "object"
           }
-        },
-        "required": [
-          "type",
-          "title",
-          "status",
-          "detail",
-          "code"
-        ],
-        "type": "object"
+        ]
       },
       "Project": {
         "properties": {
@@ -1747,6 +2074,29 @@
           "ntfy_url"
         ],
         "type": "string"
+      },
+      "Proof": {
+        "properties": {
+          "behaviour": {
+            "type": "string"
+          },
+          "failure": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "test": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "behaviour",
+          "file",
+          "test",
+          "failure"
+        ],
+        "type": "object"
       },
       "ProofRecorded": {
         "additionalProperties": {},
@@ -2027,6 +2377,52 @@
           }
         ]
       },
+      "Review": {
+        "properties": {
+          "agent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            },
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewItem"
+            },
+            "type": "array"
+          },
+          "new_words": {
+            "items": {
+              "$ref": "#/components/schemas/NewWord"
+            },
+            "type": "array"
+          },
+          "sha": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "new_words",
+          "findings"
+        ],
+        "type": "object"
+      },
       "ReviewFinished": {
         "additionalProperties": {},
         "properties": {
@@ -2048,6 +2444,27 @@
         "required": [
           "project",
           "task"
+        ],
+        "type": "object"
+      },
+      "ReviewItem": {
+        "properties": {
+          "file": {
+            "type": "string"
+          },
+          "lines": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "reason"
         ],
         "type": "object"
       },
@@ -2237,6 +2654,80 @@
         ],
         "type": "object"
       },
+      "RuntimeFailure": {
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "sha": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sha",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "ScenarioRefusal": {
+        "properties": {
+          "scenario": {
+            "description": "Only with code scenario-without-records: the scenario of the report, 1 for the first",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "scenarios": {
+            "description": "Only with code unreported-scenarios: the scenarios without a report at the sha of the Try run",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "ScenarioReport": {
+        "properties": {
+          "errors": {
+            "description": "The errors of try.scenario_finished, then each ERROR and panic log line of the try.call_made events of its scenario since the last gate.passed, each once",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ok": {
+            "description": "True when errors is empty; Tenport sets it, not the ok of try.scenario_finished",
+            "type": "boolean"
+          },
+          "scenario": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sha": {
+            "type": "string"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "sha",
+          "scenario",
+          "ok",
+          "errors"
+        ],
+        "type": "object"
+      },
       "Secret": {
         "properties": {
           "changed": {
@@ -2301,6 +2792,79 @@
         ],
         "type": "object"
       },
+      "SinceGate": {
+        "properties": {
+          "full_check_since_gate": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LastCheck"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pull_request_since_gate": {
+            "type": "boolean"
+          },
+          "recorded_scenarios_since_gate": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "review_since_gate": {
+            "type": "boolean"
+          },
+          "runtime_failures_since_gate": {
+            "items": {
+              "$ref": "#/components/schemas/RuntimeFailure"
+            },
+            "type": "array"
+          },
+          "scenario_reports_since_gate": {
+            "items": {
+              "$ref": "#/components/schemas/ScenarioReport"
+            },
+            "type": "array"
+          },
+          "try_record_times_since_gate": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "try_runs_since_gate": {
+            "items": {
+              "$ref": "#/components/schemas/TryRun"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "try_runs_since_gate",
+          "scenario_reports_since_gate",
+          "try_record_times_since_gate",
+          "recorded_scenarios_since_gate",
+          "runtime_failures_since_gate",
+          "review_since_gate",
+          "pull_request_since_gate"
+        ],
+        "type": "object"
+      },
+      "StartRefusal": {
+        "properties": {
+          "branch": {
+            "description": "Only with code task-in-progress: the branch of the task in progress, when its task.started gave one",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "StoredEvent": {
         "allOf": [
           {
@@ -2363,6 +2927,14 @@
       },
       "Task": {
         "properties": {
+          "base": {
+            "description": "The base of the task in Tenport, from its last task.started that gave one; null when the task never started",
+            "example": "main",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "comments": {
             "items": {
               "$ref": "#/components/schemas/Comment"
@@ -2379,6 +2951,10 @@
             "example": "86c1abcde",
             "type": "string"
           },
+          "in_progress": {
+            "description": "True when the task has a task.started and no task.closed after it",
+            "type": "boolean"
+          },
           "runs_on": {
             "$ref": "#/components/schemas/RunsOn"
           },
@@ -2394,6 +2970,7 @@
           "title",
           "url",
           "runs_on",
+          "in_progress",
           "comments"
         ],
         "type": "object"
@@ -2488,6 +3065,142 @@
           "task"
         ],
         "type": "object"
+      },
+      "TaskState": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/SinceGate"
+          },
+          {
+            "properties": {
+              "base": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "cards": {
+                "items": {
+                  "$ref": "#/components/schemas/Card"
+                },
+                "type": "array"
+              },
+              "decisions": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "gates": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "intent": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Intent"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "last_check": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/LastCheck"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "last_fast_check": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/LastCheck"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "last_full_check": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/LastCheck"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "last_note": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "proofs": {
+                "items": {
+                  "$ref": "#/components/schemas/Proof"
+                },
+                "type": "array"
+              },
+              "reviews": {
+                "items": {
+                  "$ref": "#/components/schemas/Review"
+                },
+                "type": "array"
+              },
+              "running_sessions": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "runs_on": {
+                "$ref": "#/components/schemas/RunsOn"
+              },
+              "runtime_failures": {
+                "items": {
+                  "$ref": "#/components/schemas/RuntimeFailure"
+                },
+                "type": "array"
+              },
+              "try_record": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/TryRecord"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "try_runs": {
+                "items": {
+                  "$ref": "#/components/schemas/TryRun"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "decisions",
+              "proofs",
+              "try_runs",
+              "runtime_failures",
+              "reviews",
+              "gates",
+              "cards",
+              "running_sessions",
+              "runs_on"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "TasksEvent": {
         "oneOf": [
@@ -3330,6 +4043,35 @@
         ],
         "type": "object"
       },
+      "TryFailure": {
+        "oneOf": [
+          {
+            "properties": {
+              "errors": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "errors"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "reason"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "TryFinished": {
         "additionalProperties": {},
         "properties": {
@@ -3375,6 +4117,69 @@
         "required": [
           "project",
           "task"
+        ],
+        "type": "object"
+      },
+      "TryRecord": {
+        "oneOf": [
+          {
+            "properties": {
+              "none": {
+                "type": "boolean"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "none",
+              "reason"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "scenarios": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "scenarios"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "TryRun": {
+        "properties": {
+          "errors": {
+            "description": "The errors of try.finished, then the errors of the last try.scenario_finished of each scenario at its sha, each once",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ok": {
+            "description": "True when errors is empty; Tenport sets it, not the ok of try.finished",
+            "type": "boolean"
+          },
+          "sha": {
+            "type": "string"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "sha",
+          "ok",
+          "errors"
         ],
         "type": "object"
       },
@@ -3690,7 +4495,7 @@
                 }
               }
             },
-            "description": "An id came before with other content, or an event does not fit the state; nothing is stored"
+            "description": "An id came before with other content (code event-conflict), or an event does not fit the state (code event-refused), or a task.started of a task in progress (code task-in-progress, with the branch of the task), or a Try event breaks a Try rule: a try.scenario_finished whose scenario has no try.call_made, try.db_queried or try.logs_read since the last gate.passed (code scenario-without-records), a try.finished with a scenario that has no try.scenario_finished at its sha (code unreported-scenarios), or a second try.finished for one sha (code try-finished). The rules read the events before it in the same request too; nothing is stored"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -3720,7 +4525,7 @@
             }
           },
           {
-            "description": "The event: pull_request, check_run, check_suite, status and push change the pull requests Tenport opened; ping and other events are answered and ignored",
+            "description": "The event: pull_request, check_run, check_suite, status and push change the pull requests Tenport opened; issues closes the task of the issue; ping and other events are answered and ignored",
             "in": "header",
             "name": "X-GitHub-Event",
             "required": true,
@@ -3751,7 +4556,7 @@
         },
         "responses": {
           "204": {
-            "description": "The webhook is taken. Tenport reads the pull request, its CI and its mergeable from GitHub and writes, as the server, the pr.* events of what changed: pull_request (closed, synchronize, converted_to_draft, ready_for_review), check_run and check_suite (completed), status (not pending), and push to the base branch of open pull requests. A pull request that Tenport did not open, an action or event that Tenport does not use, and ping are answered with nothing written"
+            "description": "The webhook is taken. Tenport reads the pull request, its CI and its mergeable from GitHub and writes, as the server, the pr.* events of what changed: pull_request (closed, synchronize, converted_to_draft, ready_for_review), check_run and check_suite (completed), status (not pending), and push to the base branch of open pull requests. For issues (closed) in the repo of a project with a github tracker, it writes task.closed for the task of the issue, also when the task never started; a task that is closed already gets nothing. A pull request that Tenport did not open, an action or event that Tenport does not use, and ping are answered with nothing written"
           },
           "400": {
             "content": {
@@ -6024,6 +6829,194 @@
               }
             },
             "description": "The user is not a member of the project, or a run token reads the events of another task or project"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/tasks/{task}/gate": {
+      "post": {
+        "description": "The gate of the task at `head`, the HEAD of the task worktree, which the caller has pushed. Tenport folds the events of the task, as GET /tasks/{task}/state does, and checks the gaps of the gate. `intent` and `note` are warnings only",
+        "operationId": "pass_gate",
+        "parameters": [
+          {
+            "description": "The task id, such as TEN-301",
+            "in": "path",
+            "name": "task",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewGate"
+              }
+            }
+          },
+          "description": "`head` is the HEAD of the task worktree, `clean` whether it has no uncommitted change, `full_checks` whether the manifest has full checks",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PassedGate"
+                }
+              }
+            },
+            "description": "No gap but warnings: Tenport writes gate.passed with the sha `head` and answers the warnings and the fields of GET /tasks/{task}/state, with the new gate.passed in the fold"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not a task id, a project id or a commit sha"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The user is not a member of the project, or a run token passes the gate of another task or project"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "A gap that is not a warning is open (code gate-refused): `missing` lists the gaps, `unproved` the behaviours of the intent without a proof.recorded; nothing is written"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/tasks/{task}/state": {
+      "get": {
+        "description": "Tenport folds the events of the task, in the order it stored them, and answers what they say now. The caller gives the HEAD of the task worktree, whether the worktree is clean, and whether the manifest has full checks. An event without the fields of its type is left out of the fold",
+        "operationId": "fold_task",
+        "parameters": [
+          {
+            "description": "The task id, such as TEN-301",
+            "in": "path",
+            "name": "task",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "example": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+            "in": "query",
+            "name": "head",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "clean",
+            "required": true,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "full_checks",
+            "required": true,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FoldedTask"
+                }
+              }
+            },
+            "description": "`step` is the next step of the task: `worker`, `check`, `try`, `pr-worker` or `none`. `sha` is the sha of the last gate.passed for `check`, `try` and `pr-worker`, else null. `gaps` are what the gate still misses at `head`, in the order of the work. `card` is the open card: the last card.opened without a card.answered. `failed_full_check` is the red full check at the last gate, and `try_failure` the errors of a red Try run or the reason of a runtime.failed at the last gate; both only when the worktree is clean at the gate sha, else null. `state` is the fold of the events"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not a task id, a project id or a commit sha, or clean or full_checks is not true or false"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The user is not a member of the project, or a run token reads the state of another task or project"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
