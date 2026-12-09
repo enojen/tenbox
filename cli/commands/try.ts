@@ -22,6 +22,8 @@ import type { TaskId } from "../../domain/ids.ts";
 import { taskDirLink } from "../../domain/taskDirs.ts";
 import {
   bodyText,
+  errorsAndWarningsOfNoScenario,
+  errorsAndWarningsOfScenario,
   linesOfRequest,
   newRecords,
   SIDECAR_RECORD_KIND,
@@ -91,16 +93,21 @@ export async function showTry(id: TaskId): Promise<TryShowResult> {
   return { ok: true, task: id, scenarios, address, sidecar, database, guide };
 }
 
-async function sendNewRecords(gated: GatedTask): Promise<SidecarRecord[]> {
+interface TakenRecords {
+  taken: SidecarRecord[];
+  logLines: string[];
+}
+
+async function sendNewRecords(gated: GatedTask): Promise<TakenRecords> {
   const { task, target, state, taskWorktree } = gated;
   const taken = await tries.takeRecords(target);
   const fresh = newRecords(taken, state.tryRecordTimesSinceGate);
-  const logLines = await logLinesFor(target, fresh);
+  const logLines = await logLinesFor(target, taken);
   for (const record of fresh) {
     const body = recordEvent({ ...task, sha: target.sha, record, logLines });
     await events.save({ taskDir: taskDirLink(taskWorktree), body });
   }
-  return taken;
+  return { taken, logLines };
 }
 
 async function logLinesFor(target: TryTarget, records: SidecarRecord[]): Promise<string[]> {
@@ -185,19 +192,24 @@ export async function reportScenario(input: TryScenarioInput): Promise<RecordRes
   const gated = await getGatedTask(id);
   const { task, target, state } = gated;
   const text = writtenScenarioText(state, scenario);
-  const taken = await sendNewRecords(gated);
+  const { taken, logLines } = await sendNewRecords(gated);
   if (!hasRecords(state, taken, scenario)) throw scenarioWithoutRecordsError(scenario);
-  const ok = errors.length === 0;
-  const body = tryScenarioFinished({ ...task, sha: target.sha, scenario, text, ok, errors });
+  const logs = errorsAndWarningsOfScenario(taken, logLines, scenario);
+  const found = [...errors, ...logs.errors];
+  const ok = found.length === 0;
+  const { warnings } = logs;
+  const report = { ...task, sha: target.sha, scenario, text, ok, errors: found, warnings };
+  const body = tryScenarioFinished(report);
   const event = await events.save({ taskDir: taskDirLink(gated.taskWorktree), body });
   return { ok: true, task: id, event };
 }
 
-async function recordWholeLog(gated: GatedTask): Promise<void> {
+async function recordWholeLog(gated: GatedTask): Promise<string[]> {
   const { task, target, taskWorktree } = gated;
   const lines = await tries.readLogs({ target, since: undefined });
   const body = tryLogsRead({ ...task, sha: target.sha, since: null, lines, scenario: null });
   await events.save({ taskDir: taskDirLink(taskWorktree), body });
+  return lines;
 }
 
 export async function finishTry(input: TryDoneInput): Promise<NextResult> {
@@ -208,10 +220,13 @@ export async function finishTry(input: TryDoneInput): Promise<NextResult> {
   if (!ran) {
     const outcome = scenarioOutcome(state, target.sha);
     if (outcome.unreported.length > 0) throw unreportedScenariosError(outcome.unreported);
-    await sendNewRecords(gated);
-    await recordWholeLog(gated);
-    const found = [...outcome.errors, ...errors];
-    const body = tryFinished({ ...task, sha: target.sha, ok: found.length === 0, errors: found });
+    const { taken } = await sendNewRecords(gated);
+    const lines = await recordWholeLog(gated);
+    const logs = errorsAndWarningsOfNoScenario(taken, lines);
+    const found = [...outcome.errors, ...errors, ...logs.errors];
+    const warnings = [...outcome.warnings, ...logs.warnings];
+    const run = { ...task, sha: target.sha, ok: found.length === 0, errors: found, warnings };
+    const body = tryFinished(run);
     await events.save({ taskDir: taskDirLink(taskWorktree), body });
   }
   await tries.stopRuntime(target);

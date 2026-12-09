@@ -117,3 +117,90 @@ export function newRecords(records: SidecarRecord[], sentTimes: string[]): Sidec
   const sent = new Set(sentTimes);
   return records.filter((record) => !sent.has(record.started_at));
 }
+
+export interface ErrorsAndWarnings {
+  errors: string[];
+  warnings: string[];
+}
+
+interface CallOfLines {
+  method: string;
+  path: string;
+}
+
+const LOG_LEVEL = { error: "ERROR", warn: "WARN" } as const;
+const PANIC_MARK = "panicked at";
+
+const LevelLogLineSchema = z.object({
+  level: z.string(),
+  fields: z.object({ message: z.string().exactOptional() }).exactOptional(),
+});
+
+function joinErrorsAndWarnings(parts: ErrorsAndWarnings[]): ErrorsAndWarnings {
+  return {
+    errors: parts.flatMap((part) => part.errors),
+    warnings: parts.flatMap((part) => part.warnings),
+  };
+}
+
+export function errorsAndWarningsOf(lines: string[], call?: CallOfLines): ErrorsAndWarnings {
+  const where = call === undefined ? "" : ` in ${call.method} ${call.path}`;
+  const found: ErrorsAndWarnings = { errors: [], warnings: [] };
+  for (const line of lines) addLogLine(found, line, where);
+  return found;
+}
+
+function addLogLine(found: ErrorsAndWarnings, line: string, where: string): void {
+  if (line.includes(PANIC_MARK)) {
+    found.errors.push(`panic: ${line}`);
+    return;
+  }
+  const checked = jsons.check(LevelLogLineSchema, line);
+  if (!checked.ok) return;
+  const { level, fields } = checked.value;
+  const text = `log ${level}${where}: ${fields?.message ?? line}`;
+  if (level === LOG_LEVEL.error) found.errors.push(text);
+  if (level === LOG_LEVEL.warn) found.warnings.push(text);
+}
+
+type CallRecord = Extract<SidecarRecord, { kind: typeof SIDECAR_RECORD_KIND.call }>;
+
+interface TiedCall extends CallRecord {
+  request_id: string;
+}
+
+function tiedCalls(records: SidecarRecord[]): TiedCall[] {
+  return records.filter(
+    (record): record is TiedCall =>
+      record.kind === SIDECAR_RECORD_KIND.call && record.request_id !== undefined,
+  );
+}
+
+function errorsAndWarningsOfCalls(calls: TiedCall[], lines: string[]): ErrorsAndWarnings {
+  return joinErrorsAndWarnings(
+    calls.map((call) => errorsAndWarningsOf(linesOfRequest(lines, call.request_id), call)),
+  );
+}
+
+export function errorsAndWarningsOfScenario(
+  records: SidecarRecord[],
+  lines: string[],
+  scenario: number,
+): ErrorsAndWarnings {
+  const calls = tiedCalls(records).filter((call) => call.scenario === scenario);
+  return errorsAndWarningsOfCalls(calls, lines);
+}
+
+export function errorsAndWarningsOfNoScenario(
+  records: SidecarRecord[],
+  lines: string[],
+): ErrorsAndWarnings {
+  const calls = tiedCalls(records);
+  const known = new Set(calls.map((call) => call.request_id));
+  const unstarted = calls.filter((call) => call.scenario === null);
+  const untied = lines.filter((line) => !known.has(requestIdOfLine(line) ?? ""));
+  return joinErrorsAndWarnings([
+    errorsAndWarningsOfCalls(unstarted, lines),
+    errorsAndWarningsOf(untied),
+  ]);
+}

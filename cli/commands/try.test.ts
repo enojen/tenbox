@@ -862,3 +862,109 @@ test("try scenario when the try sidecar does not answer is try-records and write
   const types = await eventTypes();
   expect(types).not.toContain("try.scenario_finished");
 });
+
+const STARTED_LATER = "2026-12-08T11:54:49Z";
+
+function logLine(level: string, message: string, requestId?: string): string {
+  const span = requestId === undefined ? {} : { span: { request_id: requestId } };
+  return JSON.stringify({ level, fields: { message }, ...span });
+}
+
+test("try scenario adds the ERROR lines of its own calls to its errors and their WARN lines to its warnings", async () => {
+  await setup();
+  await writeGatedState();
+  fakeSidecar({
+    records: [
+      callRecord({ request_id: "r-1" }),
+      callRecord({ request_id: "r-2", scenario: 2, started_at: STARTED_LATER }),
+    ],
+    logs: [
+      logLine("ERROR", "insert failed", "r-1"),
+      logLine("WARN", "slow", "r-1"),
+      logLine("INFO", "request", "r-1"),
+      logLine("ERROR", "of scenario 2", "r-2"),
+    ].join("\n"),
+  });
+
+  const run = await tenbox(["try", "scenario", "T-1", "1"], taskWorktree);
+
+  expect(run.json).toMatchObject({
+    event: {
+      scenario: 1,
+      ok: false,
+      errors: ["log ERROR in POST /items: insert failed"],
+      warnings: ["log WARN in POST /items: slow"],
+    },
+  });
+});
+
+test("try scenario keeps the errors of the try agent before the log errors", async () => {
+  await setup();
+  await writeGatedState();
+  fakeSidecar({
+    records: [callRecord({ request_id: "r-1" })],
+    logs: logLine("ERROR", "insert failed", "r-1"),
+  });
+
+  const run = await tenbox(["try", "scenario", "T-1", "1", "--error", "gives 500"], taskWorktree);
+
+  expect(run.json).toMatchObject({
+    event: { errors: ["gives 500", "log ERROR in POST /items: insert failed"], warnings: [] },
+  });
+});
+
+test("try done adds the log lines of no reported scenario to try.finished, and the warnings of the reports", async () => {
+  await setup();
+  const sha = await writeGatedState();
+  const panic = "thread 'tokio-runtime-worker' panicked at src/runs.rs:42:5:";
+  fakeSidecar({
+    records: [
+      callRecord({ request_id: "r-1" }),
+      callRecord({ request_id: "r-2", scenario: 2, started_at: STARTED_LATER }),
+      callRecord({ request_id: "r-0", scenario: null, started_at: "2026-12-08T11:54:40Z" }),
+    ],
+    logs: [
+      logLine("WARN", "slow", "r-1"),
+      logLine("ERROR", "before the start", "r-0"),
+      logLine("WARN", "buildkit is not ready"),
+      logLine("ERROR", "not through the sidecar", "r-9"),
+      panic,
+    ].join("\n"),
+  });
+  const claude = await makeFakeClaude(project.root);
+  await tenbox(["try", "scenario", "T-1", "1"], taskWorktree);
+  await tenbox(["try", "scenario", "T-1", "2"], taskWorktree);
+
+  await tenbox(["try", "done", "T-1"], taskWorktree, claude.env);
+
+  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
+  expect(logged.filter((event) => event?.type === "try.finished")).toMatchObject([
+    {
+      sha,
+      ok: false,
+      errors: [
+        "log ERROR in POST /items: before the start",
+        "log ERROR: not through the sidecar",
+        `panic: ${panic}`,
+      ],
+      warnings: [
+        "scenario 1 (s1): log WARN in POST /items: slow",
+        "log WARN: buildkit is not ready",
+      ],
+    },
+  ]);
+});
+
+test("try done with only WARN lines is green and keeps them as warnings", async () => {
+  await setup();
+  await writeTryState();
+  fakeSidecar({ logs: logLine("WARN", "buildkit is not ready") });
+  const claude = await makeFakeClaude(project.root);
+
+  await tenbox(["try", "done", "T-1"], taskWorktree, claude.env);
+
+  const logged = await readEventLog(path.join(taskWorktree, ".tenbox"));
+  expect(logged.filter((event) => event?.type === "try.finished")).toMatchObject([
+    { ok: true, errors: [], warnings: ["log WARN: buildkit is not ready"] },
+  ]);
+});
