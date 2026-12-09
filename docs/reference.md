@@ -300,7 +300,7 @@ try:                             # optional: what the try agent may read
 
 **Tenport events.** Tenbox writes these events of a task, each `{ id, at, type, project, task,
 ... }`, `id` a UUID v7, `at` the time, `project` the project id of `tenbox.yaml`:
-`task.started` from `tenbox start`, with `branch` and `base`, and `runs_on` `cluster` for `tenbox start --cluster` (a task with no `runs_on` runs on the user's computer, as `local`); `check.finished` from `tenbox
+`task.started` from `tenbox start`, with `branch` and `base`, the `title` and `url` of the task as `GET /tasks/{task}` gives them (a field with no value is left out; Tenport writes them only into a new task row, so a second `task.started` of a task that has a row does not change its title), and `runs_on` `cluster` for `tenbox start --cluster` (a task with no `runs_on` runs on the user's computer, as `local`); `check.finished` from `tenbox
 check`, with `sha` (the full `HEAD` of the task worktree), `tier` (`fast` or `full`), `ok` and
 `summary` (the same text as in the check's output); `task.closed` from `tenbox close`, as its
 last step; `session.started` from `tenbox hook session-start`; `session.stopped` `{ session, reason }` from `tenbox hook session-end`; `review.finished` `{ items, new_words,

@@ -44,6 +44,8 @@ interface TaskStartedBody {
   branch: string;
   base: string;
   runs_on?: RunsOn;
+  title?: string;
+  url?: string;
 }
 
 interface TaskClosedBody {
@@ -355,9 +357,14 @@ export type ExpiredCard = Omit<CardExpiredBody, "type">;
 export type FinishedReview = Omit<ReviewFinishedBody, "type">;
 
 export function taskStarted(started: StartedTask): TenportEventBody {
-  const { project, task, branch, base, runs_on } = started;
+  const { project, task, branch, base, runs_on, title, url } = started;
   const body: TaskStartedBody = { type: TENPORT_EVENT.taskStarted, project, task, branch, base };
-  return runs_on === undefined ? body : { ...body, runs_on };
+  return {
+    ...body,
+    ...(runs_on === undefined ? {} : { runs_on }),
+    ...(title ? { title } : {}),
+    ...(url ? { url } : {}),
+  };
 }
 
 export function taskClosed(closed: ClosedTask): TenportEventBody {
@@ -594,6 +601,8 @@ const SingleShapeEventSchema = z.discriminatedUnion("type", [
     branch: z.string(),
     base: z.string(),
     runs_on: z.enum(RUNS_ON).exactOptional(),
+    title: z.string().exactOptional(),
+    url: z.string().exactOptional(),
   }),
   z.object({ ...TaskEventFields, type: z.literal(TENPORT_EVENT.taskClosed) }),
   z.object({
