@@ -16,7 +16,7 @@ import { tries } from "../application/tries.ts";
 import { worktrees } from "../application/worktrees/index.ts";
 import { env } from "../infra/env.ts";
 import { files } from "../infra/files.ts";
-import { GH_STATE, gh } from "../infra/gh.ts";
+import { GH_STATE, gh, type PullRequestView } from "../infra/gh.ts";
 import { git } from "../infra/git.ts";
 import { log } from "../infra/log.ts";
 import {
@@ -53,13 +53,15 @@ export async function closeTask(input: CloseInput): Promise<CloseResult> {
   const projectId = manifest.id;
   const { base } = manifest;
   const closeTarget = { mainDir: project.mainDir, taskWorktree, branch, base };
+  const hasLocalBranch = await git.branchExists(project.mainDir, branch);
   const mergedOnGithub = await assertSafe(closeTarget, force);
+  const removeRemote = mergedOnGithub || (force && !hasLocalBranch);
   const pull = await pullBase(closeTarget, mergedOnGithub);
   const session = await stopSessions({ dir: taskWorktree });
   const trySession = await stopTrySessions(projectId, id);
   if (projectId !== undefined) await saveStopped({ project: projectId, task: id }, session.ids);
   const removed = await worktrees.remove({ project, taskWorktree, branch });
-  const remote = await removeRemoteBranch(closeTarget, mergedOnGithub);
+  const remote = await removeRemoteBranch(closeTarget, removeRemote);
   if (projectId !== undefined) await saveClosed(projectId, id);
   return {
     ok: true,
@@ -157,10 +159,7 @@ async function findMerge(target: CloseTarget): Promise<Merge> {
   await fastForwardBranch(target);
   const head = await git.findCommit(mainDir, `refs/heads/${branch}`);
   const pullRequest = await gh.findPullRequest(mainDir, branch);
-  if (head === null)
-    return pullRequest?.state === GH_STATE.merged
-      ? githubMerge(pullRequest.mergeCommit?.oid)
-      : MERGED_IN_GIT;
+  if (head === null) return findMergeWithoutLocalBranch(target, pullRequest);
   if (pullRequest !== null && gh.isMergedAt(pullRequest, head))
     return githubMerge(pullRequest.mergeCommit?.oid);
   if (pullRequest === null) {
@@ -171,6 +170,19 @@ async function findMerge(target: CloseTarget): Promise<Merge> {
   if (notInBase !== null) return UNMERGED;
   if (pullRequest?.state === GH_STATE.merged) return githubMerge(pullRequest.mergeCommit?.oid);
   return MERGED_IN_GIT;
+}
+
+async function findMergeWithoutLocalBranch(
+  target: CloseTarget,
+  pullRequest: PullRequestView | null,
+): Promise<Merge> {
+  const { mainDir, branch, base } = target;
+  if (pullRequest?.state === GH_STATE.merged) return githubMerge(pullRequest.mergeCommit?.oid);
+  const onOrigin = await git.remoteBranchExists(mainDir, branch).catch(() => false);
+  if (!onOrigin) return MERGED_IN_GIT;
+  const remoteHead = await git.findCommit(mainDir, `refs/remotes/origin/${branch}`);
+  const notInBase = await headNotInBase(mainDir, remoteHead, `origin/${base}`);
+  return notInBase === null ? MERGED_IN_GIT : UNMERGED;
 }
 
 function githubMerge(sha: string | undefined): Merge {
@@ -208,10 +220,10 @@ async function pullBase(target: CloseTarget, mergedOnGithub: boolean): Promise<P
 
 async function removeRemoteBranch(
   target: CloseTarget,
-  mergedOnGithub: boolean,
+  removeRemote: boolean,
 ): Promise<RemoteBranchState> {
   const { mainDir, branch } = target;
-  if (!mergedOnGithub) return REMOTE_BRANCH_STATE.skipped;
+  if (!removeRemote) return REMOTE_BRANCH_STATE.skipped;
   try {
     const exists = await git.remoteBranchExists(mainDir, branch);
     if (!exists) return REMOTE_BRANCH_STATE.skipped;

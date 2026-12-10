@@ -18,7 +18,7 @@ const PullRequestViewSchema = z.object({
   headRefOid: z.string(),
   mergeCommit: z.object({ oid: z.string() }).nullish(),
 });
-type PullRequestView = z.infer<typeof PullRequestViewSchema>;
+export type PullRequestView = z.infer<typeof PullRequestViewSchema>;
 
 function isMergedAt(pullRequest: PullRequestView, head: string): boolean {
   return pullRequest.state === GH_STATE.merged && pullRequest.headRefOid === head;
