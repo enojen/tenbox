@@ -440,6 +440,45 @@ describe("tenbox close", () => {
       expect(heads).not.toContain("feat/T-1");
     });
 
+    async function closedOnGithubWithoutLocalBranch(): Promise<string> {
+      await commitOn(taskWorktree, "b.txt");
+      const head = await git.run(["rev-parse", "HEAD"], taskWorktree);
+      fakeTool("gh", ghSays("CLOSED", head));
+      const origin = await addOrigin();
+      await git.run(["worktree", "remove", "--force", taskWorktree], project.mainDir);
+      await git.run(["branch", "-D", "feat/T-1"], project.mainDir);
+      return origin;
+    }
+
+    test("a task with no local branch and an unmerged remote branch is refused", async () => {
+      await setup();
+      const origin = await closedOnGithubWithoutLocalBranch();
+      const run = await closeT1();
+      const heads = await remoteHeads(origin);
+      expect([run.exitCode, run.json.ok]).toEqual([1, false]);
+      expect(run.json).toMatchObject({ code: "unmerged" });
+      expect(heads).toContain("feat/T-1");
+    });
+
+    test("--force on a task with no local branch deletes the unmerged remote branch", async () => {
+      await setup();
+      const origin = await closedOnGithubWithoutLocalBranch();
+      const run = await closeT1("--force");
+      const heads = await remoteHeads(origin);
+      expect(run.json).toMatchObject({ ok: true, remote_branch: { state: "deleted" } });
+      expect(heads).not.toContain("feat/T-1");
+    });
+
+    test("--force on a task with a local branch keeps the remote branch", async () => {
+      await setup();
+      await commitOn(taskWorktree, "b.txt");
+      const origin = await addOrigin();
+      const run = await closeT1("--force");
+      const heads = await remoteHeads(origin);
+      expect(run.json).toMatchObject({ ok: true, remote_branch: { state: "skipped" } });
+      expect(heads).toContain("feat/T-1");
+    });
+
     test("a remote branch that is already gone is skipped", async () => {
       await setup();
       const origin = await mergedOnGithub();
