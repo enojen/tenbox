@@ -19,11 +19,11 @@ import {
   type OpenedLane,
   openPhase,
   type PlannedPhase,
-  type SkippedPhase,
   phaseFinished,
-  phaseSkipped,
   phasePlanned,
+  phaseSkipped,
   phaseStarted,
+  type SkippedPhase,
   taskAdded,
   type WrittenHandoff,
 } from "../../domain/lanes.ts";
