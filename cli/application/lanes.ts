@@ -10,6 +10,7 @@ import {
   type LaneClone,
   type LaneEvent,
   type LaneEventBody,
+  type LaneSummary,
   laneCloneDir,
   laneDir,
   laneOpened,
@@ -35,6 +36,7 @@ import { tenport } from "../infra/tenport.ts";
 export const lanes = {
   open,
   get,
+  list,
   ensureClones,
   planPhase,
   startPhase,
@@ -49,6 +51,10 @@ async function open(opened: OpenedLane): Promise<string> {
   const dir = laneDir(env().tenboxHome, opened);
   await files.mkdir(dir);
   return dir;
+}
+
+async function list(organization: string): Promise<LaneSummary[]> {
+  return await tenport.listLanes(organization);
 }
 
 async function get(lane: EventLane): Promise<FoldedLane> {

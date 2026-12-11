@@ -161,6 +161,24 @@ export const LaneSchema = z.looseObject({
 
 export type Lane = z.infer<typeof LaneSchema>;
 
+const PhaseSummarySchema = z.looseObject({
+  phase: z.number(),
+  name: z.string(),
+  state: z.enum(PHASE_STATE),
+});
+
+const LaneSummarySchema = z.looseObject({
+  lane: z.string(),
+  goal: z.string(),
+  opened_at: z.iso.datetime({ offset: true }),
+  last_event_at: z.iso.datetime({ offset: true }),
+  phases: z.array(PhaseSummarySchema),
+});
+
+export const LaneSummariesSchema = z.array(LaneSummarySchema);
+
+export type LaneSummary = z.infer<typeof LaneSummarySchema>;
+
 export type LaneTask = z.infer<typeof LaneTaskSchema>;
 
 export type Phase = z.infer<typeof PhaseSchema>;

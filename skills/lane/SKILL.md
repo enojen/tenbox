@@ -2,7 +2,7 @@
 name: lane
 description: Lead one Tenbox lane, a long piece of work in phases and tasks, from its lane session. Use when a session starts with /tenbox:lane <lane>, or when the user asks where a lane stands, to plan its phases or to add its tasks.
 argument-hint: <lane>
-allowed-tools: Bash(tenbox help *) Bash(tenbox lane show *)
+allowed-tools: Bash(tenbox help *) Bash(tenbox lane show *) Bash(tenbox lane list *)
 ---
 
 # The lane session
@@ -43,6 +43,10 @@ questions. Ask the open questions before you work on what depends on them.
   --evidence E`.
 - Ask the user for each decision that is costly to undo or that belongs to the product. Take
   the other choices alone, and tell the user each one with the alternative you did not take.
+
+- When the user asks which lanes there are, run `tenbox lane list`. It prints every lane of the
+  organization with its goal, the time of its last event and its phases; the folders of the
+  lane dir show only the lanes started on this computer.
 
 ## The lane clones
 

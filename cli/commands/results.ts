@@ -7,7 +7,13 @@ import type {
   OpenCard,
   TenportEvent,
 } from "../../domain/events.ts";
-import type { FoldedLane, Handoff, LaneClone, PhaseState } from "../../domain/lanes.ts";
+import type {
+  FoldedLane,
+  Handoff,
+  LaneClone,
+  LaneSummary,
+  PhaseState,
+} from "../../domain/lanes.ts";
 import type { TryDatabase } from "../../domain/manifests.ts";
 import type { SessionStartInfo, SessionStopState } from "../application/sessions.ts";
 import type { SetupResult } from "../application/setups.ts";
@@ -228,6 +234,12 @@ export interface LaneOpenResult {
   lane: string;
   goal: string;
   lane_dir: string;
+}
+
+export interface LaneListResult {
+  ok: true;
+  organization: string;
+  lanes: LaneSummary[];
 }
 
 export interface LaneStartResult {
