@@ -5,7 +5,7 @@ import { organizations } from "../application/organizations.ts";
 import { sessions } from "../application/sessions.ts";
 import type { ClaudeStart } from "../infra/claude/background.ts";
 import { env } from "../infra/env.ts";
-import type { LaneOpenResult, LaneShowResult, LaneStartResult } from "./results.ts";
+import type { LaneListResult, LaneOpenResult, LaneShowResult, LaneStartResult } from "./results.ts";
 
 export interface LaneInput {
   lane: LaneId;
@@ -21,6 +21,12 @@ export async function openLane(input: LaneOpenInput): Promise<LaneOpenResult> {
   const organization = await organizations.get(input.organization);
   const dir = await lanes.open({ organization, lane, goal });
   return { ok: true, organization, lane, goal, lane_dir: dir };
+}
+
+export async function listLanes(organizationOption: string | null): Promise<LaneListResult> {
+  const organization = await organizations.get(organizationOption);
+  const found = await lanes.list(organization);
+  return { ok: true, organization, lanes: found };
 }
 
 export async function showLane(input: LaneInput): Promise<LaneShowResult> {

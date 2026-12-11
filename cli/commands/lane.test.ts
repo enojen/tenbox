@@ -623,3 +623,56 @@ describe("a lane session ends", () => {
     expect(laneEntries).toEqual(["demo"]);
   });
 });
+
+describe("tenbox lane list", () => {
+  test("prints each lane of the organization with its goal, last event and phases", async () => {
+    await openLane();
+    await planPhase("Events");
+    await planPhase("Lanes");
+    await tenbox(["lane", "open", "second-lane", "--goal", "Second goal"], cwd);
+    const run = await tenbox(["lane", "list"], cwd);
+    expect(run.json).toMatchObject({
+      ok: true,
+      organization: ORGANIZATION,
+      lanes: [
+        {
+          lane: LANE,
+          goal: "Tenbox gets thin",
+          opened_at: "2026-12-08T09:00:00Z",
+          phases: [
+            { phase: 1, name: "Events", state: "planned" },
+            { phase: 2, name: "Lanes", state: "planned" },
+          ],
+        },
+        { lane: "second-lane", goal: "Second goal", phases: [] },
+      ],
+    });
+    expect(run.json).toMatchObject({
+      lanes: [{ last_event_at: expect.any(String) }, { last_event_at: expect.any(String) }],
+    });
+  });
+
+  test("a lane with a skipped phase is listed", async () => {
+    tenport.lanes.lanes.push({
+      organization: ORGANIZATION,
+      id: LANE,
+      goal: "Tenbox gets thin",
+      opened_at: "2026-12-08T09:00:00Z",
+      phases: [
+        { phase: 1, name: "Old", done_when: "d", state: "skipped", evidence: null, tasks: [] },
+      ],
+    });
+    const run = await tenbox(["lane", "list"], cwd);
+    expect(run.json).toMatchObject({
+      ok: true,
+      lanes: [{ lane: LANE, phases: [{ phase: 1, name: "Old", state: "skipped" }] }],
+    });
+  });
+
+  test("a lane of another organization is not listed", async () => {
+    await openLane();
+    tenport.lanes.organizations.push({ id: OTHER_ORGANIZATION, name: "other", role: "member" });
+    const run = await tenbox(["lane", "list", "--organization", OTHER_ORGANIZATION], cwd);
+    expect(run.json).toEqual({ ok: true, organization: OTHER_ORGANIZATION, lanes: [] });
+  });
+});

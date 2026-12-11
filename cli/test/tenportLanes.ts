@@ -86,6 +86,7 @@ export function answerLanes(fake: FakeLanes, request: LaneRequest): Response | n
   if (method === "GET" && path === "/projects") return Response.json(projects());
   if (method === "POST" && path === "/tasks") return createTask(fake);
   if (isLaneEventsRequest(request)) return recordLaneEvents(fake, request.body);
+  if (method === "GET" && path === "/lanes") return listLanes(fake, request);
   if (method === "GET" && path.startsWith("/lanes/")) return readLane(fake, request);
   return null;
 }
@@ -212,6 +213,26 @@ function readLane(fake: FakeLanes, request: LaneRequest): Response {
   if (lane === undefined) return new Response(null, { status: HTTP_NOT_FOUND });
   if (rest === "events") return Response.json(laneEvents(fake, lane), { status: HTTP_OK });
   return Response.json(lane);
+}
+
+function listLanes(fake: FakeLanes, request: LaneRequest): Response {
+  const organization = new URLSearchParams(request.query).get("organization");
+  const summaries = fake.lanes
+    .filter((lane) => lane.organization === organization)
+    .map((lane) => ({
+      lane: lane.id,
+      goal: lane.goal,
+      opened_at: lane.opened_at,
+      last_event_at: lastEventAt(fake, lane),
+      phases: lane.phases.map((one) => ({ phase: one.phase, name: one.name, state: one.state })),
+    }));
+  return Response.json(summaries);
+}
+
+function lastEventAt(fake: FakeLanes, lane: FakeLane): string {
+  const last = laneEvents(fake, lane).at(-1);
+  const at = objects.isRecord(last) ? last.at : undefined;
+  return typeof at === "string" ? at : lane.opened_at;
 }
 
 function laneEvents(fake: FakeLanes, lane: FakeLane): unknown[] {

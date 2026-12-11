@@ -25,6 +25,8 @@ import {
   type Lane,
   type LaneEvent,
   LaneSchema,
+  LaneSummariesSchema,
+  type LaneSummary,
   type StoredLaneEvent,
   StoredLaneEventsSchema,
 } from "../../domain/lanes.ts";
@@ -123,6 +125,7 @@ export const tenport = {
   createTask,
   sendLaneEvents,
   getLane,
+  listLanes,
   listLaneEvents,
 };
 
@@ -232,6 +235,11 @@ async function sendLaneEvents(events: LaneEvent[]): Promise<void> {
 async function getLane(lane: EventLane): Promise<Lane> {
   const query = new URLSearchParams({ organization: lane.organization });
   return await api().get(`${lanePath(lane)}?${query}`, LaneSchema);
+}
+
+async function listLanes(organization: string): Promise<LaneSummary[]> {
+  const query = new URLSearchParams({ organization });
+  return await api().get(`lanes?${query}`, LaneSummariesSchema);
 }
 
 async function listLaneEvents(page: LaneEventsPage): Promise<StoredLaneEvent[]> {

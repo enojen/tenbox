@@ -226,6 +226,7 @@ start <lane>    makes the lane dir when it is missing, clones the repo of each p
                 with the prompt /tenbox:lane <lane>; a background session in the lane dir is
                 kept (exists), so the same command continues a lane after a handoff
 show <lane>     reads GET /lanes/<lane> and the lane events
+list            reads GET /lanes: every lane of the organization, with no lane argument
 
 Flags:
   --goal G          the goal of the lane (open)
@@ -238,11 +239,14 @@ Output: open { ok, organization, lane, goal, lane_dir }
   show { ok, organization, lane, goal, opened_at, phases, handoff }: each phase is
   { phase, name, done_when, state, evidence, tasks }, each task { project, task, state };
   handoff is the last one, or null.
+  list { ok, organization, lanes }: each lane is { lane, goal, opened_at, last_event_at, phases },
+  the newest opened first, each phase { phase, name, state }; no tasks and no handoff.
 
 Example:
   tenbox lane open thin-tenbox --goal "Tenbox gets thin: the tracker moves to Tenport"
   tenbox lane start thin-tenbox
-  tenbox lane show thin-tenbox`,
+  tenbox lane show thin-tenbox
+  tenbox lane list`,
 
   phase: `Plans, starts, finishes or skips a phase of a lane. A phase is one part of a lane, in order.
 
