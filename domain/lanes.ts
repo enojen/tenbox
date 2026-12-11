@@ -256,7 +256,7 @@ const ENDED_SESSION_EVENT_TYPES: string[] = [
   LANE_EVENT.taskAdded,
 ];
 
-export function eventsAfterLastHandoff(events: StoredLaneEvent[]): StoredLaneEvent[] {
+function eventsAfterLastHandoff(events: StoredLaneEvent[]): StoredLaneEvent[] {
   const lastIndex = events.findLastIndex((event) => event.type === LANE_EVENT.handoffWritten);
   return events
     .slice(lastIndex + 1)
