@@ -25,7 +25,8 @@ export async function openLane(input: LaneOpenInput): Promise<LaneOpenResult> {
 
 export async function listLanes(organizationOption: string | null): Promise<LaneListResult> {
   const organization = await organizations.get(organizationOption);
-  return { ok: true, organization, lanes: await lanes.list(organization) };
+  const found = await lanes.list(organization);
+  return { ok: true, organization, lanes: found };
 }
 
 export async function showLane(input: LaneInput): Promise<LaneShowResult> {

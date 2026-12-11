@@ -215,14 +215,15 @@ function listLanes(fake: FakeLanes, request: LaneRequest): Response {
       goal: lane.goal,
       opened_at: lane.opened_at,
       last_event_at: lastEventAt(fake, lane),
-      phases: lane.phases.map(({ phase, name, state }) => ({ phase, name, state })),
+      phases: lane.phases.map((one) => ({ phase: one.phase, name: one.name, state: one.state })),
     }));
   return Response.json(summaries);
 }
 
 function lastEventAt(fake: FakeLanes, lane: FakeLane): string {
   const last = laneEvents(fake, lane).at(-1);
-  return typeof last?.at === "string" ? last.at : lane.opened_at;
+  const at = objects.isRecord(last) ? last.at : undefined;
+  return typeof at === "string" ? at : lane.opened_at;
 }
 
 function laneEvents(fake: FakeLanes, lane: FakeLane): unknown[] {

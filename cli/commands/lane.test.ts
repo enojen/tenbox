@@ -610,8 +610,9 @@ describe("tenbox lane list", () => {
         { lane: "second-lane", goal: "Second goal", phases: [] },
       ],
     });
-    const lanes = (run.json as { lanes: { last_event_at: string }[] }).lanes;
-    expect(lanes.map((one) => typeof one.last_event_at)).toEqual(["string", "string"]);
+    expect(run.json).toMatchObject({
+      lanes: [{ last_event_at: expect.any(String) }, { last_event_at: expect.any(String) }],
+    });
   });
 
   test("a lane of another organization is not listed", async () => {
