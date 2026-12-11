@@ -244,25 +244,29 @@ Example:
   tenbox lane start thin-tenbox
   tenbox lane show thin-tenbox`,
 
-  phase: `Plans, starts or finishes a phase of a lane. A phase is one part of a lane, in order.
+  phase: `Plans, starts, finishes or skips a phase of a lane. A phase is one part of a lane, in order.
 
 plan <lane>            adds the next phase: lane.phase_planned with the next number
 start <lane> <phase>   lane.phase_started; Tenport refuses a phase that is not planned
 finish <lane> <phase>  lane.phase_finished; Tenport refuses a phase that is not started, or
                        one with a task that is not closed
+skip <lane> <phase>    lane.phase_skipped; a phase that is not needed, with the reason; Tenport
+                       refuses a phase that is finished
 
 Flags:
   --name N          the name of the phase (plan)
   --done-when D     when the phase is done (plan)
   --evidence E      what shows that the phase is done (finish)
+  --reason R        why the phase is not needed (skip)
   --organization O  the organization of the lane; needed when you are in more than one
 
-Output: plan { ok, lane, phase, name, done_when }; start and finish { ok, lane, phase, state }
+Output: plan { ok, lane, phase, name, done_when }; start, finish and skip { ok, lane, phase, state }
   A refusal of Tenport is the error code http with its reason.
 
 Example:
   tenbox phase plan thin-tenbox --name "Delete the old flow" --done-when "No old command is left"
-  tenbox phase finish thin-tenbox 1 --evidence "PR #12 is merged"`,
+  tenbox phase finish thin-tenbox 1 --evidence "PR #12 is merged"
+  tenbox phase skip thin-tenbox 2 --reason "The work moved to another lane"`,
 
   handoff: `Writes the handoff of the lane of the current directory, the lane dir: what the session did and
 what comes next, for the session that continues. The lane dir names the organization and the

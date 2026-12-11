@@ -345,9 +345,10 @@ function taskLine(task: LaneTask): string {
 
 function phaseLines(phase: Phase): string[] {
   const evidence = phase.evidence === null ? "" : ` Evidence: ${phase.evidence}`;
+  const skipped = phase.skip_reason ? ` Skipped: ${phase.skip_reason}` : "";
   const tasks = phase.tasks.map(taskLine);
   return [
-    `${phase.phase}. ${phase.name} (${phase.state}): done when ${phase.done_when}${evidence}`,
+    `${phase.phase}. ${phase.name} (${phase.state}): done when ${phase.done_when}${evidence}${skipped}`,
     `   Tasks: ${tasks.length === 0 ? "none" : tasks.join(", ")}`,
   ];
 }

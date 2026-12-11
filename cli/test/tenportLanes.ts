@@ -27,6 +27,7 @@ interface FakePhase {
   done_when: string;
   state: string;
   evidence: string | null;
+  skip_reason?: string;
   tasks: FakeLaneTask[];
 }
 
@@ -142,6 +143,7 @@ function applyToLane(lane: FakeLane, event: Record<string, unknown>): string | n
   if (event.type === "lane.phase_started")
     return movePhase(phase, PHASE_STATE.planned, PHASE_STATE.started);
   if (event.type === "lane.phase_finished") return finishPhase(phase, event);
+  if (event.type === "lane.phase_skipped") return skipPhase(phase, event);
   if (event.type === "lane.task_added") return addTask({ lane, phase, event });
   return null;
 }
@@ -171,6 +173,13 @@ function finishPhase(phase: FakePhase | undefined, event: Record<string, unknown
   const refusal = movePhase(phase, PHASE_STATE.started, PHASE_STATE.finished);
   if (refusal === null && phase !== undefined) phase.evidence = String(event.evidence);
   return refusal;
+}
+
+function skipPhase(phase: FakePhase | undefined, event: Record<string, unknown>): string | null {
+  if (phase === undefined || phase.state === PHASE_STATE.finished) return "the phase is finished";
+  phase.state = PHASE_STATE.skipped;
+  phase.skip_reason = String(event.reason);
+  return null;
 }
 
 interface TaskAddition {
