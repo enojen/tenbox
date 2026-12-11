@@ -41,7 +41,7 @@ import {
 } from "./commands/hook.ts";
 import { openLane, showLane, startLane } from "./commands/lane.ts";
 import { startNextStep } from "./commands/next.ts";
-import { finishPhase, planPhase, startPhase } from "./commands/phase.ts";
+import { finishPhase, planPhase, skipPhase, startPhase } from "./commands/phase.ts";
 import { openPullRequest } from "./commands/pr.ts";
 import { recordProof } from "./commands/proof.ts";
 import { recordDecision, recordIntent, recordNote } from "./commands/record.ts";
@@ -97,7 +97,7 @@ const TASK_USAGE =
 const LANE_USAGE =
   "tenbox lane open <lane> --goal G | tenbox lane start <lane> | tenbox lane show <lane>; each takes [--organization O]";
 const PHASE_USAGE =
-  "tenbox phase plan <lane> --name N --done-when D | tenbox phase start <lane> <phase> | tenbox phase finish <lane> <phase> --evidence E; each takes [--organization O]";
+  "tenbox phase plan <lane> --name N --done-when D | tenbox phase start <lane> <phase> | tenbox phase finish <lane> <phase> --evidence E | tenbox phase skip <lane> <phase> --reason R; each takes [--organization O]";
 const HANDOFF_USAGE = "tenbox handoff --summary S --next N [--trap T]... [--question Q]...";
 const HOOK_USAGE = "tenbox hook session-start|session-end|subagent-stop|pre-tool-use|stop";
 const PR_USAGE = "tenbox pr <id> [--ready]";
@@ -295,6 +295,7 @@ const COMMANDS: Record<CommandName, Command> = {
       name: { type: "string" },
       "done-when": { type: "string" },
       evidence: { type: "string" },
+      reason: { type: "string" },
       organization: { type: "string" },
     },
     run: (positionals, values) => runPhase(positionals, values),
@@ -466,6 +467,7 @@ function runPhase(
   const moved = { ...input, phase: phaseNumber(phase, PHASE_USAGE) };
   if (action === "start") return startPhase(moved);
   if (action === "finish") return finishPhase({ ...moved, evidence: text("evidence") });
+  if (action === "skip") return skipPhase({ ...moved, reason: text("reason") });
   throw usageError(`usage: ${PHASE_USAGE}`);
 }
 

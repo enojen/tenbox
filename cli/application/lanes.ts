@@ -21,7 +21,9 @@ import {
   type PlannedPhase,
   phaseFinished,
   phasePlanned,
+  phaseSkipped,
   phaseStarted,
+  type SkippedPhase,
   taskAdded,
   type WrittenHandoff,
 } from "../../domain/lanes.ts";
@@ -39,6 +41,7 @@ export const lanes = {
   planPhase,
   startPhase,
   finishPhase,
+  skipPhase,
   newTask,
   addTask,
   writeHandoff,
@@ -106,6 +109,10 @@ async function startPhase(started: EventPhase): Promise<void> {
 
 async function finishPhase(finished: FinishedPhase): Promise<void> {
   await send(phaseFinished(finished));
+}
+
+async function skipPhase(skipped: SkippedPhase): Promise<void> {
+  await send(phaseSkipped(skipped));
 }
 
 interface LaneTaskPlan extends EventPhase {
