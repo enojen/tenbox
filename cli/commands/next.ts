@@ -1,12 +1,11 @@
 import { isRuntimeError } from "../../domain/errors/docker.ts";
 import { errorMessage } from "../../domain/errors/index.ts";
 import {
-  type FoldedState,
-  foldEvents,
-  isClusterTask,
+  type FoldedTask,
+  hasTryScenarios,
   NEXT_STEP,
   type NextStep,
-  nextStep,
+  runsOnCluster,
   runtimeFailed,
   startsAgent,
 } from "../../domain/events.ts";
@@ -23,17 +22,25 @@ import { type TryTarget, tries } from "../application/tries.ts";
 import type { ClaudeStart } from "../infra/claude/background.ts";
 import { env } from "../infra/env.ts";
 import { log } from "../infra/log.ts";
-import { clusterStepOf, findClusterTask, startClusterStep } from "./nextCluster.ts";
+import { type TaskHead, tenport } from "../infra/tenport.ts";
+import { getWorktreeHead } from "./done.ts";
+import {
+  type ClusterStep,
+  clusterStepOf,
+  clusterStepOfTask,
+  findClusterTask,
+  startClusterStep,
+} from "./nextCluster.ts";
 import { getWorktreeTask, type WorktreeTask } from "./record.ts";
 import type { NextResult } from "./results.ts";
 import { claudeStart } from "./start.ts";
 
 export async function startNextStep(id: TaskId): Promise<NextResult> {
   const cluster = await findClusterTask(id);
-  if (cluster !== null) return await startClusterStep(cluster, clusterStepOf(cluster));
+  if (cluster !== null)
+    return await startClusterStep(clusterStepOfTask(cluster), clusterStepOf(cluster));
   const input = await getStepInput(id);
-  const step = await stepOf(input);
-  return await startNextStepOf({ input, step });
+  return await startNextStepOf({ input, step: input.folded.step });
 }
 
 export interface StopContinuation {
@@ -43,7 +50,7 @@ export interface StopContinuation {
 
 export async function continueAfterStop(stop: StopContinuation): Promise<NextResult | null> {
   const input = await getStepInput(stop.id);
-  const step = await stepOf(input);
+  const { step } = input.folded;
   if (!startsAgent(step)) return null;
   return await startNextStepOf({ input, step, ignoring: stop.session });
 }
@@ -56,7 +63,7 @@ interface NextStepOf {
 
 async function startNextStepOf(next: NextStepOf): Promise<NextResult> {
   const { input, step } = next;
-  if (isClusterTask(input.state)) return await startStepOf(input, step);
+  if (runsOnCluster(input.folded.state)) return await startStepOf(input, step);
   const running = await agentRuns(next);
   if (!running) return await startStepOf(input, step);
   const agent = { session: workerStart(input).name, state: SESSION_START_STATE.exists };
@@ -69,14 +76,13 @@ export async function startStepOfTask(id: TaskId): Promise<NextResult> {
 }
 
 export interface StepInput extends WorktreeTask {
-  state: FoldedState;
+  folded: FoldedTask;
 }
 
 async function getStepInput(id: TaskId): Promise<StepInput> {
   const worktreeTask = await getWorktreeTask(id);
-  const { task } = worktreeTask;
-  const logged = await events.list(task);
-  return { ...worktreeTask, state: foldEvents(logged) };
+  const folded = await getFoldedTask(worktreeTask);
+  return { ...worktreeTask, folded };
 }
 
 async function agentRuns(next: NextStepOf): Promise<boolean> {
@@ -90,19 +96,13 @@ async function agentRuns(next: NextStepOf): Promise<boolean> {
   );
 }
 
-async function stepOf(input: StepInput): Promise<NextStep> {
-  const { state, taskWorktree } = input;
-  const fullChecksExist = await worktreeHasFullChecks(taskWorktree);
-  return nextStep({ state, hasFullChecks: fullChecksExist });
-}
-
 export async function startStep(input: StepInput): Promise<NextResult> {
-  const step = await stepOf(input);
-  return await startStepOf(input, step);
+  return await startStepOf(input, input.folded.step);
 }
 
 async function startStepOf(input: StepInput, step: NextStep): Promise<NextResult> {
-  if (isClusterTask(input.state)) return await startClusterStep(input, step);
+  if (runsOnCluster(input.folded.state))
+    return await startClusterStep(clusterStepOfInput(input), step);
   if (step === NEXT_STEP.try) return await startTryOrFail(input);
   const agent = await startStepWork(input, step);
   return { ok: true, task: input.task.task, step, agent };
@@ -110,9 +110,8 @@ async function startStepOf(input: StepInput, step: NextStep): Promise<NextResult
 
 async function startStepWork(input: StepInput, step: NextStep): Promise<SessionStartInfo> {
   if (step !== NEXT_STEP.check) return await startSession(input, step === NEXT_STEP.none);
-  const { taskWorktree, task, state } = input;
-  const sha = state.gates.at(-1);
-  if (sha !== undefined) await checkRuns.start({ id: task.task, sha, taskWorktree });
+  const { taskWorktree, task, folded } = input;
+  if (folded.sha !== null) await checkRuns.start({ id: task.task, sha: folded.sha, taskWorktree });
   return { session: workerStart(input).name, state: SESSION_START_STATE.skipped };
 }
 
@@ -133,12 +132,12 @@ interface RuntimeFailure {
 
 async function failRuntime(failure: RuntimeFailure): Promise<NextResult> {
   const { input, reason } = failure;
-  const { task, taskWorktree, state } = input;
-  const sha = state.gates.at(-1) ?? "";
+  const { task, taskWorktree, folded } = input;
+  const sha = folded.sha ?? "";
   await events.save(runtimeFailed({ ...task, sha, reason }));
   await stopRuntimeOnce({ id: task.task, sha, taskWorktree });
-  const logged = await events.list(task);
-  return await startStep({ ...input, state: foldEvents(logged) });
+  const foldedAfterFailure = await getFoldedTask(input);
+  return await startStep({ ...input, folded: foldedAfterFailure });
 }
 
 async function stopRuntimeOnce(target: TryTarget): Promise<void> {
@@ -151,8 +150,8 @@ async function stopRuntimeOnce(target: TryTarget): Promise<void> {
 }
 
 async function startTry(input: StepInput): Promise<SessionStartInfo> {
-  const { task, state, taskWorktree, manifest } = input;
-  const sha = state.gates.at(-1) ?? "";
+  const { task, folded, taskWorktree, manifest } = input;
+  const sha = folded.sha ?? "";
   const address = await tries.startRuntime({ id: task.task, sha, taskWorktree });
   await tries.removeDir(task);
   const tryDir = await tries.ensureDir(task);
@@ -166,10 +165,31 @@ async function startTry(input: StepInput): Promise<SessionStartInfo> {
   return await sessions.start({ target: { dir: tryDir }, start });
 }
 
-export async function worktreeHasFullChecks(taskWorktree: string): Promise<boolean> {
+export type WorktreeOfTask = Pick<WorktreeTask, "task" | "taskWorktree">;
+
+export async function getFoldedTask(worktreeOfTask: WorktreeOfTask): Promise<FoldedTask> {
+  const taskHead = await getTaskHead(worktreeOfTask);
+  return await tenport.getTaskState(taskHead);
+}
+
+export async function getTaskHead(worktreeOfTask: WorktreeOfTask): Promise<TaskHead> {
+  const { task, taskWorktree } = worktreeOfTask;
+  const worktreeHead = await getWorktreeHead(taskWorktree);
+  const fullChecks = await worktreeHasFullChecks(taskWorktree);
+  return { ...task, ...worktreeHead, fullChecks };
+}
+
+async function worktreeHasFullChecks(taskWorktree: string): Promise<boolean> {
   const { project } = await projects.get(taskWorktree);
   const manifest = await manifests.get(project.mainDir, taskWorktree);
   return hasFullChecks(manifest);
+}
+
+function clusterStepOfInput(input: StepInput): ClusterStep {
+  const { task, manifest, folded } = input;
+  const { state, sha } = folded;
+  const base = state.base ?? null;
+  return { task, manifest, base, sha, buildImage: hasTryScenarios(state) };
 }
 
 function workerStart(input: WorktreeTask): ClaudeStart {

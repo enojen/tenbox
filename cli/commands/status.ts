@@ -1,28 +1,24 @@
-import { foldEvents, gateGaps, nextStep, openCard } from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
 import { sessionStartContext } from "../../domain/sessions.ts";
 import { events } from "../application/events.ts";
-import { getWorktreeHead } from "./done.ts";
 import { findTaskText } from "./hook.ts";
-import { worktreeHasFullChecks } from "./next.ts";
+import { getFoldedTask } from "./next.ts";
 import { getWorktreeTask } from "./record.ts";
 import type { StatusResult } from "./results.ts";
 
 export async function showStatus(id: TaskId): Promise<StatusResult> {
-  const { taskWorktree, task } = await getWorktreeTask(id);
+  const worktreeTask = await getWorktreeTask(id);
+  const { task } = worktreeTask;
   const logged = await events.list(task);
-  const worktreeHead = await getWorktreeHead(taskWorktree);
-  const state = foldEvents(logged);
+  const folded = await getFoldedTask(worktreeTask);
   const taskText = await findTaskText(task);
-  const hasFullChecks = await worktreeHasFullChecks(taskWorktree);
-  const taskState = { ...worktreeHead, task: id, state, taskText, hasFullChecks };
   return {
     ok: true,
     task: id,
-    step: nextStep(taskState),
-    missing: gateGaps(taskState),
-    card: openCard(state),
-    context: sessionStartContext(taskState),
+    step: folded.step,
+    missing: folded.gaps,
+    card: folded.card,
+    context: sessionStartContext({ task: id, taskText, folded }),
     events: logged,
   };
 }

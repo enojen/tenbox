@@ -1,39 +1,22 @@
 import { noHeadError } from "../../domain/errors/checks.ts";
-import { gateRefusedError } from "../../domain/errors/events.ts";
-import {
-  foldEvents,
-  type GateGap,
-  gateGaps,
-  gatePassed,
-  isWarningGap,
-  unprovedBehaviours,
-} from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
 import { taskBranch } from "../../domain/worktrees.ts";
-import { events } from "../application/events.ts";
 import { git } from "../infra/git.ts";
 import { log } from "../infra/log.ts";
-import { startStep } from "./next.ts";
+import { tenport } from "../infra/tenport.ts";
+import { getTaskHead, startStep } from "./next.ts";
 import { getWorktreeTask } from "./record.ts";
 import type { NextResult } from "./results.ts";
 
 export async function passGate(id: TaskId): Promise<NextResult> {
   const worktreeTask = await getWorktreeTask(id);
-  const { taskWorktree, task, manifest } = worktreeTask;
-  const worktreeHead = await getWorktreeHead(taskWorktree);
-  const logged = await events.list(task);
-  const state = foldEvents(logged);
-  assertGateOpen(id, gateGaps({ ...worktreeHead, state }), unprovedBehaviours(state));
+  const { taskWorktree, manifest } = worktreeTask;
+  const taskHead = await getTaskHead(worktreeTask);
   await git.pushBranch(taskWorktree, taskBranch(manifest.names, id));
-  const gate = await events.save(gatePassed({ ...task, sha: worktreeHead.head }));
-  return await startStep({ ...worktreeTask, state: foldEvents([...logged, gate]) });
-}
-
-function assertGateOpen(id: TaskId, gaps: GateGap[], unproved: string[]): void {
-  const missing = gaps.filter((gap) => !isWarningGap(gap));
-  if (missing.length > 0) throw gateRefusedError({ task: id, missing, unproved });
-  const warnings = gaps.filter(isWarningGap);
-  if (warnings.length > 0) log(`tenbox done: warning: missing ${warnings.join(", ")}`);
+  const passed = await tenport.passGate(taskHead);
+  if (passed.warnings.length > 0)
+    log(`tenbox done: warning: missing ${passed.warnings.join(", ")}`);
+  return await startStep({ ...worktreeTask, folded: passed });
 }
 
 export interface WorktreeHead {

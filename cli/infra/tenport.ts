@@ -6,11 +6,16 @@ import {
   type WrittenLogin,
   WrittenLoginSchema,
 } from "../../domain/agents.ts";
-import { noTenportError } from "../../domain/errors/events.ts";
+import { gateRefusedError, noTenportError } from "../../domain/errors/events.ts";
 import {
   type EventTask,
+  type FoldedTask,
+  FoldedTaskSchema,
+  GateRefusalSchema,
   type LoggedEvent,
   loggedEventOf,
+  type PassedGate,
+  PassedGateSchema,
   RecordedEventsSchema,
   StoredEventsSchema,
 } from "../../domain/events.ts";
@@ -28,7 +33,14 @@ import { type TenportProject, TenportProjectSchema } from "../../domain/projects
 import { type NewReport, type Report, ReportSchema } from "../../domain/reports.ts";
 import type { NewRun } from "../../domain/runs.ts";
 import { env } from "./env.ts";
-import { type HttpAnswer, type HttpClient, http } from "./http.ts";
+import {
+  failedData,
+  failedStatus,
+  HTTP_STATUS,
+  type HttpAnswer,
+  type HttpClient,
+  http,
+} from "./http.ts";
 
 interface AgentLogin {
   agent: string;
@@ -81,6 +93,14 @@ const CreatedTaskSchema = z.looseObject({ id: z.string(), url: z.string() });
 
 type CreatedTask = z.infer<typeof CreatedTaskSchema>;
 
+export interface TaskHead extends EventTask {
+  head: string;
+  clean: boolean;
+  fullChecks: boolean;
+}
+
+const GATE_REFUSED = "gate-refused";
+
 interface LaneEventsPage {
   lane: EventLane;
   after: number | null;
@@ -92,6 +112,8 @@ export const tenport = {
   openPullRequest,
   getTask,
   listTaskEvents,
+  getTaskState,
+  passGate,
   addAgent,
   listAgents,
   writeAgentLogin,
@@ -122,6 +144,40 @@ function eventsPagePath(page: EventsPage): string {
   const query = new URLSearchParams({ project: task.project, limit: String(EVENTS_PAGE_LIMIT) });
   if (after !== null) query.set("after", String(after));
   return `tasks/${encodeURIComponent(task.task)}/events?${query}`;
+}
+
+async function getTaskState(taskHead: TaskHead): Promise<FoldedTask> {
+  const { project, task, head, clean, fullChecks } = taskHead;
+  const query = new URLSearchParams({
+    project,
+    head,
+    clean: String(clean),
+    full_checks: String(fullChecks),
+  });
+  return await api().get(`tasks/${encodeURIComponent(task)}/state?${query}`, FoldedTaskSchema);
+}
+
+async function passGate(taskHead: TaskHead): Promise<PassedGate> {
+  const { project, task, head, clean, fullChecks } = taskHead;
+  const query = new URLSearchParams({ project });
+  const body = { head, clean, full_checks: fullChecks };
+  try {
+    return await api().post(
+      `tasks/${encodeURIComponent(task)}/gate?${query}`,
+      body,
+      PassedGateSchema,
+    );
+  } catch (e) {
+    throw gateRefusalOf(e) ?? e;
+  }
+}
+
+function gateRefusalOf(error: unknown): Error | null {
+  if (failedStatus(error) !== HTTP_STATUS.conflict) return null;
+  const refusal = GateRefusalSchema.safeParse(failedData(error));
+  if (!refusal.success || refusal.data.code !== GATE_REFUSED) return null;
+  const { detail, missing } = refusal.data;
+  return gateRefusedError({ detail, missing: missing ?? [] });
 }
 
 async function openPullRequest(pullRequest: NewPullRequest): Promise<HttpAnswer<PullRequest>> {

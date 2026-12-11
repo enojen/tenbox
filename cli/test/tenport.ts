@@ -1,5 +1,12 @@
 import { z } from "zod";
 import { AGENT_KIND, type Agent } from "../../domain/agents.ts";
+import {
+  type FoldedTask,
+  GATE_GAP,
+  NEXT_STEP,
+  RUNS_ON,
+  type TaskState,
+} from "../../domain/events.ts";
 import { RUN_KIND } from "../../domain/runs.ts";
 import { jsons, objects } from "../../domain/utils.ts";
 import { answerLanes, type FakeLanes, newFakeLanes } from "./tenportLanes.ts";
@@ -27,6 +34,7 @@ const REPORT_FILED_AT = "2026-12-05T09:00:00Z";
 interface TenportRequest {
   method: string;
   path: string;
+  query: string;
   authorization: string | null;
   body: unknown;
 }
@@ -40,6 +48,7 @@ export interface FakeTenport {
   requests(): TenportRequest[];
   events(): Record<string, unknown>[];
   answerNext(status: number, problem?: AnswerProblem): void;
+  setFoldedTask(folded: FoldedTask | FoldOfEvents): void;
   beforeAnswer(step: () => Promise<void>): void;
   use(): void;
   stop(): void;
@@ -48,6 +57,44 @@ export interface FakeTenport {
 interface AnswerProblem {
   code: string;
   detail: string;
+  missing?: string[];
+}
+
+const EMPTY_TASK_STATE: TaskState = {
+  intent: null,
+  decisions: [],
+  last_check: null,
+  last_note: null,
+  try_record: null,
+  try_runs: [],
+  runtime_failures: [],
+  reviews: [],
+  gates: [],
+  cards: [],
+  running_sessions: [],
+  runs_on: RUNS_ON.local,
+  base: null,
+};
+
+type FoldOfEvents = (storedEvents: Record<string, unknown>[]) => FoldedTask;
+
+export interface FoldedTaskChange extends Partial<Omit<FoldedTask, "state">> {
+  state?: Partial<TaskState>;
+}
+
+export function foldedTaskOf(change: FoldedTaskChange = {}): FoldedTask {
+  const { state, ...answer } = change;
+  return {
+    step: NEXT_STEP.worker,
+    sha: null,
+    gaps: [GATE_GAP.intent, GATE_GAP.fastCheck, GATE_GAP.review, GATE_GAP.try, GATE_GAP.note],
+    unproved: [],
+    card: null,
+    failed_full_check: null,
+    try_failure: null,
+    ...answer,
+    state: { ...EMPTY_TASK_STATE, ...state },
+  };
 }
 
 interface PlannedAnswer {
@@ -77,6 +124,7 @@ export function startFakeTenport(): FakeTenport {
   const lanes = newFakeLanes();
   const answers: PlannedAnswer[] = [];
   const steps: (() => Promise<void>)[] = [];
+  const folded: { fold: FoldOfEvents } = { fold: () => foldedTaskOf() };
   const server = Bun.serve({
     port: 0,
     async fetch(request) {
@@ -85,7 +133,8 @@ export function startFakeTenport(): FakeTenport {
       const path = url.pathname;
       const query = url.search;
       const authorization = request.headers.get("authorization");
-      const received = { method: request.method, path, authorization, body: jsons.parse(text) };
+      const body = jsons.parse(text);
+      const received = { method: request.method, path, query, authorization, body };
       requests.push(received);
       const step = steps.shift();
       if (step !== undefined) await step();
@@ -97,6 +146,7 @@ export function startFakeTenport(): FakeTenport {
         busyTasks,
         pullRequests,
         lanes,
+        folded: folded.fold(storedEvents),
       };
       return answer(state, answers.shift());
     },
@@ -111,6 +161,9 @@ export function startFakeTenport(): FakeTenport {
     requests: () => requests,
     events: () => requests.filter((sent) => sent.path === "/events").flatMap(eventsOf),
     answerNext: (status, problem) => answers.push({ status, problem }),
+    setFoldedTask: (task) => {
+      folded.fold = typeof task === "function" ? task : () => task;
+    },
     beforeAnswer: (step) => steps.push(step),
     use: () => {
       process.env.TENPORT_URL = url;
@@ -132,6 +185,7 @@ interface FakeState {
   busyTasks: string[];
   pullRequests: OpenPullRequest[];
   lanes: FakeLanes;
+  folded: FoldedTask;
 }
 
 function answer(state: FakeState, planned: PlannedAnswer = { status: HTTP_OK }): Response {
@@ -141,7 +195,7 @@ function answer(state: FakeState, planned: PlannedAnswer = { status: HTTP_OK }):
   const { method, path } = request;
   const laneAnswer = answerLanes(state.lanes, { ...request, query: state.query });
   if (laneAnswer !== null) return laneAnswer;
-  if (method === "GET" && path.startsWith("/tasks/")) return answerTasks(state);
+  if (path.startsWith("/tasks/")) return answerTasks(state);
   if (path === "/events") return storeEvents(state);
   if (method === "GET" && path === "/agents") return Response.json(agents);
   if (method === "POST" && path === "/agents") return addAgent(agents, request.body);
@@ -167,7 +221,10 @@ function answerAgentLogin(request: TenportRequest): Response {
 }
 
 function answerTasks(state: FakeState): Response {
-  const { request, query, storedEvents } = state;
+  const { request, query, storedEvents, folded } = state;
+  if (/^\/tasks\/[^/]+\/state$/.test(request.path)) return Response.json(folded);
+  if (/^\/tasks\/[^/]+\/gate$/.test(request.path))
+    return Response.json({ ...folded, warnings: folded.gaps });
   if (/^\/tasks\/[^/]+\/events$/.test(request.path))
     return Response.json(eventsPage(storedEvents, query));
   const task = request.path.match(/^\/tasks\/([^/]+)$/)?.[1];

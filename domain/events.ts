@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CHECK_TIER, type CheckTier } from "./checks.ts";
+import { CHECK_TIER, CHECK_TIERS, type CheckTier } from "./checks.ts";
 import { isProjectId, isSafeName, type ProjectId, projectId, type TaskId, taskId } from "./ids.ts";
 import { limitAnswer, limitItems, truncatedField } from "./tries.ts";
 import { jsons } from "./utils.ts";
@@ -197,7 +197,7 @@ interface RuntimeFailedBody extends EventTask, RuntimeFailure {
 
 export interface ReviewItem {
   file: string;
-  lines?: string;
+  lines?: string | null;
   reason: string;
 }
 
@@ -345,8 +345,6 @@ export interface ReadTryLogs extends EventTask {
 export type FinishedScenario = Omit<TryScenarioFinishedBody, "type">;
 
 export type FailedRuntime = Omit<RuntimeFailedBody, "type">;
-
-export type PassedGate = Omit<GatePassedBody, "type">;
 
 export type OpenedCard = Omit<CardOpenedBody, "type">;
 
@@ -520,11 +518,6 @@ export function reviewFinished(finished: FinishedReview): TenportEventBody {
   return { type: TENPORT_EVENT.reviewFinished, project, task, ...reviewOf(finished) };
 }
 
-export function gatePassed(passed: PassedGate): TenportEventBody {
-  const { project, task, sha } = passed;
-  return { type: TENPORT_EVENT.gatePassed, project, task, sha };
-}
-
 export function cardOpened(opened: OpenedCard): TenportEventBody {
   const { project, task, question, options } = opened;
   return { type: TENPORT_EVENT.cardOpened, project, task, question, options };
@@ -573,8 +566,9 @@ export function reviewOfMessage(message: string): Review {
 }
 
 export function reviewItemLine(item: ReviewItem): string {
-  const where = item.lines === undefined ? item.file : `${item.file}:${item.lines}`;
-  return `${where}: ${item.reason}`;
+  const { file, lines, reason } = item;
+  const where = lines === undefined || lines === null ? file : `${file}:${lines}`;
+  return `${where}: ${reason}`;
 }
 
 const StampFields = { id: z.string(), at: z.iso.datetime() };
@@ -761,19 +755,6 @@ export function loggedEventOf(stored: StoredEvent): LoggedEvent | undefined {
 
 function isTenportEvent(event: LoggedEvent): event is TenportEvent {
   return TENPORT_EVENT_TYPES.includes(event.type);
-}
-
-export interface LastCheck {
-  sha: string;
-  tier: CheckTier;
-  ok: boolean;
-  summary: string;
-  output?: string;
-}
-
-export interface Card extends CardQuestion {
-  card: string;
-  answer: string | null;
 }
 
 export interface FoldedState {
@@ -1176,17 +1157,7 @@ function fullCheckStep(state: FoldedState, gateSha: string): NextStep {
   return needsTry(state, gateSha) ? NEXT_STEP.try : NEXT_STEP.pullRequestWorker;
 }
 
-interface TryRunFailure {
-  errors: string[];
-}
-
-interface RuntimeFailureReason {
-  reason: string;
-}
-
-export type TryFailure = TryRunFailure | RuntimeFailureReason;
-
-export function tryFailureAtGate(state: FoldedState): TryFailure | null {
+function tryFailureAtGate(state: FoldedState): TryFailure | null {
   const gateSha = state.gates.at(-1);
   const failed = state.runtimeFailuresSinceGate.find((failure) => failure.sha === gateSha);
   if (failed !== undefined) return { reason: failed.reason };
@@ -1209,4 +1180,110 @@ export function failedFullCheckAtGate(input: GateInput): LastCheck | null {
   const gateSha = state.gates.at(-1);
   if (full === null || full.ok || full.sha !== gateSha) return null;
   return clean && head === gateSha ? full : null;
+}
+
+const LastCheckSchema = z.object({
+  sha: z.string(),
+  tier: z.enum(CHECK_TIERS),
+  ok: z.boolean(),
+  summary: z.string(),
+  output: z.string().nullable().exactOptional(),
+});
+
+export type LastCheck = z.infer<typeof LastCheckSchema>;
+
+const CardSchema = z.object({
+  card: z.string(),
+  question: z.string(),
+  options: z.array(z.string()),
+  answer: z.string().nullable().exactOptional(),
+});
+
+export type Card = z.infer<typeof CardSchema>;
+
+const RuntimeFailureSchema = z.looseObject({ sha: z.string(), reason: z.string() });
+
+const TryFailureSchema = z.union([
+  z.object({ errors: z.array(z.string()) }),
+  z.object({ reason: z.string() }),
+]);
+
+export type TryFailure = z.infer<typeof TryFailureSchema>;
+
+const TaskStateSchema = z.looseObject({
+  intent: z
+    .looseObject({
+      goal: z.string(),
+      behaviours: z.array(z.string()),
+      new_files: z.array(z.string()),
+    })
+    .nullable(),
+  decisions: z.array(z.string()),
+  last_check: LastCheckSchema.nullable(),
+  last_note: z.string().nullable(),
+  try_record: z
+    .union([
+      z.object({ scenarios: z.array(z.string()) }),
+      z.object({ none: z.boolean(), reason: z.string() }),
+    ])
+    .nullable(),
+  try_runs: z.array(
+    z.looseObject({ sha: z.string(), ok: z.boolean(), errors: z.array(z.string()) }),
+  ),
+  runtime_failures: z.array(RuntimeFailureSchema),
+  reviews: z.array(
+    z.looseObject({
+      items: z.array(
+        z.looseObject({
+          file: z.string(),
+          lines: z.string().nullable().exactOptional(),
+          reason: z.string(),
+        }),
+      ),
+    }),
+  ),
+  gates: z.array(z.string()),
+  cards: z.array(CardSchema),
+  running_sessions: z.array(z.string()),
+  runs_on: z.enum(Object.values(RUNS_ON)),
+  base: z.string().nullable().exactOptional(),
+});
+
+export type TaskState = z.infer<typeof TaskStateSchema>;
+
+export const FoldedTaskSchema = z.looseObject({
+  step: z.enum(Object.values(NEXT_STEP)),
+  sha: z.string().nullable(),
+  gaps: z.array(z.enum(Object.values(GATE_GAP))),
+  unproved: z.array(z.string()),
+  card: CardSchema.nullable(),
+  failed_full_check: LastCheckSchema.nullable(),
+  try_failure: TryFailureSchema.nullable(),
+  state: TaskStateSchema,
+});
+
+export type FoldedTask = z.infer<typeof FoldedTaskSchema>;
+
+export const PassedGateSchema = FoldedTaskSchema.extend({
+  warnings: z.array(z.enum(Object.values(GATE_GAP))),
+});
+
+export type PassedGate = z.infer<typeof PassedGateSchema>;
+
+export const GateRefusalSchema = z.looseObject({
+  detail: z.string(),
+  code: z.string(),
+  missing: z
+    .array(z.enum(Object.values(GATE_GAP)))
+    .nullable()
+    .exactOptional(),
+});
+
+export function runsOnCluster(state: TaskState): boolean {
+  return state.runs_on === RUNS_ON.cluster;
+}
+
+export function hasTryScenarios(state: TaskState): boolean {
+  const { try_record } = state;
+  return try_record !== null && "scenarios" in try_record && try_record.scenarios.length > 0;
 }

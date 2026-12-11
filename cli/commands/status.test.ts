@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import path from "node:path";
+import { git } from "../infra/git.ts";
 import { tenbox } from "../test/cli.ts";
-import { writeTaskEvent } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
+import { foldedTaskOf } from "../test/tenport.ts";
 
 const USAGE_EXIT = 2;
 
@@ -19,19 +20,38 @@ afterEach(async () => {
   await project.remove();
 });
 
-test("status of a task with an intent and a missing proof prints the step, the gaps and the context", async () => {
-  await tenbox(["record", "intent", "T-1", "--goal", "g", "--behaviour", "b"], taskWorktree);
+test("status prints the step, the gaps and the open card that Tenport answers for HEAD, and the context", async () => {
+  const card = {
+    card: "019a0000-0000-7000-8000-00000000ca7d",
+    question: "Which one?",
+    options: ["a"],
+  };
+  project.tenport.setFoldedTask(
+    foldedTaskOf({
+      step: "none",
+      gaps: ["proof", "review"],
+      unproved: ["b"],
+      card,
+      state: { intent: { goal: "g", behaviours: ["b"], new_files: [] } },
+    }),
+  );
+  const head = await git.run(["rev-parse", "HEAD"], taskWorktree);
+
   const run = await tenbox(["status", "T-1"], taskWorktree);
+
   expect(run.exitCode).toBe(0);
   expect(run.json).toMatchObject({
     ok: true,
     task: "T-1",
-    step: "worker",
-    missing: ["proof", "fast-check", "review", "try", "note"],
-    card: null,
+    step: "none",
+    missing: ["proof", "review"],
+    card,
   });
-  expect(run.json.context).toContain("Intent: g");
-  expect(run.json.context).toContain('Next step: prove "b"');
+  expect(run.json.context).toContain("- b (no proof yet)");
+  expect(run.json.context).toContain("Open card 019a0000-0000-7000-8000-00000000ca7d: Which one?");
+  const [asked] = project.tenport.requests().filter((sent) => sent.path === "/tasks/T-1/state");
+  const query = new URLSearchParams(asked?.query);
+  expect(Object.fromEntries(query)).toMatchObject({ head, clean: "true", full_checks: "false" });
 });
 
 test("status prints the events of the task as Tenport gives them, with the base of task.started", async () => {
@@ -42,69 +62,6 @@ test("status prints the events of the task as Tenport gives them, with the base 
     { type: "task.started", base: "main" },
     { type: "note.added", text: "n" },
   ]);
-});
-
-test("status shows the open card and a next step of none", async () => {
-  writeTaskEvent(project.tenport, {
-    id: "019a0000-0000-7000-8000-00000000ca7d",
-    type: "card.opened",
-    question: "Which one?",
-    options: ["a", "b"],
-  });
-  const run = await tenbox(["status", "T-1"], taskWorktree);
-  expect(run.json).toMatchObject({
-    step: "none",
-    card: {
-      card: "019a0000-0000-7000-8000-00000000ca7d",
-      question: "Which one?",
-      options: ["a", "b"],
-    },
-  });
-  expect(run.json.context).toContain("Open card 019a0000-0000-7000-8000-00000000ca7d: Which one?");
-});
-
-test("status shows an answered card with its answer", async () => {
-  writeTaskEvent(project.tenport, {
-    id: "019a0000-0000-7000-8000-00000000ca7d",
-    type: "card.opened",
-    question: "Which one?",
-    options: ["a", "b"],
-  });
-  writeTaskEvent(project.tenport, {
-    id: "019a0000-0000-7000-8000-00000000ca7e",
-    type: "card.answered",
-    card: "019a0000-0000-7000-8000-00000000ca7d",
-    answer: "b",
-  });
-  const run = await tenbox(["status", "T-1"], taskWorktree);
-  expect(run.json.context).toContain(
-    "Answered card 019a0000-0000-7000-8000-00000000ca7d: Which one? Answer: b",
-  );
-  expect(run.json.context).not.toContain("Open card");
-});
-
-test("status shows the running sessions: started and not stopped", async () => {
-  writeTaskEvent(project.tenport, {
-    id: "019a0000-0000-7000-8000-000000000001",
-    type: "session.started",
-    session: "s-1",
-    source: "startup",
-  });
-  writeTaskEvent(project.tenport, {
-    id: "019a0000-0000-7000-8000-000000000002",
-    type: "session.started",
-    session: "s-2",
-    source: "startup",
-  });
-  writeTaskEvent(project.tenport, {
-    id: "019a0000-0000-7000-8000-000000000003",
-    type: "session.stopped",
-    session: "s-1",
-    reason: "other",
-  });
-  const run = await tenbox(["status", "T-1"], taskWorktree);
-  expect(run.json.context).toContain("Running sessions: s-2");
-  expect(run.json.context).not.toContain("s-1");
 });
 
 test("status without an id is a usage error", async () => {

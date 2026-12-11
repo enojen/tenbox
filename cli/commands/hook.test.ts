@@ -11,7 +11,7 @@ import { type FakeClaude, makeFakeClaude, tenbox } from "../test/cli.ts";
 import { fakeDocker } from "../test/fakeTools.ts";
 import { captureStderr, exists } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
-import { TASK_DESCRIPTION, TASK_TITLE, TENPORT_TOKEN } from "../test/tenport.ts";
+import { foldedTaskOf, TASK_DESCRIPTION, TASK_TITLE, TENPORT_TOKEN } from "../test/tenport.ts";
 import {
   runPreToolUseHook,
   runSessionEndHook,
@@ -46,10 +46,19 @@ afterEach(async () => {
   await project.remove();
 });
 
-test("session-start writes session.started and prints the folded state with the next step", async () => {
+test("session-start writes session.started and prints the task state that Tenport answers with the next step", async () => {
   await setup();
-  await tenbox(["record", "intent", "T-1", "--goal", "g", "--behaviour", "b"], taskWorktree);
-  await tenbox(["record", "decision", "T-1", "--text", "d"], taskWorktree);
+  project.tenport.setFoldedTask(
+    foldedTaskOf({
+      gaps: ["proof", "fast-check", "review", "try", "note"],
+      unproved: ["b"],
+      state: {
+        intent: { goal: "g", behaviours: ["b"], new_files: [] },
+        decisions: ["d"],
+        running_sessions: ["s-1"],
+      },
+    }),
+  );
   await files.mkdir(path.join(taskWorktree, "src"));
   const output = await runSessionStartHook(hookInput(path.join(taskWorktree, "src")));
   const logged = project.tenport.storedEvents;
@@ -475,6 +484,7 @@ describe("Stop hook", () => {
     await writeTryScenarios();
     await writeFullCheck(LATER, sha);
     await setBusyWorker(WORKER_SESSION);
+    project.tenport.setFoldedTask(foldedTaskOf({ step: "try", sha, gaps: [] }));
     fakeDocker();
   }
 
@@ -556,8 +566,9 @@ describe("Stop hook", () => {
   test("a Stop while the step is check starts nothing, not even the check run", async () => {
     await addFullCheck();
     sessionStarted(BEFORE);
-    await writeGate(AFTER);
+    const sha = await writeGate(AFTER);
     await setBusyWorker(WORKER_SESSION);
+    project.tenport.setFoldedTask(foldedTaskOf({ step: "check", sha, gaps: [] }));
 
     await runStopHook(stopInput());
 

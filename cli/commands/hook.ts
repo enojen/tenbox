@@ -2,7 +2,6 @@ import path from "node:path";
 import { errorMessage, failedState } from "../../domain/errors/index.ts";
 import {
   type EventTask,
-  foldEvents,
   gatePassedInSession,
   reviewFinished,
   reviewOfMessage,
@@ -39,8 +38,7 @@ import { git } from "../infra/git.ts";
 import { httpFailureMessage } from "../infra/http.ts";
 import { log } from "../infra/log.ts";
 import { tenport } from "../infra/tenport.ts";
-import { getWorktreeHead } from "./done.ts";
-import { continueAfterStop, worktreeHasFullChecks } from "./next.ts";
+import { continueAfterStop, getFoldedTask } from "./next.ts";
 import type { NoHookOutput, PreToolUseHookResult, SessionStartHookResult } from "./results.ts";
 
 const SESSION_START_EVENT = "SessionStart";
@@ -59,13 +57,9 @@ export async function runSessionStartHook(
   const task = await findEventTask(taskWorktree, id);
   if (task === null) return {};
   await saveStarted(task, input);
-  const logged = await events.list(task);
-  const worktreeHead = await getWorktreeHead(taskWorktree);
-  const state = foldEvents(logged);
+  const folded = await getFoldedTask({ task, taskWorktree });
   const taskText = await findTaskText(task);
-  const hasFullChecks = await worktreeHasFullChecks(taskWorktree);
-  const taskState = { ...worktreeHead, task: id, state, taskText, hasFullChecks };
-  return sessionStartOutput(sessionStartContext(taskState));
+  return sessionStartOutput(sessionStartContext({ task: id, taskText, folded }));
 }
 
 function sessionStartOutput(additionalContext: string): SessionStartHookResult {

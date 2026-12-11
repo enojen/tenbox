@@ -53,6 +53,7 @@ describe("agent add", () => {
       {
         method: "POST",
         path: "/agents",
+        query: "",
         authorization: `Bearer ${TENPORT_TOKEN}`,
         body: { kind: "claude-code", name: "personal" },
       },
@@ -103,6 +104,7 @@ describe("agent login", () => {
       {
         method: "PUT",
         path: "/agents/a-1/login",
+        query: "",
         authorization: `Bearer ${TENPORT_TOKEN}`,
         body: { value: LOGIN },
       },

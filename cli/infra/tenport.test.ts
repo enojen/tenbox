@@ -5,7 +5,6 @@ import { CHECK_TIER } from "../../domain/checks.ts";
 import {
   checkFinished,
   decisionMade,
-  gatePassed,
   intentWritten,
   noteAdded,
   proofRecorded,
@@ -123,7 +122,6 @@ const sentTaskEvents: TenportEventBody[] = [
   tryDbQueried({ ...task, sha, sql: "select", rows: [], error: "syntax error", ...timed }),
   tryLogsRead({ ...task, sha, since: null, lines: [], scenario: 1 }),
   tryScenarioFinished({ ...task, sha, scenario: 1, text: "s", ok: true, errors: [] }),
-  gatePassed({ ...task, sha }),
 ];
 
 const lane = { organization: "o-k3x9qa", lane: laneId("thin-tenbox") };

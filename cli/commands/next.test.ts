@@ -4,15 +4,12 @@ import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
 import { type FakeClaude, makeFakeClaude, tenbox } from "../test/cli.ts";
 import { fakeDocker } from "../test/fakeTools.ts";
-import { waitFor, writeTaskEvent } from "../test/helpers.ts";
+import { waitFor } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
+import { foldedTaskOf } from "../test/tenport.ts";
 
 const USAGE_EXIT = 2;
 const TENBOX_ROOT = path.resolve(import.meta.dir, "..", "..");
-const GATE_ID = "019a0000-0000-7000-8000-00000000ga7e";
-const FULL_CHECK_ID = "019a0000-0000-7000-8000-0000000fc4ec";
-const TRY_WRITTEN_ID = "019a0000-0000-7000-8000-0000000000w1";
-const PULL_REQUEST_ID = "019a0000-0000-7000-8000-0000000000pr";
 
 let project: TempProject;
 let taskWorktree: string;
@@ -32,13 +29,8 @@ afterEach(async () => {
 const run = (args: string[], env: Record<string, string> = {}) =>
   tenbox(args, taskWorktree, { ...claude.env, ...env });
 
-function writeEvent(id: string, event: Record<string, unknown>): void {
-  writeTaskEvent(project.tenport, { id, ...event });
-}
-
-async function writeGate(): Promise<void> {
-  const sha = await git.run(["rev-parse", "HEAD"], taskWorktree);
-  writeEvent(GATE_ID, { type: "gate.passed", sha });
+async function head(): Promise<string> {
+  return await git.run(["rev-parse", "HEAD"], taskWorktree);
 }
 
 async function addFullCheck(): Promise<void> {
@@ -46,12 +38,6 @@ async function addFullCheck(): Promise<void> {
     path.join(taskWorktree, ".tenbox", "override.yaml"),
     'checks:\n  fast:\n    unit: "true"\n  full:\n    e2e: "true"\n',
   );
-}
-
-async function writeFullCheck(): Promise<void> {
-  const sha = await git.run(["rev-parse", "HEAD"], taskWorktree);
-  const finished = { type: "check.finished", tier: "full", sha, ok: true, summary: "green" };
-  writeEvent(FULL_CHECK_ID, finished);
 }
 
 const backgroundStarts = async () => {
@@ -160,10 +146,8 @@ test("a worker session with no status counts as not running", async () => {
 });
 
 test("while a try agent of the task runs, next starts nothing, not even the project runtime", async () => {
-  await addFullCheck();
-  await writeGate();
-  await writeFullCheck();
-  writeEvent(TRY_WRITTEN_ID, { type: "try.written", scenarios: ["s"] });
+  const sha = await head();
+  project.tenport.setFoldedTask(foldedTaskOf({ step: "try", sha, gaps: [] }));
   await files.write(
     path.join(taskWorktree, "compose.yaml"),
     'services:\n  api:\n    build: .\n    ports:\n      - "8080:3000"\n',
@@ -192,8 +176,9 @@ test("while a try agent of the task runs, next starts nothing, not even the proj
   expect(calls).toEqual([]);
 });
 
-test("after a gate.passed on a project without a full check the step is pr-worker", async () => {
-  await writeGate();
+test("the step pr-worker that Tenport answers starts a worker session", async () => {
+  const sha = await head();
+  project.tenport.setFoldedTask(foldedTaskOf({ step: "pr-worker", sha, gaps: [] }));
 
   const next = await run(["next", "T-1"]);
 
@@ -202,10 +187,14 @@ test("after a gate.passed on a project without a full check the step is pr-worke
   expect(starts).toHaveLength(1);
 });
 
-test("after a gate.passed with no full check for its sha the step is check, and the check run starts in the background", async () => {
+test("the step check starts the check run of the sha that Tenport answers in the background", async () => {
   await addFullCheck();
-  await writeGate();
-  const sha = await git.run(["rev-parse", "HEAD"], taskWorktree);
+  const sha = await head();
+  project.tenport.setFoldedTask((stored) =>
+    stored.some((event) => event.type === "check.finished")
+      ? foldedTaskOf({ step: "pr-worker", sha, gaps: [] })
+      : foldedTaskOf({ step: "check", sha, gaps: [] }),
+  );
 
   const next = await run(["next", "T-1"]);
 
@@ -227,22 +216,8 @@ test("after a gate.passed with no full check for its sha the step is check, and 
   expect(starts).toHaveLength(1);
 });
 
-test("after a gate.passed and a green full check without a later pr.opened the step is pr-worker", async () => {
-  await addFullCheck();
-  await writeGate();
-  await writeFullCheck();
-
-  const next = await run(["next", "T-1"]);
-
-  const starts = await backgroundStarts();
-  expect(next.json).toMatchObject({ step: "pr-worker", agent: { state: "started" } });
-  expect(starts).toHaveLength(1);
-});
-
-test("after a pr.opened from Tenport the step is none and no session starts", async () => {
-  await writeGate();
-  await writeFullCheck();
-  writeEvent(PULL_REQUEST_ID, { type: "pr.opened", number: 12 });
+test("the step none starts no session", async () => {
+  project.tenport.setFoldedTask(foldedTaskOf({ step: "none", sha: null, gaps: [] }));
 
   const next = await run(["next", "T-1"]);
   const starts = await backgroundStarts();
@@ -254,16 +229,6 @@ test("after a pr.opened from Tenport the step is none and no session starts", as
     agent: { session: "tenbox-T-1", state: "skipped" },
   });
   expect(starts).toEqual([]);
-});
-
-test("a gate.passed after the pr.opened is pr-worker again", async () => {
-  writeEvent(PULL_REQUEST_ID, { type: "pr.opened", number: 12 });
-  await writeGate();
-  await writeFullCheck();
-
-  const next = await run(["next", "T-1"]);
-
-  expect(next.json).toMatchObject({ step: "pr-worker" });
 });
 
 test("without claude in PATH the session is unavailable", async () => {
