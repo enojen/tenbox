@@ -40,7 +40,7 @@ reads the task from Tenport (`GET /tasks/{task}`), for `tenbox task show` and th
   GNU-only or BSD-only shell flags; each hook in `hooks/hooks.json` only calls
   `tenbox hook <name>`. Spawn only `git`,
   `gh`, `docker`, `claude` and tenbox itself (`process.execPath`).
-- Every CLI command prints JSON on stdout; human text goes to stderr.
+- Every CLI command prints JSON on stdout; human text goes to stderr. The one exception is `tenbox lane show --text`, which prints plain text.
 - The repo root is a Claude Code plugin named `tenbox`: `.claude-plugin/plugin.json` (no
   version), `.claude-plugin/marketplace.json`, the roles in `agents/` (Markdown with
   frontmatter; plugin agents ignore `permissionMode`, `hooks` and `mcpServers`), the skills

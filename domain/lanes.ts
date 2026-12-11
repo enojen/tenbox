@@ -245,6 +245,41 @@ export function lastHandoff(events: StoredLaneEvent[]): Handoff | null {
   return { summary, next, traps, open_questions };
 }
 
+const SESSION_ENDED_SUMMARY = "Written by Tenbox: the session ended with no handoff.";
+const SESSION_ENDED_NEXT = "Read the events above and ask the user";
+
+const ENDED_SESSION_EVENT_TYPES: string[] = [
+  LANE_EVENT.phasePlanned,
+  LANE_EVENT.phaseStarted,
+  LANE_EVENT.phaseFinished,
+  LANE_EVENT.phaseSkipped,
+  LANE_EVENT.taskAdded,
+];
+
+export function eventsAfterLastHandoff(events: StoredLaneEvent[]): StoredLaneEvent[] {
+  const lastIndex = events.findLastIndex((event) => event.type === LANE_EVENT.handoffWritten);
+  return events
+    .slice(lastIndex + 1)
+    .filter((event) => ENDED_SESSION_EVENT_TYPES.includes(event.type));
+}
+
+export function endedSessionHandoff(events: StoredLaneEvent[]): Handoff | null {
+  const missed = eventsAfterLastHandoff(events);
+  if (missed.length === 0) return null;
+  const lines = missed.map((event) => `- ${eventText(event)}`);
+  const summary = [SESSION_ENDED_SUMMARY, "Events since the last handoff:", ...lines].join("\n");
+  return { summary, next: SESSION_ENDED_NEXT, traps: [], open_questions: [] };
+}
+
+function eventText(event: StoredLaneEvent): string {
+  const { phase, name, evidence, reason, task } = event;
+  if (event.type === LANE_EVENT.phasePlanned) return `Phase ${phase} planned: ${name}`;
+  if (event.type === LANE_EVENT.phaseStarted) return `Phase ${phase} started`;
+  if (event.type === LANE_EVENT.phaseFinished) return `Phase ${phase} finished: ${evidence}`;
+  if (event.type === LANE_EVENT.phaseSkipped) return `Phase ${phase} skipped: ${reason}`;
+  return `Task ${task} added to phase ${phase}`;
+}
+
 function lanesDir(tenboxHome: string): string {
   return path.join(tenboxHome, "lanes");
 }

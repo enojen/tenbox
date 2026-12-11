@@ -86,12 +86,19 @@ export async function runSessionEndHook(text: string): Promise<NoHookOutput> {
 
 async function saveStopped(text: string): Promise<NoHookOutput> {
   const input = readSessionEndInput(text);
+  const lane = laneOfDir(env().tenboxHome, input.cwd);
+  if (lane !== null) return await laneSessionEnd(lane);
   const taskWorktree = await findTaskWorktree(input.cwd);
   if (taskWorktree === null) return {};
   const task = await findEventTask(taskWorktree, taskId(path.basename(taskWorktree)));
   if (task === null) return {};
   const body = sessionStopped({ ...task, session: input.session_id, reason: input.reason });
   await events.save(body);
+  return {};
+}
+
+async function laneSessionEnd(lane: EventLane): Promise<NoHookOutput> {
+  await lanes.writeEndedSessionHandoff(lane);
   return {};
 }
 

@@ -39,7 +39,7 @@ import {
   runStopHook,
   runSubagentStopHook,
 } from "./commands/hook.ts";
-import { listLanes, openLane, showLane, startLane } from "./commands/lane.ts";
+import { listLanes, openLane, showLane, showLaneText, startLane } from "./commands/lane.ts";
 import { startNextStep } from "./commands/next.ts";
 import { finishPhase, planPhase, skipPhase, startPhase } from "./commands/phase.ts";
 import { openPullRequest } from "./commands/pr.ts";
@@ -56,6 +56,7 @@ import type {
   TaskAddResult,
   TaskNewResult,
 } from "./commands/results.ts";
+import { isPlainTextOutput } from "./commands/results.ts";
 import { startTask } from "./commands/start.ts";
 import { startClusterTask } from "./commands/startCluster.ts";
 import { showStatus } from "./commands/status.ts";
@@ -95,7 +96,7 @@ const TRY_USAGE =
 const TASK_USAGE =
   "tenbox task show <id> | tenbox task new --project P --title T --description D --lane L --phase N [--organization O] | tenbox task add <id> --project P --lane L --phase N [--organization O]";
 const LANE_USAGE =
-  "tenbox lane open <lane> --goal G | tenbox lane start <lane> | tenbox lane show <lane> | tenbox lane list; each takes [--organization O]";
+  "tenbox lane open <lane> --goal G | tenbox lane start <lane> | tenbox lane show <lane> [--text] | tenbox lane list; each takes [--organization O]";
 const PHASE_USAGE =
   "tenbox phase plan <lane> --name N --done-when D | tenbox phase start <lane> <phase> | tenbox phase finish <lane> <phase> --evidence E | tenbox phase skip <lane> <phase> --reason R; each takes [--organization O]";
 const HANDOFF_USAGE = "tenbox handoff --summary S --next N [--trap T]... [--question Q]...";
@@ -278,13 +279,17 @@ const COMMANDS: Record<CommandName, Command> = {
   },
   lane: {
     usage: LANE_USAGE,
-    options: { goal: { type: "string" }, organization: { type: "string" } },
+    options: {
+      goal: { type: "string" },
+      organization: { type: "string" },
+      text: { type: "boolean", default: false },
+    },
     run: (positionals, values) => {
       const [action, lane, ...rest] = positionals;
       if (action === "list" && lane === undefined) return listLanes(organizationValue(values));
       if (lane === undefined || rest.length > 0) throw usageError(`usage: ${LANE_USAGE}`);
       const input = { lane: laneId(lane), organization: organizationValue(values) };
-      if (action === "show") return showLane(input);
+      if (action === "show") return values.text === true ? showLaneText(input) : showLane(input);
       if (action === "start") return startLane(input);
       if (action !== "open") throw usageError(`usage: ${LANE_USAGE}`);
       return openLane({ ...input, goal: textValue({ values, name: "goal", usage: LANE_USAGE }) });
@@ -524,6 +529,10 @@ function assertCommandName(name: string): asserts name is CommandName {
 }
 
 function emit(value: unknown): void {
+  if (isPlainTextOutput(value)) {
+    process.stdout.write(`${value.text}\n`);
+    return;
+  }
   process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
 }
 

@@ -3,6 +3,7 @@ import {
   type AddedTask,
   type EventLane,
   type EventPhase,
+  endedSessionHandoff,
   type FinishedPhase,
   type FoldedLane,
   handoffWritten,
@@ -47,6 +48,7 @@ export const lanes = {
   newTask,
   addTask,
   writeHandoff,
+  writeEndedSessionHandoff,
 };
 
 async function open(opened: OpenedLane): Promise<string> {
@@ -161,6 +163,13 @@ async function addTask(plan: ExistingTaskPlan): Promise<AddedTask> {
 
 async function writeHandoff(written: WrittenHandoff): Promise<void> {
   await send(handoffWritten(written));
+}
+
+async function writeEndedSessionHandoff(lane: EventLane): Promise<void> {
+  const events = await tenport.listLaneEvents({ lane, after: null });
+  const handoff = endedSessionHandoff(events);
+  if (handoff === null) return;
+  await writeHandoff({ ...lane, ...handoff });
 }
 
 async function send(body: LaneEventBody): Promise<void> {

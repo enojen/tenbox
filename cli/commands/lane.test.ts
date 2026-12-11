@@ -5,6 +5,7 @@ import { git } from "../infra/git.ts";
 import { type FakeClaude, makeFakeClaude, tenbox } from "../test/cli.ts";
 import { fakeTool } from "../test/fakeTools.ts";
 import { exists } from "../test/helpers.ts";
+import { runInProcess } from "../test/inProcess.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
 import { type FakeTenport, startFakeTenport } from "../test/tenport.ts";
 import { ORGANIZATION, PROJECT_ID } from "../test/tenportLanes.ts";
@@ -606,7 +607,7 @@ describe("a lane session ends", () => {
     await tenbox(["handoff", "--summary", "s", "--next", "n"], laneDir);
     const cloneDir = path.join(laneDir, "demo");
     await git.run(["clone", "--quiet", project.mainDir, cloneDir], project.root);
-    const sent = tenport.requests().length;
+    const sent = tenport.events().length;
     const outputs = [];
     for (const dir of [laneDir, cloneDir]) {
       const input = { session_id: "s-1", cwd: dir };
@@ -618,7 +619,7 @@ describe("a lane session ends", () => {
     process.env.PATH = savedPath ?? "";
     expect(outputs).toEqual([{}, {}, {}, {}]);
     expect(calls).toEqual([]);
-    expect(tenport.requests()).toHaveLength(sent);
+    expect(tenport.events()).toHaveLength(sent);
     const laneEntries = await files.list(laneDir);
     expect(laneEntries).toEqual(["demo"]);
   });
@@ -674,5 +675,86 @@ describe("tenbox lane list", () => {
     tenport.lanes.organizations.push({ id: OTHER_ORGANIZATION, name: "other", role: "member" });
     const run = await tenbox(["lane", "list", "--organization", OTHER_ORGANIZATION], cwd);
     expect(run.json).toEqual({ ok: true, organization: OTHER_ORGANIZATION, lanes: [] });
+  });
+});
+
+describe("tenbox lane show --text", () => {
+  test("prints the text of the lane SessionStart on stdout, not JSON", async () => {
+    await openLane();
+    await planPhase("Events");
+    await tenbox(["handoff", "--summary", "Events are sent", "--next", "Plan the lanes"], laneDir);
+    const run = await runInProcess({ args: ["lane", "show", LANE, "--text"], cwd, env: {} });
+    expect(run.exitCode).toBe(0);
+    expect(run.out).toBe(
+      [
+        `Tenbox lane ${LANE}: Tenbox gets thin`,
+        "Last handoff:",
+        "Summary: Events are sent",
+        "Next: Plan the lanes",
+        "Traps: none",
+        "Open questions: none",
+        "Phases:",
+        "1. Events (planned): done when Events is done",
+        "   Tasks: none",
+        "",
+      ].join("\n"),
+    );
+  });
+});
+
+describe("tenbox hook session-end in a lane dir", () => {
+  const sessionEnd = () =>
+    runSessionEndHook(JSON.stringify({ session_id: "s-1", cwd: laneDir, reason: "other" }));
+
+  const handoffEvents = () =>
+    tenport.lanes.events.filter((event) => event.type === "lane.handoff_written");
+
+  const addTask = () =>
+    tenbox(
+      ["task", "new", "--project", "demo", "--title", "t", "--description", "d"].concat([
+        ...["--lane", LANE, "--phase", "1"],
+      ]),
+      cwd,
+    );
+
+  test("writes a handoff of Tenbox that lists the events after the last handoff", async () => {
+    await openLane();
+    await planPhase("Events");
+    await addTask();
+    const output = await sessionEnd();
+    expect(output).toEqual({});
+    expect(handoffEvents()).toMatchObject([
+      {
+        organization: ORGANIZATION,
+        lane: LANE,
+        summary: [
+          "Written by Tenbox: the session ended with no handoff.",
+          "Events since the last handoff:",
+          "- Phase 1 planned: Events",
+          "- Task T-1 added to phase 1",
+        ].join("\n"),
+        next: "Read the events above and ask the user",
+        traps: [],
+        open_questions: [],
+      },
+    ]);
+  });
+
+  test("writes nothing when the last handoff is the last event", async () => {
+    await openLane();
+    await planPhase("Events");
+    await tenbox(["handoff", "--summary", "s", "--next", "n"], laneDir);
+    await sessionEnd();
+    expect(handoffEvents()).toHaveLength(1);
+  });
+
+  test("writes nothing for a lane with no event after its opening, and writes one handoff for two runs", async () => {
+    await openLane();
+    await sessionEnd();
+    expect(handoffEvents()).toHaveLength(0);
+    await planPhase("Events");
+    await sessionEnd();
+    await sessionEnd();
+    expect(handoffEvents()).toHaveLength(1);
   });
 });
