@@ -1,11 +1,17 @@
 import type { LaneId } from "../../domain/ids.ts";
-import { LANE_PROMPT_COMMAND, laneSessionName } from "../../domain/sessions.ts";
+import { LANE_PROMPT_COMMAND, laneSessionContext, laneSessionName } from "../../domain/sessions.ts";
 import { lanes } from "../application/lanes.ts";
 import { organizations } from "../application/organizations.ts";
 import { sessions } from "../application/sessions.ts";
 import type { ClaudeStart } from "../infra/claude/background.ts";
 import { env } from "../infra/env.ts";
-import type { LaneListResult, LaneOpenResult, LaneShowResult, LaneStartResult } from "./results.ts";
+import type {
+  LaneListResult,
+  LaneOpenResult,
+  LaneShowResult,
+  LaneStartResult,
+  PlainTextOutput,
+} from "./results.ts";
 
 export interface LaneInput {
   lane: LaneId;
@@ -27,6 +33,12 @@ export async function listLanes(organizationOption: string | null): Promise<Lane
   const organization = await organizations.get(organizationOption);
   const found = await lanes.list(organization);
   return { ok: true, organization, lanes: found };
+}
+
+export async function showLaneText(input: LaneInput): Promise<PlainTextOutput> {
+  const organization = await organizations.get(input.organization);
+  const folded = await lanes.get({ organization, lane: input.lane });
+  return { text: laneSessionContext(folded) };
 }
 
 export async function showLane(input: LaneInput): Promise<LaneShowResult> {

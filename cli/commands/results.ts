@@ -15,6 +15,7 @@ import type {
   PhaseState,
 } from "../../domain/lanes.ts";
 import type { TryDatabase } from "../../domain/manifests.ts";
+import { objects } from "../../domain/utils.ts";
 import type { SessionStartInfo, SessionStopState } from "../application/sessions.ts";
 import type { SetupResult } from "../application/setups.ts";
 import type { BranchDeleteState, WorktreeRemoveState } from "../application/worktrees/index.ts";
@@ -249,6 +250,14 @@ export interface LaneStartResult {
   lane_dir: string;
   clones: LaneClone[];
   agent: SessionStartInfo;
+}
+
+export interface PlainTextOutput {
+  text: string;
+}
+
+export function isPlainTextOutput(value: unknown): value is PlainTextOutput {
+  return objects.isRecord(value) && typeof value.text === "string" && !("ok" in value);
 }
 
 export interface LaneShowResult extends Omit<FoldedLane, "id"> {

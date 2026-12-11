@@ -225,11 +225,14 @@ start <lane>    makes the lane dir when it is missing, clones the repo of each p
                 session: claude --bg in the lane dir with the Tenbox plugin, named lane-<lane>,
                 with the prompt /tenbox:lane <lane>; a background session in the lane dir is
                 kept (exists), so the same command continues a lane after a handoff
-show <lane>     reads GET /lanes/<lane> and the lane events
+show <lane>     reads GET /lanes/<lane> and the lane events; with --text it prints the text that
+                the lane SessionStart gives, as plain text and not as JSON (the only command
+                whose output is not JSON), for a person to read
 list            reads GET /lanes: every lane of the organization, with no lane argument
 
 Flags:
   --goal G          the goal of the lane (open)
+  --text            print the lane as plain text (show)
   --organization O  the organization of the lane; needed when you are in more than one
 
 Output: open { ok, organization, lane, goal, lane_dir }
@@ -246,6 +249,7 @@ Example:
   tenbox lane open thin-tenbox --goal "Tenbox gets thin: the tracker moves to Tenport"
   tenbox lane start thin-tenbox
   tenbox lane show thin-tenbox
+  tenbox lane show thin-tenbox --text
   tenbox lane list`,
 
   phase: `Plans, starts, finishes or skips a phase of a lane. A phase is one part of a lane, in order.
