@@ -25,8 +25,9 @@ questions. Ask the open questions before you work on what depends on them.
 
 ## Work
 
-- Work on the started phase. Start a planned phase only when the one before it is finished:
-  `tenbox phase start $ARGUMENTS <phase>`.
+- Work on the started phase. The order of the phases is free: any planned phase can start,
+  `tenbox phase start $ARGUMENTS <phase>`. A phase that is not needed is skipped with its reason:
+  `tenbox phase skip $ARGUMENTS <phase> --reason R`.
 - Split new work into phases and tasks, never into a Markdown plan. A phase has a name and a
   "done when" that a person can check: `tenbox phase plan $ARGUMENTS --name N --done-when D`.
   A task is one PR: `tenbox task new --project P --title T --description D --lane $ARGUMENTS

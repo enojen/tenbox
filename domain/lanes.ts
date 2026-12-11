@@ -9,6 +9,7 @@ const LANE_EVENT = {
   phasePlanned: "lane.phase_planned",
   phaseStarted: "lane.phase_started",
   phaseFinished: "lane.phase_finished",
+  phaseSkipped: "lane.phase_skipped",
   taskAdded: "lane.task_added",
   handoffWritten: "lane.handoff_written",
 } as const;
@@ -42,6 +43,11 @@ interface PhaseFinishedBody extends EventPhase {
   evidence: string;
 }
 
+interface PhaseSkippedBody extends EventPhase {
+  type: typeof LANE_EVENT.phaseSkipped;
+  reason: string;
+}
+
 interface TaskAddedBody extends EventPhase {
   type: typeof LANE_EVENT.taskAdded;
   project: ProjectId;
@@ -66,6 +72,7 @@ export type LaneEventBody =
   | PhasePlannedBody
   | PhaseStartedBody
   | PhaseFinishedBody
+  | PhaseSkippedBody
   | TaskAddedBody
   | HandoffWrittenBody;
 
@@ -76,6 +83,8 @@ export type OpenedLane = Omit<LaneOpenedBody, "type">;
 export type PlannedPhase = Omit<PhasePlannedBody, "type">;
 
 export type FinishedPhase = Omit<PhaseFinishedBody, "type">;
+
+export type SkippedPhase = Omit<PhaseSkippedBody, "type">;
 
 export type AddedTask = Omit<TaskAddedBody, "type">;
 
@@ -99,6 +108,11 @@ export function phaseStarted(started: EventPhase): LaneEventBody {
 export function phaseFinished(finished: FinishedPhase): LaneEventBody {
   const { organization, lane, phase, evidence } = finished;
   return { type: LANE_EVENT.phaseFinished, organization, lane, phase, evidence };
+}
+
+export function phaseSkipped(skipped: SkippedPhase): LaneEventBody {
+  const { organization, lane, phase, reason } = skipped;
+  return { type: LANE_EVENT.phaseSkipped, organization, lane, phase, reason };
 }
 
 export function taskAdded(added: AddedTask): LaneEventBody {
@@ -149,6 +163,7 @@ const PhaseSchema = z.looseObject({
   done_when: z.string(),
   state: z.enum(PHASE_STATE),
   evidence: z.string().nullable(),
+  skip_reason: z.string().nullable().exactOptional(),
   tasks: z.array(LaneTaskSchema),
 });
 

@@ -37,3 +37,14 @@ export async function finishPhase(input: PhaseFinishInput): Promise<PhaseMoveRes
   await lanes.finishPhase({ organization, lane, phase, evidence });
   return { ok: true, lane, phase, state: PHASE_STATE.finished };
 }
+
+export interface PhaseSkipInput extends PhaseInput {
+  reason: string;
+}
+
+export async function skipPhase(input: PhaseSkipInput): Promise<PhaseMoveResult> {
+  const { lane, phase, reason } = input;
+  const organization = await organizations.get(input.organization);
+  await lanes.skipPhase({ organization, lane, phase, reason });
+  return { ok: true, lane, phase, state: PHASE_STATE.skipped };
+}

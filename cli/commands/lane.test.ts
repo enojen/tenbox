@@ -140,6 +140,33 @@ describe("tenbox phase", () => {
     ]);
   });
 
+  test("skip sends lane.phase_skipped with the reason and moves a planned phase", async () => {
+    await openLane();
+    await planPhase("Events");
+    const run = await tenbox(
+      ["phase", "skip", LANE, "1", "--reason", "Moved to another lane"],
+      cwd,
+    );
+    expect(run.json).toEqual({ ok: true, lane: LANE, phase: 1, state: "skipped" });
+    expect(tenport.lanes.events.at(-1)).toMatchObject({
+      type: "lane.phase_skipped",
+      organization: ORGANIZATION,
+      lane: LANE,
+      phase: 1,
+      reason: "Moved to another lane",
+    });
+  });
+
+  test("lane show prints a skipped phase with its reason", async () => {
+    await openLane();
+    await planPhase("Events");
+    await tenbox(["phase", "skip", LANE, "1", "--reason", "Moved to another lane"], cwd);
+    const run = await tenbox(["lane", "show", LANE], cwd);
+    expect(run.json).toMatchObject({
+      phases: [{ phase: 1, state: "skipped", skip_reason: "Moved to another lane" }],
+    });
+  });
+
   test("finish of a phase that is not started is Tenport's refusal", async () => {
     await openLane();
     await planPhase("Events");
@@ -522,6 +549,16 @@ describe("tenbox hook session-start in a lane dir", () => {
         "2. Lanes (planned): done when Lanes is done",
         "   Tasks: none",
       ].join("\n"),
+    );
+  });
+
+  test("prints the reason after a skipped phase", async () => {
+    await openLane();
+    await planPhase("Events");
+    await tenbox(["phase", "skip", LANE, "1", "--reason", "Moved to another lane"], cwd);
+    const context = await sessionStart();
+    expect(context).toContain(
+      "1. Events (skipped): done when Events is done Skipped: Moved to another lane",
     );
   });
 
