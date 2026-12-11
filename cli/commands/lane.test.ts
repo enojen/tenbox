@@ -615,6 +615,23 @@ describe("tenbox lane list", () => {
     });
   });
 
+  test("a lane with a skipped phase is listed", async () => {
+    tenport.lanes.lanes.push({
+      organization: ORGANIZATION,
+      id: LANE,
+      goal: "Tenbox gets thin",
+      opened_at: "2026-12-08T09:00:00Z",
+      phases: [
+        { phase: 1, name: "Old", done_when: "d", state: "skipped", evidence: null, tasks: [] },
+      ],
+    });
+    const run = await tenbox(["lane", "list"], cwd);
+    expect(run.json).toMatchObject({
+      ok: true,
+      lanes: [{ lane: LANE, phases: [{ phase: 1, name: "Old", state: "skipped" }] }],
+    });
+  });
+
   test("a lane of another organization is not listed", async () => {
     await openLane();
     tenport.lanes.organizations.push({ id: OTHER_ORGANIZATION, name: "other", role: "member" });

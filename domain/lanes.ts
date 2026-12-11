@@ -123,6 +123,7 @@ export const PHASE_STATE = {
   planned: "planned",
   started: "started",
   finished: "finished",
+  skipped: "skipped",
 } as const;
 
 export type PhaseState = (typeof PHASE_STATE)[keyof typeof PHASE_STATE];
