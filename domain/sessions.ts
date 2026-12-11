@@ -3,23 +3,14 @@ import type { FailedState } from "./errors/index.ts";
 import { usageError } from "./errors/usage.ts";
 import {
   type Card,
-  type FoldedState,
-  failedFullCheckAtGate,
+  type FoldedTask,
   GATE_GAP,
   type GateGap,
-  type GateInput,
-  gateGaps,
   type LastCheck,
   NEXT_STEP,
-  type NextStepInput,
-  nextStep,
-  type OpenCard,
-  openCard,
-  type Review,
   reviewItemLine,
+  type TaskState,
   type TryFailure,
-  tryFailureAtGate,
-  unprovedBehaviours,
 } from "./events.ts";
 import type { LaneId, TaskId } from "./ids.ts";
 import type { FoldedLane, Handoff, LaneTask, Phase } from "./lanes.ts";
@@ -158,46 +149,48 @@ interface TaskText {
 
 export type TaskTextState = TaskText | FailedState;
 
-export interface TaskState extends GateInput, NextStepInput {
+export interface TaskContext {
   task: TaskId;
   taskText: TaskTextState;
+  folded: FoldedTask;
 }
 
-export function sessionStartContext(taskState: TaskState): string {
-  const { task, state, taskText } = taskState;
+export function sessionStartContext(context: TaskContext): string {
+  const { task, taskText, folded } = context;
+  const { state } = folded;
   return [
     ...taskTextLines(task, taskText),
     `Tenbox task ${task}: the folded state of its events.`,
-    ...intentLines(state),
+    ...intentLines(folded),
     ...listLines("Decisions", state.decisions),
-    checkLine(state.lastCheck),
-    `Last note: ${state.lastNote ?? "none"}`,
+    checkLine(state.last_check),
+    `Last note: ${state.last_note ?? "none"}`,
     tryLine(state),
     ...tryOutcomeLines(state),
-    ...reviewLines(state.reviews),
-    runningSessionsLine(state.runningSessions),
-    ...cardLines(state),
-    `Next step: ${workerNextStep(taskState)}`,
+    ...reviewLines(state),
+    runningSessionsLine(state.running_sessions),
+    ...cardLines(folded),
+    `Next step: ${workerNextStep(context)}`,
   ].join("\n");
 }
 
-function tryLine(state: FoldedState): string {
-  const { tryRecord } = state;
-  if (tryRecord === null) return "Try: not written";
-  if (!("scenarios" in tryRecord)) return `Try: no Try: ${tryRecord.reason}`;
-  const count = `${tryRecord.scenarios.length} scenarios`;
-  const last = state.tryRuns.at(-1);
+function tryLine(state: TaskState): string {
+  const { try_record } = state;
+  if (try_record === null) return "Try: not written";
+  if (!("scenarios" in try_record)) return `Try: no Try: ${try_record.reason}`;
+  const count = `${try_record.scenarios.length} scenarios`;
+  const last = state.try_runs.at(-1);
   if (last === undefined) return `Try: ${count}, no Try run yet`;
   const result = last.ok ? "green" : `failed with ${last.errors.length} errors`;
   return `Try: ${count}, last run ${result}`;
 }
 
-function tryOutcomeLines(state: FoldedState): string[] {
-  const runs = state.tryRuns.flatMap((run) => [
+function tryOutcomeLines(state: TaskState): string[] {
+  const runs = state.try_runs.flatMap((run) => [
     `Try run at ${run.sha}: ${run.ok ? "green" : "failed"}`,
     ...run.errors.map((error) => `- ${error}`),
   ]);
-  const failures = state.runtimeFailures.map(
+  const failures = state.runtime_failures.map(
     (failure) => `Runtime failed at ${failure.sha}: ${failure.reason}`,
   );
   return [...runs, ...failures];
@@ -212,20 +205,22 @@ function taskTextLines(task: TaskId, taskText: TaskTextState): string[] {
   return [`Task ${task}: ${title}`, ...descriptionLines];
 }
 
-function intentLines(state: FoldedState): string[] {
-  if (state.intent === null) return ["Intent: none"];
-  const unproved = new Set(unprovedBehaviours(state));
-  const behaviours = state.intent.behaviours.map(
+function intentLines(folded: FoldedTask): string[] {
+  const { intent } = folded.state;
+  if (intent === null) return ["Intent: none"];
+  const unproved = new Set(folded.unproved);
+  const behaviours = intent.behaviours.map(
     (behaviour) => `${behaviour} (${unproved.has(behaviour) ? "no proof yet" : "proved"})`,
   );
   return [
-    `Intent: ${state.intent.goal}`,
+    `Intent: ${intent.goal}`,
     ...listLines("Behaviours", behaviours),
-    ...listLines("New files", state.intent.new_files),
+    ...listLines("New files", intent.new_files),
   ];
 }
 
-function reviewLines(reviews: Review[]): string[] {
+function reviewLines(state: TaskState): string[] {
+  const { reviews } = state;
   const last = reviews.at(-1);
   if (last === undefined) return ["Reviews: none"];
   return [
@@ -238,20 +233,20 @@ function runningSessionsLine(sessions: string[]): string {
   return `Running sessions: ${sessions.length === 0 ? "none" : sessions.join(", ")}`;
 }
 
-function cardLines(state: FoldedState): string[] {
-  const answered = state.cards.flatMap(answeredCardLine);
-  const open = openCard(state);
+function cardLines(folded: FoldedTask): string[] {
+  const answered = folded.state.cards.flatMap(answeredCardLine);
+  const open = folded.card;
   if (open === null) return answered;
-  return [...answered, `Open card ${open.card}: ${open.question}${optionsText(open)}`];
+  return [...answered, `Open card ${open.card}: ${open.question}${optionsText(open.options)}`];
 }
 
 function answeredCardLine(card: Card): string[] {
-  if (card.answer === null) return [];
+  if (card.answer === null || card.answer === undefined) return [];
   return [`Answered card ${card.card}: ${card.question} Answer: ${card.answer}`];
 }
 
-function optionsText(open: OpenCard): string {
-  return open.options.length === 0 ? "" : ` (options: ${open.options.join(" | ")})`;
+function optionsText(options: string[]): string {
+  return options.length === 0 ? "" : ` (options: ${options.join(" | ")})`;
 }
 
 function listLines(title: string, items: string[]): string[] {
@@ -265,35 +260,26 @@ function checkLine(check: LastCheck | null): string {
   return `Last check: ${check.tier} at ${check.sha}, ${result}: ${check.summary}`;
 }
 
-function workerNextStep(taskState: TaskState): string {
-  const { task, state } = taskState;
-  if (openCard(state) !== null) return "none: a decision card is open and waits for an answer";
-  const step = nextStep(taskState);
-  if (step === NEXT_STEP.check) return checkRunStep(state, task);
-  if (step === NEXT_STEP.try) return tryStep(state, task);
+function workerNextStep(context: TaskContext): string {
+  const { task, folded } = context;
+  if (folded.card !== null) return "none: a decision card is open and waits for an answer";
+  const { step, sha } = folded;
+  if (step === NEXT_STEP.check)
+    return `wait for the full check on a clean clone of ${sha}: tenbox next ${task} starts it again`;
+  if (step === NEXT_STEP.try)
+    return `wait for the Try on ${sha}: tenbox next ${task} starts it again`;
   if (step === NEXT_STEP.pullRequestWorker) return `open the PR: tenbox pr ${task}`;
   if (step === NEXT_STEP.none) return "none: the PR is open and waits for the user";
-  const failed = failedFullCheckAtGate(taskState);
-  if (failed !== null) return failedFullCheckStep(failed);
-  const failedTry = tryFailureAtHead(taskState);
-  if (failedTry !== null) return failedTryStep({ task, failure: failedTry });
-  const [gap] = gateGaps(taskState);
+  return workerStep(context);
+}
+
+function workerStep(context: TaskContext): string {
+  const { task, folded } = context;
+  if (folded.failed_full_check !== null) return failedFullCheckStep(folded.failed_full_check);
+  if (folded.try_failure !== null) return failedTryStep({ task, failure: folded.try_failure });
+  const [gap] = folded.gaps;
   if (gap === undefined) return `pass the gate: tenbox done ${task}`;
-  return gapStep(taskState, gap);
-}
-
-function checkRunStep(state: FoldedState, task: string): string {
-  return `wait for the full check on a clean clone of ${state.gates.at(-1)}: tenbox next ${task} starts it again`;
-}
-
-function tryStep(state: FoldedState, task: string): string {
-  return `wait for the Try on ${state.gates.at(-1)}: tenbox next ${task} starts it again`;
-}
-
-function tryFailureAtHead(taskState: TaskState): TryFailure | null {
-  const { state, head, clean } = taskState;
-  if (!clean || head !== state.gates.at(-1)) return null;
-  return tryFailureAtGate(state);
+  return gapStep(context, gap);
 }
 
 interface FailedTry {
@@ -310,12 +296,12 @@ function failedTryStep(failedTry: FailedTry): string {
 
 function failedFullCheckStep(failed: LastCheck): string {
   const head = `fix the failed full check at ${failed.sha} first: ${failed.summary}`;
-  return failed.output === undefined ? head : `${head}\n${failed.output}`;
+  return failed.output === undefined || failed.output === null ? head : `${head}\n${failed.output}`;
 }
 
-function gapStep(taskState: TaskState, gap: GateGap): string {
-  const { task, state } = taskState;
-  const [unproved] = unprovedBehaviours(state);
+function gapStep(context: TaskContext, gap: GateGap): string {
+  const { task, folded } = context;
+  const [unproved] = folded.unproved;
   const steps: Record<GateGap, string> = {
     [GATE_GAP.intent]: `write the intent: tenbox record intent ${task} --goal G [--behaviour B]... [--new-file P]...`,
     [GATE_GAP.proof]: `prove "${unproved}", a red test first: tenbox proof ${task} --behaviour B --file F --test T --failure X`,

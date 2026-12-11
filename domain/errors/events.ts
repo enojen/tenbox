@@ -9,20 +9,11 @@ export function noGateError(head: string): TenboxError {
 }
 
 export interface GateRefusal {
-  task: string;
+  detail: string;
   missing: string[];
-  unproved: string[];
 }
 
 export function gateRefusedError(refusal: GateRefusal): TenboxError {
-  const { task, missing, unproved } = refusal;
-  const named = missing.map((gap) => (gap === "proof" ? namedProof(unproved) : gap));
-  return new TenboxError(`the gate refuses ${task}: missing ${named.join(", ")}`, "gate-refused", {
-    missing,
-  });
-}
-
-function namedProof(unproved: string[]): string {
-  if (unproved.length === 0) return "proof";
-  return `proof (${unproved.map((behaviour) => JSON.stringify(behaviour)).join(", ")})`;
+  const { detail, missing } = refusal;
+  return new TenboxError(detail, "gate-refused", { missing });
 }

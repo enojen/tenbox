@@ -74,7 +74,7 @@ test("ask with a short timeout writes card.expired, no note, and fails with card
   expect(events.some((event) => event.type === "note.added")).toBe(false);
 });
 
-test("an expired card stays the open card: status shows it and answer answers it", async () => {
+test("an expired card stays the open card: answer answers it", async () => {
   await tenbox(
     ["ask", "T-1", "--question", "Which one?", "--timeout", "1"],
     taskWorktree,
@@ -82,9 +82,6 @@ test("an expired card stays the open card: status shows it and answer answers it
   );
   const afterAsk = project.tenport.storedEvents;
   const card = afterAsk.find((event) => event.type === "card.opened")?.id;
-
-  const status = await tenbox(["status", "T-1"], taskWorktree);
-  expect(status.json).toMatchObject({ card: { card, question: "Which one?" } });
 
   const answer = await tenbox(["answer", "T-1", "--text", "a"], taskWorktree);
   expect(answer.json).toMatchObject({ ok: true, card });

@@ -3,12 +3,14 @@ import { mkdtemp } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { TRY_SIDECAR } from "../../domain/compose.ts";
+import type { NextStep } from "../../domain/events.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
 import { type FakeClaude, failureCodes, makeFakeClaude, tenbox } from "../test/cli.ts";
 import { fakeDocker } from "../test/fakeTools.ts";
 import { writeTaskEvent } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
+import { foldedTaskOf } from "../test/tenport.ts";
 
 let project: TempProject;
 let taskWorktree: string;
@@ -152,7 +154,17 @@ async function writeGatedState(): Promise<string> {
   writeTaskEvent(project.tenport, { id: GATE_ID, type: "gate.passed", sha });
   const full = { id: FULL_ID, type: "check.finished", tier: "full", sha, ok: true, summary: "g" };
   writeTaskEvent(project.tenport, full);
+  project.tenport.setFoldedTask((stored) =>
+    foldedTaskOf({ step: stepAfterTry(stored), sha, gaps: [], state: { gates: [sha] } }),
+  );
   return sha;
+}
+
+function stepAfterTry(stored: Record<string, unknown>[]): NextStep {
+  if (stored.some((event) => event.type === "runtime.failed")) return "worker";
+  const finished = stored.find((event) => event.type === "try.finished");
+  if (finished === undefined) return "try";
+  return finished.ok === true ? "pr-worker" : "worker";
 }
 
 async function reportScenarios(sha: string, round: string): Promise<void> {

@@ -5,7 +5,12 @@ import { events } from "../application/events.ts";
 import { SESSION_START_STATE } from "../application/sessions.ts";
 import { failedStatus, HTTP_STATUS } from "../infra/http.ts";
 import type { AnswerInput } from "./answer.ts";
-import { type ClusterTask, clusterStepOf, startClusterStep } from "./nextCluster.ts";
+import {
+  type ClusterTask,
+  clusterStepOf,
+  clusterStepOfTask,
+  startClusterStep,
+} from "./nextCluster.ts";
 import type { AnswerResult, NextResult } from "./results.ts";
 
 export interface ClusterAnswerInput extends AnswerInput {
@@ -30,7 +35,7 @@ async function startStepUnlessBusy(
   cluster: ClusterTask,
 ): Promise<Pick<NextResult, "agent" | "run">> {
   try {
-    return await startClusterStep(cluster, clusterStepOf(cluster));
+    return await startClusterStep(clusterStepOfTask(cluster), clusterStepOf(cluster));
   } catch (e) {
     if (failedStatus(e) !== HTTP_STATUS.conflict) throw e;
     const session = sessionName(cluster.manifest.names, cluster.task.task);

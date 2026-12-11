@@ -153,6 +153,10 @@ export function failedStatus(error: unknown): number | null {
   return isHTTPError(error) ? error.response.status : null;
 }
 
+export function failedData(error: unknown): unknown {
+  return isHTTPError(error) ? error.data : undefined;
+}
+
 export function httpFailureMessage(error: unknown): string | null {
   if (isHTTPError(error)) {
     const body = typeof error.data === "string" ? error.data : JSON.stringify(error.data ?? "");

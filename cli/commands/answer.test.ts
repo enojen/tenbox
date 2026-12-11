@@ -5,6 +5,7 @@ import { git } from "../infra/git.ts";
 import { type FakeClaude, makeFakeClaude, tenbox } from "../test/cli.ts";
 import { waitFor, writeTaskEvent } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
+import { foldedTaskOf } from "../test/tenport.ts";
 
 const USAGE_EXIT = 2;
 const FAILURE_EXIT = 1;
@@ -119,6 +120,11 @@ test("answer starts the next step of the task: after a gate with no full check, 
     sha,
   });
   await openCard();
+  project.tenport.setFoldedTask((stored) =>
+    stored.some((event) => event.type === "check.finished")
+      ? foldedTaskOf({ step: "pr-worker", sha, gaps: [] })
+      : foldedTaskOf({ step: "check", sha, gaps: [] }),
+  );
 
   const answer = await run(["answer", "T-1", "--text", "b"]);
 

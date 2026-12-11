@@ -2,12 +2,14 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { readdir } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import type { NextStep } from "../../domain/events.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
 import { type FakeClaude, makeFakeClaude, tenbox } from "../test/cli.ts";
 import { fakeDocker } from "../test/fakeTools.ts";
 import { writeTaskEvent } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
+import { foldedTaskOf } from "../test/tenport.ts";
 
 const GATE_ID = "019a0000-0000-7000-8000-00000000ga7e";
 const CLONE_PREFIX = "tenbox-check-run-";
@@ -34,6 +36,17 @@ async function setup(manifest: Record<string, unknown>, compose?: string | null)
   sha = await git.run(["rev-parse", "HEAD"], taskWorktree);
   await files.write(path.join(taskWorktree, "untracked.txt"), "untracked\n");
   writeTaskEvent(project.tenport, { id: GATE_ID, type: "gate.passed", sha });
+  project.tenport.setFoldedTask((stored) =>
+    foldedTaskOf({ step: stepAfter(stored), sha, gaps: [] }),
+  );
+}
+
+function stepAfter(stored: Record<string, unknown>[]): NextStep {
+  const full = stored.find((event) => event.type === "check.finished" && event.tier === "full");
+  if (full === undefined) return "check";
+  if (full.ok !== true) return "worker";
+  const scenarios = stored.some((event) => event.type === "try.written" && "scenarios" in event);
+  return scenarios ? "try" : "pr-worker";
 }
 
 const checkRun = () => tenbox(["check-run", "T-1", "--sha", sha], taskWorktree, claude.env);
