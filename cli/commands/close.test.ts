@@ -68,7 +68,7 @@ describe("tenbox close", () => {
   test("a task that Tenport closed already is closed again, and the worktree and the branch go", async () => {
     await setup();
     const id = await manifests.ensureId(project.mainDir);
-    if (id !== undefined) await events.save(taskClosed({ project: id, task: "T-1" }));
+    if (id !== undefined) await events.save(taskClosed({ project: id, task: taskId("T-1") }));
     const run = await closeT1();
     const worktreeExists = await exists(taskWorktree);
     const branches = await branchList();
