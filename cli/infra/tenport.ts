@@ -34,6 +34,7 @@ import { type Me, MeSchema } from "../../domain/organizations.ts";
 import { type TenportProject, TenportProjectSchema } from "../../domain/projects.ts";
 import { type NewReport, type Report, ReportSchema } from "../../domain/reports.ts";
 import type { NewRun } from "../../domain/runs.ts";
+import type { WorktreeHead } from "../../domain/worktrees.ts";
 import { env } from "./env.ts";
 import {
   failedData,
@@ -95,9 +96,11 @@ const CreatedTaskSchema = z.looseObject({ id: z.string(), url: z.string() });
 
 type CreatedTask = z.infer<typeof CreatedTaskSchema>;
 
-export interface TaskHead extends EventTask {
-  head: string;
-  clean: boolean;
+interface TaskStateQuery extends EventTask, Partial<WorktreeHead> {
+  fullChecks: boolean;
+}
+
+export interface TaskHead extends EventTask, WorktreeHead {
   fullChecks: boolean;
 }
 
@@ -158,14 +161,11 @@ function eventsPagePath(page: EventsPage): string {
   return `tasks/${encodeURIComponent(task.task)}/events?${query}`;
 }
 
-async function getTaskState(taskHead: TaskHead): Promise<FoldedTask> {
-  const { project, task, head, clean, fullChecks } = taskHead;
-  const query = new URLSearchParams({
-    project,
-    head,
-    clean: String(clean),
-    full_checks: String(fullChecks),
-  });
+async function getTaskState(stateQuery: TaskStateQuery): Promise<FoldedTask> {
+  const { project, task, fullChecks } = stateQuery;
+  const query = new URLSearchParams({ project, full_checks: String(fullChecks) });
+  if (stateQuery.head !== undefined) query.set("head", stateQuery.head);
+  if (stateQuery.clean !== undefined) query.set("clean", String(stateQuery.clean));
   return await api().get(`tasks/${encodeURIComponent(task)}/state?${query}`, FoldedTaskSchema);
 }
 

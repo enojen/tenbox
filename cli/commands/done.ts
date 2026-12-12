@@ -1,4 +1,3 @@
-import { noHeadError } from "../../domain/errors/checks.ts";
 import type { TaskId } from "../../domain/ids.ts";
 import { taskBranch } from "../../domain/worktrees.ts";
 import { git } from "../infra/git.ts";
@@ -17,16 +16,4 @@ export async function passGate(id: TaskId): Promise<NextResult> {
   if (passed.warnings.length > 0)
     log(`tenbox done: warning: missing ${passed.warnings.join(", ")}`);
   return await startStep({ ...worktreeTask, folded: passed });
-}
-
-export interface WorktreeHead {
-  head: string;
-  clean: boolean;
-}
-
-export async function getWorktreeHead(taskWorktree: string): Promise<WorktreeHead> {
-  const head = await git.findCommit(taskWorktree, "HEAD");
-  if (head === null) throw noHeadError(taskWorktree);
-  const dirty = await git.hasChanges(taskWorktree);
-  return { head, clean: !dirty };
 }
