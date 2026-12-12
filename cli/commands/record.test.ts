@@ -1,5 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
+import { writeFile } from "node:fs/promises";
 import path from "node:path";
+import { git } from "../infra/git.ts";
 import { failureCodes, tenbox } from "../test/cli.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
 import { startFakeTenport } from "../test/tenport.ts";
@@ -68,6 +70,19 @@ test("record decision and record note write decision.made and note.added", async
   expect(logged).toMatchObject([
     { type: "decision.made", text: "keep the old table" },
     { type: "note.added", text: "the tests pass" },
+  ]);
+});
+
+test("an event from the task worktree carries its head and whether it is clean", async () => {
+  await setup();
+  const head = await git.run(["rev-parse", "HEAD"], taskWorktree);
+  await tenbox(["record", "note", "T-1", "--text", "clean"], taskWorktree);
+  await writeFile(path.join(taskWorktree, "new.ts"), "");
+  await tenbox(["record", "note", "T-1", "--text", "dirty"], taskWorktree);
+  const logged = await loggedRecords();
+  expect(logged).toMatchObject([
+    { text: "clean", head: head.trim(), clean: true },
+    { text: "dirty", head: head.trim(), clean: false },
   ]);
 });
 

@@ -3,6 +3,7 @@ import { CHECK_TIER, CHECK_TIERS, type CheckTier } from "./checks.ts";
 import { isProjectId, isSafeName, type ProjectId, projectId, type TaskId, taskId } from "./ids.ts";
 import { limitAnswer, limitItems, truncatedField } from "./tries.ts";
 import { jsons } from "./utils.ts";
+import type { WorktreeHead } from "./worktrees.ts";
 
 const TENPORT_EVENT = {
   taskStarted: "task.started",
@@ -285,7 +286,7 @@ interface Stamp {
   at: string;
 }
 
-export type TenportEvent = TenportEventBody & Stamp;
+export type TenportEvent = TenportEventBody & Stamp & Partial<WorktreeHead>;
 
 export type StartedTask = Omit<TaskStartedBody, "type">;
 
@@ -577,6 +578,8 @@ const TaskEventFields = {
   ...StampFields,
   project: z.string().refine(isProjectId).transform(projectId),
   task: z.string().refine(isSafeName).transform(taskId),
+  head: z.string().exactOptional(),
+  clean: z.boolean().exactOptional(),
 };
 
 const TryRecordSchemaFields = {

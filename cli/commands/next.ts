@@ -2,7 +2,6 @@ import { isRuntimeError } from "../../domain/errors/docker.ts";
 import { errorMessage } from "../../domain/errors/index.ts";
 import {
   type FoldedTask,
-  hasTryScenarios,
   NEXT_STEP,
   type NextStep,
   runsOnCluster,
@@ -19,26 +18,19 @@ import { manifests } from "../application/manifests.ts";
 import { projects } from "../application/projects.ts";
 import { SESSION_START_STATE, type SessionStartInfo, sessions } from "../application/sessions.ts";
 import { type TryTarget, tries } from "../application/tries.ts";
+import { worktrees } from "../application/worktrees/index.ts";
 import type { ClaudeStart } from "../infra/claude/background.ts";
 import { env } from "../infra/env.ts";
 import { log } from "../infra/log.ts";
 import { type TaskHead, tenport } from "../infra/tenport.ts";
-import { getWorktreeHead } from "./done.ts";
-import {
-  type ClusterStep,
-  clusterStepOf,
-  clusterStepOfTask,
-  findClusterTask,
-  startClusterStep,
-} from "./nextCluster.ts";
+import { clusterStepOf, findClusterTask, startClusterStep } from "./nextCluster.ts";
 import { getWorktreeTask, type WorktreeTask } from "./record.ts";
 import type { NextResult } from "./results.ts";
 import { claudeStart } from "./start.ts";
 
 export async function startNextStep(id: TaskId): Promise<NextResult> {
   const cluster = await findClusterTask(id);
-  if (cluster !== null)
-    return await startClusterStep(clusterStepOfTask(cluster), clusterStepOf(cluster));
+  if (cluster !== null) return await startClusterStep(clusterStepOf(cluster), cluster.folded.step);
   const input = await getStepInput(id);
   return await startNextStepOf({ input, step: input.folded.step });
 }
@@ -101,8 +93,7 @@ export async function startStep(input: StepInput): Promise<NextResult> {
 }
 
 async function startStepOf(input: StepInput, step: NextStep): Promise<NextResult> {
-  if (runsOnCluster(input.folded.state))
-    return await startClusterStep(clusterStepOfInput(input), step);
+  if (runsOnCluster(input.folded.state)) return await startClusterStep(clusterStepOf(input), step);
   if (step === NEXT_STEP.try) return await startTryOrFail(input);
   const agent = await startStepWork(input, step);
   return { ok: true, task: input.task.task, step, agent };
@@ -174,7 +165,7 @@ export async function getFoldedTask(worktreeOfTask: WorktreeOfTask): Promise<Fol
 
 export async function getTaskHead(worktreeOfTask: WorktreeOfTask): Promise<TaskHead> {
   const { task, taskWorktree } = worktreeOfTask;
-  const worktreeHead = await getWorktreeHead(taskWorktree);
+  const worktreeHead = await worktrees.getHead(taskWorktree);
   const fullChecks = await worktreeHasFullChecks(taskWorktree);
   return { ...task, ...worktreeHead, fullChecks };
 }
@@ -183,13 +174,6 @@ async function worktreeHasFullChecks(taskWorktree: string): Promise<boolean> {
   const { project } = await projects.get(taskWorktree);
   const manifest = await manifests.get(project.mainDir, taskWorktree);
   return hasFullChecks(manifest);
-}
-
-function clusterStepOfInput(input: StepInput): ClusterStep {
-  const { task, manifest, folded } = input;
-  const { state, sha } = folded;
-  const base = state.base ?? null;
-  return { task, manifest, base, sha, buildImage: hasTryScenarios(state) };
 }
 
 function workerStart(input: WorktreeTask): ClaudeStart {

@@ -1,15 +1,12 @@
-import { TenboxError } from "../../domain/errors/index.ts";
 import { noWorktreeError } from "../../domain/errors/worktrees.ts";
 import {
   type EventTask,
-  type FoldedState,
-  foldEvents,
-  isClusterTask,
+  type FoldedTask,
+  hasTryScenarios,
   NEXT_STEP,
   type NextStep,
-  nextStep,
   noteAdded,
-  tryScenarios,
+  runsOnCluster,
 } from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
 import { hasFullChecks, type Manifest } from "../../domain/manifests.ts";
@@ -20,12 +17,13 @@ import { runs } from "../application/runs.ts";
 import { SESSION_START_STATE } from "../application/sessions.ts";
 import { worktrees } from "../application/worktrees/index.ts";
 import { env } from "../infra/env.ts";
+import { tenport } from "../infra/tenport.ts";
 import type { NextResult } from "./results.ts";
 
 export interface ClusterTask {
   task: EventTask;
   manifest: Manifest;
-  state: FoldedState;
+  folded: FoldedTask;
 }
 
 export interface ClusterStep {
@@ -40,36 +38,28 @@ const TRY_WAITS_NOTE =
   "The task runs on the cluster and the step is try, but Tenport has no project runtime and no try agent yet, so the task waits.";
 
 export async function findClusterTask(id: TaskId): Promise<ClusterTask | null> {
-  const found = await hasWorktree(id);
-  if (found) return null;
+  const found = await worktrees.find(id);
+  if (found !== null) return null;
   const { manifest } = await projects.get(env().cwd);
   if (manifest.id === undefined) throw noWorktreeError(id);
   const task = { project: manifest.id, task: id };
-  const logged = await events.list(task);
-  const state = foldEvents(logged);
-  if (!isClusterTask(state)) throw noWorktreeError(id);
-  return { task, manifest, state };
+  const folded = await getClusterState({ task, manifest });
+  if (!runsOnCluster(folded.state)) throw noWorktreeError(id);
+  return { task, manifest, folded };
 }
 
-async function hasWorktree(id: TaskId): Promise<boolean> {
-  try {
-    await worktrees.get(id);
-    return true;
-  } catch (e) {
-    if (e instanceof TenboxError && e.code === noWorktreeError(id).code) return false;
-    throw e;
-  }
+export type ClusterOfTask = Omit<ClusterTask, "folded">;
+
+export async function getClusterState(cluster: ClusterOfTask): Promise<FoldedTask> {
+  const { task, manifest } = cluster;
+  return await tenport.getTaskState({ ...task, fullChecks: hasFullChecks(manifest) });
 }
 
-export function clusterStepOf(cluster: ClusterTask): NextStep {
-  return nextStep({ state: cluster.state, hasFullChecks: hasFullChecks(cluster.manifest) });
-}
-
-export function clusterStepOfTask(cluster: ClusterTask): ClusterStep {
-  const { task, manifest, state } = cluster;
-  const sha = state.gates.at(-1) ?? null;
-  const buildImage = tryScenarios(state).length > 0;
-  return { task, manifest, base: state.base, sha, buildImage };
+export function clusterStepOf(cluster: ClusterTask): ClusterStep {
+  const { task, manifest, folded } = cluster;
+  const { state, sha } = folded;
+  const base = state.base ?? null;
+  return { task, manifest, base, sha, buildImage: hasTryScenarios(state) };
 }
 
 export async function startClusterStep(cluster: ClusterStep, step: NextStep): Promise<NextResult> {

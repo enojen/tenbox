@@ -7,6 +7,11 @@ export function taskWorktreeDir(wtRoot: string, projectName: string, id: TaskId)
   return path.join(wtRoot, projectName, id);
 }
 
+export interface WorktreeHead {
+  head: string;
+  clean: boolean;
+}
+
 export const EXCLUDED_PATTERNS: readonly string[] = [TASK_DIR_LINK, ".claude/worktrees/"];
 
 export function taskBranch(names: Names, id: TaskId): string {
