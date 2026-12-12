@@ -11,6 +11,8 @@ import { type FakeTool, fakeTool } from "../test/fakeTools.ts";
 import { exists } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
 
+const HTTP_SERVER_ERROR = 500;
+
 let project: TempProject;
 let taskWorktree: string;
 let kept: string;
@@ -578,6 +580,15 @@ describe("tenbox close", () => {
       worktree: { state: "skipped" },
       branch: { state: "skipped" },
     });
+    expect(run.err).toContain("Tenport refused task.closed, the task is closed already");
+  });
+
+  test("a close fails when Tenport refuses task.closed for another reason", async () => {
+    await setup();
+    project.tenport.answerNext(HTTP_SERVER_ERROR);
+    const run = await closeT1();
+    expect([run.exitCode, run.json.ok]).toEqual([1, false]);
+    expect(run.json.error).toContain("/events: HTTP 500");
   });
 
   test("stops the task's background sessions; with none it is skipped", async () => {

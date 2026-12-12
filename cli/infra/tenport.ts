@@ -102,6 +102,8 @@ export interface TaskHead extends EventTask {
 }
 
 const GATE_REFUSED = "gate-refused";
+const EVENT_REFUSED = "event-refused";
+const ProblemCodeSchema = z.looseObject({ code: z.string() });
 
 interface LaneEventsPage {
   lane: EventLane;
@@ -110,6 +112,7 @@ interface LaneEventsPage {
 
 export const tenport = {
   sendEvents,
+  isEventRefusal,
   startRun,
   openPullRequest,
   getTask,
@@ -131,6 +134,12 @@ export const tenport = {
 
 async function sendEvents(events: unknown[]): Promise<void> {
   await api().post("events", events, RecordedEventsSchema);
+}
+
+function isEventRefusal(error: unknown): boolean {
+  if (failedStatus(error) !== HTTP_STATUS.conflict) return false;
+  const problem = ProblemCodeSchema.safeParse(failedData(error));
+  return problem.success && problem.data.code === EVENT_REFUSED;
 }
 
 async function listTaskEvents(page: EventsPage): Promise<LoggedEvent[]> {
