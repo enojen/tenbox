@@ -416,6 +416,17 @@ describe("tenbox lane show", () => {
     expect(run.json).toMatchObject({ phases: [{ tasks: [{ progress: "pr_open" }] }] });
   });
 
+  test("a task with a progress that Tenport does not define fails lane show", async () => {
+    await openLane();
+    await planPhase("Events");
+    const args = ["task", "new", "--project", "demo", "--title", "t", "--description", "d"];
+    await tenbox([...args, "--lane", LANE, "--phase", "1"], cwd);
+    const task = tenport.lanes.lanes[0]?.phases[0]?.tasks[0];
+    if (task !== undefined) task.progress = "sleeping";
+    const run = await tenbox(["lane", "show", LANE], cwd);
+    expect([run.exitCode, run.json.ok]).toEqual([FAILURE_EXIT, false]);
+  });
+
   test("a lane with no handoff shows handoff null", async () => {
     await openLane();
     const run = await tenbox(["lane", "show", LANE], cwd);
