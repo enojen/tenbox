@@ -405,6 +405,28 @@ describe("tenbox lane show", () => {
     });
   });
 
+  test("passes the progress of each task through", async () => {
+    await openLane();
+    await planPhase("Events");
+    const args = ["task", "new", "--project", "demo", "--title", "t", "--description", "d"];
+    await tenbox([...args, "--lane", LANE, "--phase", "1"], cwd);
+    const task = tenport.lanes.lanes[0]?.phases[0]?.tasks[0];
+    if (task !== undefined) task.progress = "pr_open";
+    const run = await tenbox(["lane", "show", LANE], cwd);
+    expect(run.json).toMatchObject({ phases: [{ tasks: [{ progress: "pr_open" }] }] });
+  });
+
+  test("a task with a progress that Tenport does not define fails lane show", async () => {
+    await openLane();
+    await planPhase("Events");
+    const args = ["task", "new", "--project", "demo", "--title", "t", "--description", "d"];
+    await tenbox([...args, "--lane", LANE, "--phase", "1"], cwd);
+    const task = tenport.lanes.lanes[0]?.phases[0]?.tasks[0];
+    if (task !== undefined) task.progress = "sleeping";
+    const run = await tenbox(["lane", "show", LANE], cwd);
+    expect([run.exitCode, run.json.ok]).toEqual([FAILURE_EXIT, false]);
+  });
+
   test("a lane with no handoff shows handoff null", async () => {
     await openLane();
     const run = await tenbox(["lane", "show", LANE], cwd);
@@ -506,6 +528,7 @@ describe("tenbox lane start", () => {
       project_name: "ghost",
       task: "T-9",
       state: "not_started",
+      progress: "not_started",
       title: null,
       url: null,
     });
@@ -575,6 +598,23 @@ describe("tenbox hook session-start in a lane dir", () => {
     expect(context).toContain(
       "   Tasks: demo/T-1 not_started, demo/T-2 not_started: Put a task in a lane",
     );
+  });
+
+  test("prints the progress of each task in place of its state", async () => {
+    await openLane();
+    await planPhase("Events");
+    const args = ["task", "new", "--project", "demo", "--title", "t", "--description", "d"];
+    const progresses = ["waiting", "working", "asking", "pr_open", "merged", "closed"];
+    for (const _ of progresses) await tenbox([...args, "--lane", LANE, "--phase", "1"], cwd);
+    const tasks = tenport.lanes.lanes[0]?.phases[0]?.tasks ?? [];
+    tasks.forEach((task, index) => {
+      task.state = "started";
+      task.progress = progresses[index] ?? "";
+    });
+    const context = await sessionStart();
+    const names = progresses.map((progress, index) => `demo/T-${index + 1} ${progress}`);
+    expect(context).toContain(`   Tasks: ${names.join(", ")}`);
+    expect(context).not.toContain("started");
   });
 
   test("a lane with no handoff says so before the phases", async () => {
