@@ -208,8 +208,34 @@ function answer(state: FakeState, planned: PlannedAnswer = { status: HTTP_OK }):
 
 function storeEvents(state: FakeState): Response {
   const sent = eventsOf(state.request);
+  if (sent.some((event) => closesAClosedTask(state.storedEvents, event))) return eventRefused();
   state.storedEvents.push(...sent);
   return Response.json({ stored: sent.length, skipped: 0 });
+}
+
+function closesAClosedTask(
+  storedEvents: Record<string, unknown>[],
+  event: Record<string, unknown>,
+): boolean {
+  if (event.type !== "task.closed") return false;
+  const last = storedEvents.findLast(
+    (stored) =>
+      stored.project === event.project &&
+      stored.task === event.task &&
+      (stored.type === "task.started" || stored.type === "task.closed"),
+  );
+  return last?.type === "task.closed";
+}
+
+function eventRefused(): Response {
+  const problem = {
+    type: "about:blank",
+    title: "",
+    status: HTTP_CONFLICT,
+    code: "event-refused",
+    detail: "the task is not open",
+  };
+  return Response.json(problem, { status: HTTP_CONFLICT });
 }
 
 function answerAgentLogin(request: TenportRequest): Response {

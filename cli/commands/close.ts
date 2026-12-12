@@ -19,6 +19,7 @@ import { files } from "../infra/files.ts";
 import { GH_STATE, gh, type PullRequestView } from "../infra/gh.ts";
 import { git } from "../infra/git.ts";
 import { log } from "../infra/log.ts";
+import { tenport } from "../infra/tenport.ts";
 import {
   type CloseResult,
   PULL_STATE,
@@ -84,7 +85,14 @@ async function saveStopped(task: EventTask, ids: string[]): Promise<void> {
 
 async function saveClosed(projectId: ProjectId, id: TaskId): Promise<void> {
   const body = taskClosed({ project: projectId, task: id });
-  await events.save(body);
+  try {
+    await events.save(body);
+  } catch (e) {
+    if (!tenport.isEventRefusal(e)) throw e;
+    log(
+      `tenbox close: Tenport refused task.closed, the task is closed already (${errorMessage(e)})`,
+    );
+  }
 }
 
 async function assertSafe(target: CloseTarget, force: boolean): Promise<boolean> {
