@@ -339,7 +339,7 @@ function handoffLines(handoff: Handoff | null): string[] {
 }
 
 function taskLine(task: LaneTask): string {
-  const line = `${task.project_name}/${task.task} ${task.state}`;
+  const line = `${task.project_name}/${task.task} ${task.progress}`;
   return task.title ? `${line}: ${task.title}` : line;
 }
 

@@ -17,6 +17,7 @@ interface FakeLaneTask {
   project_name: string;
   task: string;
   state: string;
+  progress: string;
   title: string | null;
   url: string | null;
 }
@@ -200,6 +201,7 @@ function addTask(addition: TaskAddition): string | null {
     project_name: PROJECT_NAME,
     task: String(event.task),
     state: LANE_TASK_STATE.notStarted,
+    progress: "not_started",
     title: null,
     url: null,
   });

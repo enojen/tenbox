@@ -983,6 +983,9 @@
       },
       "LaneTask": {
         "properties": {
+          "progress": {
+            "$ref": "#/components/schemas/LaneTaskProgress"
+          },
           "project": {
             "type": "string"
           },
@@ -1013,7 +1016,8 @@
           "project",
           "project_name",
           "task",
-          "state"
+          "state",
+          "progress"
         ],
         "type": "object"
       },
@@ -1048,6 +1052,18 @@
           "task"
         ],
         "type": "object"
+      },
+      "LaneTaskProgress": {
+        "enum": [
+          "not_started",
+          "waiting",
+          "working",
+          "asking",
+          "pr_open",
+          "merged",
+          "closed"
+        ],
+        "type": "string"
       },
       "LaneTaskState": {
         "enum": [
@@ -3115,6 +3131,30 @@
         ],
         "type": "object"
       },
+      "TaskCreated": {
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "task": {
+            "example": "TEN-301",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "project",
+          "task",
+          "title",
+          "url"
+        ],
+        "type": "object"
+      },
       "TaskDeleted": {
         "properties": {
           "project": {
@@ -3302,6 +3342,16 @@
                   "$ref": "#/components/schemas/TryRun"
                 },
                 "type": "array"
+              },
+              "worktree": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/WorktreeHead"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "required": [
@@ -3321,6 +3371,27 @@
       },
       "TasksEvent": {
         "oneOf": [
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TaskCreated"
+              },
+              {
+                "properties": {
+                  "type": {
+                    "enum": [
+                      "task.created"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "type": "object"
+              }
+            ]
+          },
           {
             "allOf": [
               {
@@ -4348,6 +4419,21 @@
         ],
         "type": "object"
       },
+      "WorktreeHead": {
+        "properties": {
+          "clean": {
+            "type": "boolean"
+          },
+          "head": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "head",
+          "clean"
+        ],
+        "type": "object"
+      },
       "WrittenLogin": {
         "properties": {
           "agent": {
@@ -4865,7 +4951,7 @@
                 }
               }
             },
-            "description": "The lane: its goal and its phases in order, each with its tasks. A task is `not_started` before its task.started, `started` after it, and `closed` after its task.closed"
+            "description": "The lane: its goal and its phases in order, each with its tasks. A task is `not_started` before its task.started, `started` after it, and `closed` after its task.closed. `progress` says more: `not_started`; `waiting` (never given yet: the task order does not exist); `working` (started, no open card, no open PR); `asking` (a card.opened with no card.answered); `pr_open` (a PR that is not merged or closed); `merged` (pr.merged, task not closed); `closed`"
           },
           "400": {
             "content": {
@@ -7120,7 +7206,7 @@
     },
     "/tasks/{task}/state": {
       "get": {
-        "description": "Tenport folds the events of the task, in the order it stored them, and answers what they say now. The caller gives the HEAD of the task worktree, whether the worktree is clean, and whether the manifest has full checks. An event without the fields of its type is left out of the fold",
+        "description": "Tenport folds the events of the task, in the order it stored them, and answers what they say now. The caller gives the HEAD of the task worktree, whether the worktree is clean, and whether the manifest has full checks. Without `head` and `clean`, as from a computer that has no worktree of the task, Tenport takes the `head` and `clean` of the last event that has both, and the fold shows them as `worktree`. An event without the fields of its type is left out of the fold",
         "operationId": "fold_task",
         "parameters": [
           {
@@ -7144,7 +7230,7 @@
             "example": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
             "in": "query",
             "name": "head",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -7152,7 +7238,7 @@
           {
             "in": "query",
             "name": "clean",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "boolean"
             }
@@ -7185,7 +7271,7 @@
                 }
               }
             },
-            "description": "Not a task id, a project id or a commit sha, or clean or full_checks is not true or false"
+            "description": "Not a task id, a project id or a commit sha, clean or full_checks is not true or false, or only one of head and clean is given"
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -7199,6 +7285,16 @@
               }
             },
             "description": "The user is not a member of the project, or a run token reads the state of another task or project"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "No head and clean are given and no event of the task has them (code no-worktree-head)"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"

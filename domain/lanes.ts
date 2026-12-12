@@ -148,11 +148,22 @@ export const LANE_TASK_STATE = {
   closed: "closed",
 } as const;
 
+const LaneTaskProgressSchema = z.enum([
+  "not_started",
+  "waiting",
+  "working",
+  "asking",
+  "pr_open",
+  "merged",
+  "closed",
+]);
+
 const LaneTaskSchema = z.looseObject({
   project: z.string(),
   project_name: z.string(),
   task: z.string(),
   state: z.enum(LANE_TASK_STATE),
+  progress: LaneTaskProgressSchema,
   title: z.string().nullable().exactOptional(),
   url: z.string().nullable().exactOptional(),
 });

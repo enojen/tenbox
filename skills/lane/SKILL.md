@@ -16,7 +16,7 @@ The code of a task is built in its task worktree, not here.
 ## Start
 
 The `SessionStart` hook gives you the lane: its goal, the last handoff, then each phase with its
-state and its tasks. For the same data as JSON, run `tenbox lane show $ARGUMENTS`. Read the
+state and its tasks, each with its progress (`not_started`, `waiting`, `working`, `asking`, `pr_open`, `merged` or `closed`). For the same data as JSON, run `tenbox lane show $ARGUMENTS`. Read the
 handoff first: it is what the last session left for you.
 
 Then tell the user where the lane stands, in plain words: the phase that is started, which of
@@ -36,9 +36,9 @@ questions. Ask the open questions before you work on what depends on them.
   a worker who knows nothing of this session can build the task.
 - A task is built in its task worktree. Ask the user who builds it: a worker session
   (`tenbox start <id>`, run in the lane clone of its project), or the user with you. Follow a
-  task with `tenbox status <id>`. After the user merges its PR, run
-  `tenbox close <id>` in the lane clone of its project: it closes the task, and the lane shows the
-  task `closed`.
+  task with `tenbox status <id>`. After the user merges its PR,
+  Tenport closes the task by itself, and the lane shows it `closed`. `tenbox close <id>`, run in
+  the lane clone of its project, only cleans the task worktree and the branch.
 - When every task of the phase is closed and its "done when" holds, finish it with the
   evidence that shows it, such as the merged PRs: `tenbox phase finish $ARGUMENTS <phase>
   --evidence E`.
