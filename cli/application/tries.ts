@@ -14,7 +14,7 @@ import { errorMessage } from "../../domain/errors/index.ts";
 import { tryRecordsError, trySidecarError } from "../../domain/errors/tries.ts";
 import type { EventTask } from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
-import type { TryDatabase } from "../../domain/manifests.ts";
+import type { Manifest, TryDatabase } from "../../domain/manifests.ts";
 import { taskDirLink, tryComposeFile, tryDir } from "../../domain/taskDirs.ts";
 import {
   explainQuery,
@@ -30,6 +30,7 @@ import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
 import { HTTP_STATUS, http, type PlainAnswer, type PlainRequest } from "../infra/http.ts";
 import { composes } from "./composes.ts";
+import { manifests } from "./manifests.ts";
 import { projects } from "./projects.ts";
 
 export const tries = {
@@ -124,13 +125,18 @@ async function readCompose(target: TryTarget): Promise<Compose> {
 }
 
 async function findDatabase(target: TryTarget): Promise<TryDatabase | null> {
-  const { manifest } = await projects.get(target.taskWorktree);
+  const manifest = await manifestOf(target);
   return manifest.try?.database ?? null;
 }
 
 async function findService(target: TryTarget): Promise<string | null> {
-  const { manifest } = await projects.get(target.taskWorktree);
+  const manifest = await manifestOf(target);
   return manifest.try?.service ?? null;
+}
+
+async function manifestOf(target: TryTarget): Promise<Manifest> {
+  const { project } = await projects.get(target.taskWorktree);
+  return manifests.get(project.mainDir, target.taskWorktree);
 }
 
 function findGuide(target: TryTarget): Promise<string | null> {

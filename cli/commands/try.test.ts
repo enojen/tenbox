@@ -506,6 +506,16 @@ test("try show prints the database of the manifest, and null without one", async
   expect(run.json).toMatchObject({ database: { service: "api", path: "/data/app.db" } });
 });
 
+test("try show prints the database of the tenbox.yaml at the sha, not of the main checkout", async () => {
+  await setup();
+  await Bun.write(path.join(taskWorktree, "tenbox.yaml"), DATABASE_MANIFEST);
+  await git.run(["commit", "-am", "name the try database"], taskWorktree);
+  await writeTryState();
+  fakeSidecar();
+  const run = await tenbox(["try", "show", "T-1"], taskWorktree);
+  expect(run.json).toMatchObject({ database: { service: "api", path: "/data/app.db" } });
+});
+
 test("try show prints database null when the manifest has no try database", async () => {
   await setup();
   await writeTryState();
