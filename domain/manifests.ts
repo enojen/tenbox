@@ -70,6 +70,7 @@ const TryDatabaseSchema = z
 const TrySchema = z
   .object({
     database: TryDatabaseSchema.optional(),
+    service: z.string().min(1).optional(),
     code: z.array(z.string().min(1)).optional(),
   })
   .strict();

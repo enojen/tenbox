@@ -201,6 +201,7 @@ export interface AnswerResult {
 export interface TryShowResult {
   ok: true;
   task: string;
+  worktree: string;
   scenarios: string[];
   address: string;
   sidecar: string;

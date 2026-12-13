@@ -98,5 +98,7 @@ async function buildTryImage(run: TierRun): Promise<void> {
   const task = { project: manifest.id, task: run.id };
   const folded = await tenport.getTaskState({ ...task, fullChecks: hasFullChecks(manifest) });
   if (!hasTryScenarios(folded.state)) return;
+  const hasBuildService = await tries.hasBuildService(run.cwd);
+  if (!hasBuildService) return;
   await tries.buildImage({ cwd: run.cwd, project: project.name, sha: run.head });
 }

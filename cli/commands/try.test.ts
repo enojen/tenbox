@@ -209,6 +209,7 @@ test("try show prints the scenarios and the address, also from a directory outsi
     expect(run.json).toEqual({
       ok: true,
       task: "T-1",
+      worktree: taskWorktree,
       scenarios: ["s1", "s2"],
       address: "http://localhost:8080",
       sidecar: `http://127.0.0.1:${sidecar?.port}`,
@@ -573,6 +574,16 @@ async function setupWithDatabase(): Promise<void> {
 
 test("try show prints the database of the manifest, and null without one", async () => {
   await setupWithDatabase();
+  await writeTryState();
+  fakeSidecar();
+  const run = await tenbox(["try", "show", "T-1"], taskWorktree);
+  expect(run.json).toMatchObject({ database: { service: "api", path: "/data/app.db" } });
+});
+
+test("try show prints the database of the tenbox.yaml at the sha, not of the main checkout", async () => {
+  await setup();
+  await Bun.write(path.join(taskWorktree, "tenbox.yaml"), DATABASE_MANIFEST);
+  await git.run(["commit", "-am", "name the try database"], taskWorktree);
   await writeTryState();
   fakeSidecar();
   const run = await tenbox(["try", "show", "T-1"], taskWorktree);

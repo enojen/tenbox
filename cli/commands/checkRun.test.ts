@@ -224,6 +224,22 @@ describe("tenbox check-run", () => {
       expect(calls).toEqual([]);
     });
 
+    test("no image is built when no compose service has build", async () => {
+      const compose = `services:
+  tenport:
+    image: ghcr.io/enojen/tenport-try@sha256:abc
+    ports: ["8080:3000"]
+`;
+      await setup({ try: { service: "tenport" }, checks: { full: { unit: "true" } } }, compose);
+      await writeScenarios();
+      const calls = fakeDocker();
+
+      const run = await checkRun();
+
+      expect(run.json).toMatchObject({ ok: true, step: "try" });
+      expect(calls.filter((call) => call[0] === "build")).toEqual([]);
+    });
+
     test("a red full tier builds no image", async () => {
       await setup({ checks: { full: { e2e: "exit 3" } } });
       await writeScenarios();
@@ -362,6 +378,33 @@ describe("tenbox check-run", () => {
       expect(finished).toMatchObject([
         { tier: "full", sha, ok: false, summary: expect.stringContaining("db") },
       ]);
+    });
+
+    test("the try service of the manifest at the checked sha is no backing service", async () => {
+      const compose = `services:
+  tenport:
+    image: ghcr.io/enojen/tenport-try@sha256:abc
+    ports: ["18080:8080"]
+`;
+      await setup({ checks: { full: { unit: "true" } } }, compose);
+      const manifest = {
+        project: "demo",
+        id: "k7f3qa",
+        checks: { full: { unit: "true" } },
+        try: { service: "tenport" },
+      };
+      await files.write(path.join(taskWorktree, "tenbox.yaml"), JSON.stringify(manifest));
+      await git.run(["commit", "-am", "name the try service"], taskWorktree);
+      sha = await git.run(["rev-parse", "HEAD"], taskWorktree);
+      writeTaskEvent(project.tenport, { id: GATE_ID, type: "gate.passed", sha });
+      const calls = fakeDocker();
+
+      const run = await checkRun();
+
+      expect(run.json).toMatchObject({ ok: true, step: "pr-worker" });
+      expect(calls).toEqual([]);
+      const finished = await finishedChecks();
+      expect(finished).toMatchObject([{ tier: "full", sha, ok: true }]);
     });
 
     test("no compose.yaml, or no service with image, starts nothing", async () => {

@@ -1,6 +1,8 @@
+import path from "node:path";
 import {
   type Compose,
   composeAddress,
+  composeHasBuild,
   composeProjectName,
   frontServiceName,
   TRY_SIDECAR,
@@ -12,7 +14,7 @@ import { errorMessage } from "../../domain/errors/index.ts";
 import { tryRecordsError, trySidecarError } from "../../domain/errors/tries.ts";
 import type { EventTask } from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
-import type { TryDatabase } from "../../domain/manifests.ts";
+import type { Manifest, TryDatabase } from "../../domain/manifests.ts";
 import { taskDirLink, tryComposeFile, tryDir } from "../../domain/taskDirs.ts";
 import {
   explainQuery,
@@ -28,10 +30,12 @@ import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
 import { HTTP_STATUS, http, type PlainAnswer, type PlainRequest } from "../infra/http.ts";
 import { composes } from "./composes.ts";
+import { manifests } from "./manifests.ts";
 import { projects } from "./projects.ts";
 
 export const tries = {
   buildImage,
+  hasBuildService,
   startRuntime,
   stopRuntime,
   findAddress,
@@ -56,6 +60,12 @@ interface BuildImageInput {
   sha: string;
 }
 
+async function hasBuildService(cwd: string): Promise<boolean> {
+  const text = await files.read(path.join(cwd, COMPOSE_FILE));
+  if (text === null) return true;
+  return composeHasBuild(composes.ofYaml(text));
+}
+
 async function buildImage(input: BuildImageInput): Promise<void> {
   const { cwd, project, sha } = input;
   await docker.build({ cwd, tag: tryImage({ project, sha }) });
@@ -71,13 +81,14 @@ async function startRuntime(target: TryTarget): Promise<string> {
   const { id, sha, taskWorktree } = target;
   const { project } = await projects.get(taskWorktree);
   const compose = await readCompose(target);
-  const address = composeAddress(compose);
+  const service = await findService(target);
+  const address = composeAddress(compose, service);
   const file = tryComposeFile(taskDirLink(taskWorktree), sha);
   const image = tryImage({ project: project.name, sha });
   const database = await findDatabase(target);
   await stopRuntime(target);
   const sidecarImage = TRY_SIDECAR.image;
-  await files.writeJson(file, tryCompose({ compose, image, sidecarImage, database }));
+  await files.writeJson(file, tryCompose({ compose, service, image, sidecarImage, database }));
   await docker.composeUp({
     project: composeProjectName({ project: project.name, task: id }),
     file,
@@ -102,7 +113,8 @@ async function removeDir(task: EventTask): Promise<void> {
 
 async function findAddress(target: TryTarget): Promise<string> {
   const compose = await readCompose(target);
-  return composeAddress(compose);
+  const service = await findService(target);
+  return composeAddress(compose, service);
 }
 
 async function readCompose(target: TryTarget): Promise<Compose> {
@@ -113,8 +125,18 @@ async function readCompose(target: TryTarget): Promise<Compose> {
 }
 
 async function findDatabase(target: TryTarget): Promise<TryDatabase | null> {
-  const { manifest } = await projects.get(target.taskWorktree);
+  const manifest = await manifestOf(target);
   return manifest.try?.database ?? null;
+}
+
+async function findService(target: TryTarget): Promise<string | null> {
+  const manifest = await manifestOf(target);
+  return manifest.try?.service ?? null;
+}
+
+async function manifestOf(target: TryTarget): Promise<Manifest> {
+  const { project } = await projects.get(target.taskWorktree);
+  return manifests.get(project.mainDir, target.taskWorktree);
 }
 
 function findGuide(target: TryTarget): Promise<string | null> {
@@ -124,7 +146,8 @@ function findGuide(target: TryTarget): Promise<string | null> {
 async function findSidecarAddress(target: TryTarget): Promise<string> {
   const compose = await readCompose(target);
   const project = await composeProjectOf(target);
-  const service = frontServiceName(compose);
+  const tryService = await findService(target);
+  const service = frontServiceName(compose, tryService);
   const published = await docker.composePort({ project, service, port: TRY_SIDECAR.port });
   return `http://${published}`;
 }

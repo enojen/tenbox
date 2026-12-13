@@ -7,6 +7,7 @@ import { docker } from "../infra/docker.ts";
 import { files } from "../infra/files.ts";
 import { log } from "../infra/log.ts";
 import { composes } from "./composes.ts";
+import { manifests } from "./manifests.ts";
 import { projects } from "./projects.ts";
 
 export const backingServices = { start, stop };
@@ -20,7 +21,7 @@ interface BackingServicesTarget {
 }
 
 async function start(target: BackingServicesTarget): Promise<void> {
-  const services = await namesIn(target.clone);
+  const services = await namesIn(target);
   if (services.length === 0) return;
   const project = await projectName(target);
   await docker.composeUp({
@@ -40,16 +41,17 @@ async function stop(target: BackingServicesTarget): Promise<void> {
 }
 
 async function stopAll(target: BackingServicesTarget): Promise<void> {
-  const services = await namesIn(target.clone);
+  const services = await namesIn(target);
   if (services.length === 0) return;
   const project = await projectName(target);
   await docker.composeDown(project);
 }
 
-async function namesIn(clone: string): Promise<string[]> {
-  const text = await files.read(path.join(clone, COMPOSE_FILE));
+async function namesIn(target: BackingServicesTarget): Promise<string[]> {
+  const text = await files.read(path.join(target.clone, COMPOSE_FILE));
   if (text === null) return [];
-  return composeBackingServices(composes.ofYaml(text));
+  const manifest = await manifests.get(target.clone);
+  return composeBackingServices(composes.ofYaml(text), manifest.try?.service ?? null);
 }
 
 async function projectName(target: BackingServicesTarget): Promise<string> {

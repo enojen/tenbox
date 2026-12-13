@@ -1,0 +1,15 @@
+services:
+  tenport:
+    image: ghcr.io/enojen/tenport-try@sha256:4b73766a9ff0ef89e174b130a1d453a113d916664958ef1bfda1340a4876fdbf
+    ports:
+      - "18080:8080"
+    environment:
+      TENPORT_MODE: try
+      RUST_LOG: info,sqlx::query=debug
+      TENPORT_TRY_TOKEN: tbx_0000000000000000000000000000000000000000000000000000000000000001
+      TENPORT_DATABASE: /data/tenport.db
+      TENPORT_RUN_CREDENTIAL_KEY_FILE: /etc/tenport/try/run-credential-key
+      TENPORT_INJECTOR_TOKEN_FILE: /etc/tenport/try/injector-token
+      TENPORT_GITHUB_APP_ID: "1"
+      TENPORT_GITHUB_APP_KEY_FILE: /etc/tenport/try/github-app-key.pem
+      TENPORT_GITHUB_WEBHOOK_SECRET_FILE: /etc/tenport/try/github-webhook-secret

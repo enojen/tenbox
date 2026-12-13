@@ -100,12 +100,13 @@ async function getGatedTask(id: TaskId): Promise<GatedTask> {
 
 export async function showTry(id: TaskId): Promise<TryShowResult> {
   const { state, target } = await getGatedTask(id);
+  const worktree = target.taskWorktree;
   const address = await tries.findAddress(target);
   const sidecar = await tries.findSidecarAddress(target);
   const database = await tries.findDatabase(target);
   const guide = await tries.findGuide(target);
   const scenarios = tryScenarios(state);
-  return { ok: true, task: id, scenarios, address, sidecar, database, guide };
+  return { ok: true, task: id, worktree, scenarios, address, sidecar, database, guide };
 }
 
 interface TakenRecords {
