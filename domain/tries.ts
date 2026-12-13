@@ -319,8 +319,3 @@ export function errorsAndWarningsOfNoScenario(
     errorsAndWarningsOf(untied),
   ]);
 }
-
-export function filesOfTryCode(input: { changed: string[]; globs: string[] }): string[] {
-  const matchers = input.globs.map((glob) => new Bun.Glob(glob));
-  return input.changed.filter((file) => matchers.some((matcher) => matcher.match(file)));
-}

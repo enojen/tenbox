@@ -29,6 +29,7 @@ export const files = {
   realPath,
   symlink: makeSymlink,
   readLink,
+  matchGlobs,
 };
 
 function isMissing(e: unknown): boolean {
@@ -100,4 +101,14 @@ async function readLink(p: string): Promise<string | null> {
 
 async function makeTempDir(prefix: string): Promise<string> {
   return await mkdtemp(path.join(os.tmpdir(), prefix));
+}
+
+interface GlobMatch {
+  names: string[];
+  globs: string[];
+}
+
+function matchGlobs(input: GlobMatch): string[] {
+  const matchers = input.globs.map((glob) => new Bun.Glob(glob));
+  return input.names.filter((name) => matchers.some((matcher) => matcher.match(name)));
 }

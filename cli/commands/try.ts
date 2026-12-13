@@ -23,7 +23,6 @@ import {
 import type { TaskId } from "../../domain/ids.ts";
 import {
   bodyText,
-  filesOfTryCode,
   errorsAndWarningsOfNoScenario,
   errorsAndWarningsOfScenario,
   fullScanWarnings,
@@ -35,6 +34,7 @@ import {
 } from "../../domain/tries.ts";
 import { events } from "../application/events.ts";
 import { type TryTarget, tries } from "../application/tries.ts";
+import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
 import { getFoldedTask, startStepOfTask } from "./next.ts";
 import { getWorktreeTask, saveRecord, type WorktreeTask } from "./record.ts";
@@ -66,12 +66,13 @@ async function refuseNoTryOfCode(worktreeTask: WorktreeTask): Promise<void> {
   const globs = manifest.try?.code;
   if (globs === undefined) return;
   const changed = await git.changedFiles(taskWorktree, manifest.base);
-  const matching = filesOfTryCode({ changed, globs });
+  const matching = files.matchGlobs({ names: changed, globs });
   if (matching.length > 0) throw tryNeededError(matching);
 }
 
 export async function writeNoTry(input: NoTryInput): Promise<RecordResult> {
-  await refuseNoTryOfCode(await getWorktreeTask(input.id));
+  const worktreeTask = await getWorktreeTask(input.id);
+  await refuseNoTryOfCode(worktreeTask);
   return saveRecord(input.id, (task) => tryWritten({ ...task, none: true, reason: input.reason }));
 }
 

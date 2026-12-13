@@ -1190,7 +1190,8 @@ test("try write --none is refused with try-needed, naming the files, when a try.
   expect(run.json).toMatchObject({ ok: false, code: "try-needed" });
   expect(run.json.error).toContain("src/api/routes.rs");
   expect(run.json.error).not.toContain("docs/notes.md");
-  expect(await eventTypes()).toEqual(["task.started"]);
+  const types = await eventTypes();
+  expect(types).toEqual(["task.started"]);
 });
 
 test("try write --none is refused for an uncommitted try.code file", async () => {
