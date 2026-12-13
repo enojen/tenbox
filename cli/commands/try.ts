@@ -6,6 +6,8 @@ import {
 import { usageError } from "../../domain/errors/usage.ts";
 import {
   type EventTask,
+  NEXT_STEP,
+  type NextStep,
   scenarioOutcome,
   type TaskState,
   type TenportEventBody,
@@ -67,19 +69,20 @@ export function writeScenarios(input: ScenariosInput): Promise<RecordResult> {
 
 interface GatedTask extends WorktreeTask {
   state: TaskState;
+  step: NextStep;
   target: TryTarget;
 }
 
 async function getGatedTask(id: TaskId): Promise<GatedTask> {
   const worktreeTask = await getWorktreeTask(id);
   const { taskWorktree } = worktreeTask;
-  const { state } = await getFoldedTask(worktreeTask);
+  const { state, step } = await getFoldedTask(worktreeTask);
   const sha = state.gates.at(-1);
   if (sha === undefined) {
     const head = await git.findCommit(taskWorktree, "HEAD");
     throw noGateError(head ?? "none");
   }
-  return { ...worktreeTask, state, target: { id, sha, taskWorktree } };
+  return { ...worktreeTask, state, step, target: { id, sha, taskWorktree } };
 }
 
 export async function showTry(id: TaskId): Promise<TryShowResult> {
@@ -231,9 +234,9 @@ async function recordWholeLog(gated: GatedTask): Promise<string[]> {
 export async function finishTry(input: TryDoneInput): Promise<NextResult> {
   const { id, errors } = input;
   const gated = await getGatedTask(id);
-  const { task, state, target } = gated;
+  const { task, state, step, target } = gated;
   const ran = state.try_runs_since_gate.some((run) => run.sha === target.sha);
-  if (!ran) {
+  if (!ran || step === NEXT_STEP.try) {
     const outcome = scenarioOutcome(state, target.sha);
     if (outcome.unreported.length > 0) throw unreportedScenariosError(outcome.unreported);
     const { taken } = await sendNewRecords(gated);

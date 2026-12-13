@@ -290,7 +290,7 @@ interface FailedTry {
 function failedTryStep(failedTry: FailedTry): string {
   const { task, failure } = failedTry;
   if ("errors" in failure)
-    return `fix the errors of the Try run first, then pass the gate again: ${failure.errors.join("; ")}`;
+    return `the Try run failed: ${failure.errors.join("; ")}. Fix the code: commit, then pass the gate again with tenbox done ${task}. Or fix the scenarios: tenbox try write ${task} --scenario S..., then tenbox next ${task} runs a new Try on the same sha`;
   return `the project runtime could not start (${failure.reason}): fix it when the cause is in the project, for example compose.yaml, then pass the gate again; else ask the user: tenbox ask ${task} --question Q, for example when Docker is not running`;
 }
 
