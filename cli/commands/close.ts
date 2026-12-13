@@ -15,6 +15,7 @@ import { type SessionTarget, sessions } from "../application/sessions.ts";
 import { tries } from "../application/tries.ts";
 import { worktrees } from "../application/worktrees/index.ts";
 import { env } from "../infra/env.ts";
+import { claudeTrust } from "../infra/claude/trust.ts";
 import { files } from "../infra/files.ts";
 import { GH_STATE, gh, type PullRequestView } from "../infra/gh.ts";
 import { git } from "../infra/git.ts";
@@ -61,6 +62,7 @@ export async function closeTask(input: CloseInput): Promise<CloseResult> {
   const session = await stopSessions({ dir: taskWorktree });
   const trySession = await stopTrySessions(projectId, id);
   if (projectId !== undefined) await saveStopped({ project: projectId, task: id }, session.ids);
+  await removeTrust(taskWorktree);
   const removed = await worktrees.remove({ project, taskWorktree, branch });
   const remote = await removeRemoteBranch(closeTarget, removeRemote);
   if (projectId !== undefined) await saveClosed(projectId, id);
@@ -76,6 +78,13 @@ export async function closeTask(input: CloseInput): Promise<CloseResult> {
     branch: { name: branch, state: removed.branch },
     remote_branch: { name: branch, state: remote },
   };
+}
+
+async function removeTrust(taskWorktree: string): Promise<void> {
+  const exists = await files.isDir(taskWorktree);
+  if (!exists) return;
+  const real = await files.realPath(taskWorktree);
+  await claudeTrust.remove(real);
 }
 
 async function saveStopped(task: EventTask, ids: string[]): Promise<void> {

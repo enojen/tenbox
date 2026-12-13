@@ -9,6 +9,7 @@ import { manifests } from "../application/manifests.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
 import { type FakeClaude, makeFakeClaude } from "../test/cli.ts";
+import { readJsonFile } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
 import { foldedStartOf, TASK_TITLE } from "../test/tenport.ts";
 import { type StartInput, startTask } from "./start.ts";
@@ -148,6 +149,20 @@ test("starts claude --bg in the task worktree with the Tenbox plugin, the worker
     "--",
     "/tenbox:tenbox T-1",
   ]);
+});
+
+test("start marks the task worktree as trusted in the claude config and keeps its other keys", async () => {
+  await setup("project: demo\n");
+  await useFakeClaude();
+  const configFile = path.join(project.root, "claude", ".claude.json");
+  await files.writeJson(configFile, { theme: "dark", projects: { "/other": { seen: 1 } } });
+  await startTask(input({ claude: true, setup: false }));
+  const real = await files.realPath(taskWorktree);
+  const config = await readJsonFile(configFile);
+  expect(config).toEqual({
+    theme: "dark",
+    projects: { "/other": { seen: 1 }, [real]: { hasTrustDialogAccepted: true } },
+  });
 });
 
 test("a background session in the task worktree is kept: exists, no second claude --bg", async () => {

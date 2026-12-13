@@ -1,5 +1,7 @@
 import { spyOn } from "bun:test";
 import { stat } from "node:fs/promises";
+import { jsons } from "../../domain/utils.ts";
+import { files } from "../infra/files.ts";
 import { hasErrorCode } from "../infra/nodeErrors.ts";
 import type { FakeTenport } from "./tenport.ts";
 
@@ -51,4 +53,9 @@ export async function waitFor<T>(read: () => Promise<T | undefined>): Promise<T>
     await Bun.sleep(WAIT_STEP_MS);
   }
   throw new Error("waitFor: the condition did not come true");
+}
+
+export async function readJsonFile(file: string): Promise<unknown> {
+  const text = await files.read(file);
+  return jsons.parse(text ?? "null");
 }

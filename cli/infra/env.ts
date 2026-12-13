@@ -10,6 +10,7 @@ interface Env {
   tenboxHome: string;
   tenboxRoot: string;
   claudeDir: string;
+  claudeConfigFile: string;
   cardPollMs: number;
   debug: boolean;
   insideClaudeCode: boolean;
@@ -17,12 +18,14 @@ interface Env {
 }
 
 export function env(): Env {
+  const claudeConfigDir = process.env.CLAUDE_CONFIG_DIR;
   return {
     cwd: process.cwd(),
     wtRoot: process.env.TENBOX_WT_ROOT ?? path.join(os.homedir(), "wt"),
     tenboxHome: process.env.TENBOX_HOME ?? path.join(os.homedir(), ".tenbox"),
     tenboxRoot: path.resolve(import.meta.dir, "..", ".."),
-    claudeDir: process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), ".claude"),
+    claudeDir: claudeConfigDir ?? path.join(os.homedir(), ".claude"),
+    claudeConfigFile: path.join(claudeConfigDir ?? os.homedir(), ".claude.json"),
     cardPollMs: cardPollMsOf(process.env.TENBOX_CARD_POLL_MS),
     debug: process.env.TENBOX_DEBUG === "1",
     insideClaudeCode: Boolean(process.env.CLAUDECODE),

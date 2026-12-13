@@ -8,6 +8,7 @@ import {
   claude,
   isBusy,
 } from "../infra/claude/background.ts";
+import { claudeTrust } from "../infra/claude/trust.ts";
 import { files } from "../infra/files.ts";
 import { log } from "../infra/log.ts";
 
@@ -61,6 +62,8 @@ async function ensure(input: SessionEnsureInput): Promise<SessionStartInfo> {
   if (existing.length > 0) {
     return logStart(session, SESSION_START_STATE.exists, "a background session exists");
   }
+  const trusted = await files.realPath(target.dir);
+  await claudeTrust.add(trusted);
   return await start(input);
 }
 
