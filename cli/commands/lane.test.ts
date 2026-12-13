@@ -4,7 +4,7 @@ import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
 import { type FakeClaude, makeFakeClaude, tenbox } from "../test/cli.ts";
 import { fakeTool } from "../test/fakeTools.ts";
-import { exists } from "../test/helpers.ts";
+import { exists, readJsonFile } from "../test/helpers.ts";
 import { runInProcess } from "../test/inProcess.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
 import { type FakeTenport, startFakeTenport } from "../test/tenport.ts";
@@ -582,6 +582,14 @@ describe("tenbox lane start", () => {
       "--",
       `/tenbox:lane ${LANE}`,
     ]);
+  });
+
+  test("marks the lane dir as trusted in the claude config", async () => {
+    await startLane();
+    const real = await files.realPath(laneDir);
+    const configFile = path.join(project.root, "claude", ".claude.json");
+    const config = await readJsonFile(configFile);
+    expect(config).toEqual({ projects: { [real]: { hasTrustDialogAccepted: true } } });
   });
 
   test("a second start pulls the clone and keeps the running session: exists, no second claude --bg", async () => {
