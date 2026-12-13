@@ -67,6 +67,14 @@ test("status prints the events of the task as Tenport gives them, with the base 
   ]);
 });
 
+test("status prints the Try record as a try.written event, which the reviewer reads", async () => {
+  await tenbox(["try", "write", "T-1", "--none", "--reason", "no HTTP change"], taskWorktree);
+  const run = await tenbox(["status", "T-1"], taskWorktree);
+  expect(run.json.events).toContainEqual(
+    expect.objectContaining({ type: "try.written", none: true, reason: "no HTTP change" }),
+  );
+});
+
 test("status without an id is a usage error", async () => {
   const run = await tenbox(["status"], taskWorktree);
   expect(run.exitCode).toBe(USAGE_EXIT);
