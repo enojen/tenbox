@@ -288,6 +288,16 @@ export interface TaskAddResult {
   phase: number;
 }
 
+export interface TaskAfterResult {
+  ok: true;
+  task: string;
+  project: string;
+  lane: string;
+  on_project: string;
+  on_task: string;
+  removed: boolean;
+}
+
 export interface TaskNewResult extends TaskAddResult {
   url: string;
 }

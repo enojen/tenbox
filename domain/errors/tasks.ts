@@ -7,3 +7,11 @@ export function taskInProgressError(id: string, branch: string): TenboxError {
     { branch },
   );
 }
+
+export function taskWaitingError(id: string, waitedTask: string): TenboxError {
+  return new TenboxError(
+    `task ${id} waits for ${waitedTask}, which is not closed`,
+    "task-waiting",
+    { waited_task: waitedTask },
+  );
+}

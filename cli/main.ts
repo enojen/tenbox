@@ -54,13 +54,14 @@ import type {
   RecordResult,
   ScenarioStartResult,
   TaskAddResult,
+  TaskAfterResult,
   TaskNewResult,
 } from "./commands/results.ts";
 import { isPlainTextOutput } from "./commands/results.ts";
 import { startTask } from "./commands/start.ts";
 import { startClusterTask } from "./commands/startCluster.ts";
 import { showStatus } from "./commands/status.ts";
-import { addTask, newTask, showTask } from "./commands/task.ts";
+import { addTask, newTask, orderTask, showTask } from "./commands/task.ts";
 import {
   finishTry,
   reportScenario,
@@ -94,7 +95,7 @@ const PROOF_USAGE = "tenbox proof <id> --behaviour B --file F --test T --failure
 const TRY_USAGE =
   "tenbox try write <id> --scenario S [--scenario S]... | tenbox try write <id> --none --reason R | tenbox try show <id> | tenbox try logs <id> [--since T] | tenbox try scenario <id> <number> --start | tenbox try scenario <id> <number> [--error E]... | tenbox try done <id> [--error E]...";
 const TASK_USAGE =
-  "tenbox task show <id> | tenbox task new --project P --title T --description D --lane L --phase N [--organization O] | tenbox task add <id> --project P --lane L --phase N [--organization O]";
+  "tenbox task show <id> | tenbox task new --project P --title T --description D --lane L --phase N [--organization O] | tenbox task add <id> --project P --lane L --phase N [--organization O] | tenbox task after <id> --project P --on <project>/<task> --lane L [--remove] [--organization O]";
 const LANE_USAGE =
   "tenbox lane open <lane> --goal G | tenbox lane start <lane> | tenbox lane show <lane> [--text] | tenbox lane list; each takes [--organization O]";
 const PHASE_USAGE =
@@ -132,7 +133,8 @@ const COMMANDS: Record<CommandName, Command> = {
     run: (positionals, values) => {
       const id = idArg(positionals, START_USAGE);
       const base = stringValue(values, "base");
-      if (flagValue(values, "cluster")) return startClusterTask({ id, base });
+      if (flagValue(values, "cluster"))
+        return startClusterTask({ id, base, force: flagValue(values, "force") });
       return startTask({
         id,
         base,
@@ -266,10 +268,14 @@ const COMMANDS: Record<CommandName, Command> = {
       lane: { type: "string" },
       phase: { type: "string" },
       organization: { type: "string" },
+      on: { type: "string" },
+      remove: { type: "boolean", default: false },
     },
     run: (positionals, values) => {
       const [action, id, ...rest] = positionals;
       if (action === "new" && id === undefined) return runTaskNew(values);
+      if (action === "after" && id !== undefined && rest.length === 0)
+        return runTaskAfter({ id: taskId(id), values });
       if (action === "add" && id !== undefined && rest.length === 0)
         return runTaskAdd({ id: taskId(id), values });
       if (action !== "show" || id === undefined || rest.length > 0)
@@ -455,6 +461,22 @@ function runTaskAdd(args: TaskAddArgs): Promise<TaskAddResult> {
     project: text("project"),
     lane: laneId(text("lane")),
     phase: phaseNumber(text("phase"), TASK_USAGE),
+    organization: organizationValue(values),
+  });
+}
+
+function runTaskAfter(args: TaskAddArgs): Promise<TaskAfterResult> {
+  const { id, values } = args;
+  const text = (name: string) => textValue({ values, name, usage: TASK_USAGE });
+  const [onProject, onTask, ...extra] = text("on").split("/");
+  if (!onProject || !onTask || extra.length > 0) throw usageError(`usage: ${TASK_USAGE}`);
+  return orderTask({
+    task: id,
+    project: text("project"),
+    onProject,
+    onTask: taskId(onTask),
+    lane: laneId(text("lane")),
+    remove: flagValue(values, "remove"),
     organization: organizationValue(values),
   });
 }

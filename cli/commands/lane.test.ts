@@ -297,6 +297,88 @@ describe("tenbox task add", () => {
   });
 });
 
+describe("tenbox task after", () => {
+  const after = (task: string, ...extra: string[]) =>
+    tenbox(
+      ["task", "after", task, "--project", "demo", "--on", "demo/T-1", "--lane", LANE, ...extra],
+      cwd,
+    );
+
+  async function twoTasks(): Promise<void> {
+    await openLane();
+    await planPhase("Events");
+    await tenbox(["task", "add", "T-1", "--project", "demo", "--lane", LANE, "--phase", "1"], cwd);
+    await tenbox(["task", "add", "T-2", "--project", "demo", "--lane", LANE, "--phase", "1"], cwd);
+  }
+
+  test("adds an order with lane.task_after_added", async () => {
+    await twoTasks();
+    const run = await after("T-2");
+    expect(run.json).toEqual({
+      ok: true,
+      task: "T-2",
+      project: PROJECT_ID,
+      lane: LANE,
+      on_project: PROJECT_ID,
+      on_task: "T-1",
+      removed: false,
+    });
+    expect(tenport.lanes.events.at(-1)).toMatchObject({
+      type: "lane.task_after_added",
+      organization: ORGANIZATION,
+      lane: LANE,
+      project: PROJECT_ID,
+      task: "T-2",
+      on_project: PROJECT_ID,
+      on_task: "T-1",
+    });
+    const tasks = tenport.lanes.lanes[0]?.phases[0]?.tasks ?? [];
+    expect(tasks[1]?.after).toEqual([{ project: PROJECT_ID, task: "T-1" }]);
+  });
+
+  test("--remove sends lane.task_after_removed and the order is gone", async () => {
+    await twoTasks();
+    await after("T-2");
+    const run = await after("T-2", "--remove");
+    expect(run.json).toMatchObject({ ok: true, removed: true });
+    expect(tenport.lanes.events.at(-1)).toMatchObject({
+      type: "lane.task_after_removed",
+      task: "T-2",
+      on_task: "T-1",
+    });
+    const tasks = tenport.lanes.lanes[0]?.phases[0]?.tasks ?? [];
+    expect(tasks[1]?.after).toEqual([]);
+  });
+
+  test("Tenport's refusal of an order that exists already holds its reason", async () => {
+    await twoTasks();
+    await after("T-2");
+    const run = await after("T-2");
+    expect(run.json).toMatchObject({ ok: false, code: "http" });
+    expect(String(run.json.error)).toContain("the task waits for it already");
+  });
+
+  test("an unknown project sends nothing, and --on without a slash is a usage error", async () => {
+    await twoTasks();
+    const unknown = await tenbox(
+      ["task", "after", "T-2", "--project", "other", "--on", "demo/T-1", "--lane", LANE],
+      cwd,
+    );
+    const unknownOn = await tenbox(
+      ["task", "after", "T-2", "--project", "demo", "--on", "other/T-1", "--lane", LANE],
+      cwd,
+    );
+    const malformed = await tenbox(
+      ["task", "after", "T-2", "--project", "demo", "--on", "T-1", "--lane", LANE],
+      cwd,
+    );
+    expect(unknown.json).toMatchObject({ ok: false, code: "no-project" });
+    expect(unknownOn.json).toMatchObject({ ok: false, code: "no-project" });
+    expect(malformed.exitCode).toBe(USAGE_EXIT);
+    expect(laneEventTypes().filter((type) => String(type).includes("after"))).toEqual([]);
+  });
+});
+
 describe("tenbox handoff", () => {
   test("writes the handoff of the lane of the lane dir", async () => {
     await openLane();
@@ -529,6 +611,7 @@ describe("tenbox lane start", () => {
       task: "T-9",
       state: "not_started",
       progress: "not_started",
+      after: [],
       title: null,
       url: null,
     });
@@ -615,6 +698,33 @@ describe("tenbox hook session-start in a lane dir", () => {
     const names = progresses.map((progress, index) => `demo/T-${index + 1} ${progress}`);
     expect(context).toContain(`   Tasks: ${names.join(", ")}`);
     expect(context).not.toContain("started");
+  });
+
+  test("prints a task that waits under the task it waits for, as a tree", async () => {
+    await openLane();
+    await planPhase("Events");
+    const args = ["task", "new", "--project", "demo", "--title", "t", "--description", "d"];
+    for (const _ of [1, 2, 3, 4]) await tenbox([...args, "--lane", LANE, "--phase", "1"], cwd);
+    const waits = (task: string, on: string) =>
+      tenbox(
+        ["task", "after", task, "--project", "demo", "--on", `demo/${on}`, "--lane", LANE],
+        cwd,
+      );
+    await waits("T-2", "T-1");
+    await waits("T-3", "T-1");
+    await waits("T-4", "T-2");
+    await waits("T-4", "T-3");
+    const context = await sessionStart();
+    expect(context).toContain(
+      [
+        "   Tasks:",
+        "   - demo/T-1 not_started",
+        "     - demo/T-2 not_started",
+        "       - demo/T-4 not_started",
+        "     - demo/T-3 not_started",
+        "       - demo/T-4 not_started",
+      ].join("\n"),
+    );
   });
 
   test("a lane with no handoff says so before the phases", async () => {

@@ -7,6 +7,7 @@ import { PLUGIN_AGENT, sessionName, WORKER_PROMPT_COMMAND } from "../../domain/s
 import { taskDir } from "../../domain/taskDirs.ts";
 import { taskBranch, taskWorktreeDir } from "../../domain/worktrees.ts";
 import { events } from "../application/events.ts";
+import { lanes } from "../application/lanes.ts";
 import { manifests } from "../application/manifests.ts";
 import { projects } from "../application/projects.ts";
 import { sessions } from "../application/sessions.ts";
@@ -37,6 +38,8 @@ export async function startTask(input: StartInput): Promise<StartResult> {
   const logged = await events.list({ project: projectId, task: id });
   const state = foldEvents(logged);
   const alreadyStarted = state.base !== null;
+  if (!alreadyStarted && !input.force)
+    await lanes.assertNotWaiting({ project: projectId, task: id });
   const base = input.base ?? state.base ?? manifest.base;
   await manifests.assertCommitted(project.mainDir, base);
   const taskWorktree = taskWorktreeDir(env().wtRoot, project.name, id);

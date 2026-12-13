@@ -19,7 +19,9 @@ Flags:
   --base <branch> the branch the task starts from; default the manifest base
   --no-setup      skip the manifest setup command
   --no-claude     do not start the background session
-  --force         start even when the task branch is on origin (task-in-progress)
+  --force         start even when the task branch is on origin (task-in-progress), and start a
+                  task that waits for a task that is not closed (task-waiting); only the user
+                  uses it, never a worker or a lane session
   --cluster       start the task on the cluster: no worktree and no session here; writes task.started
                   with runs_on cluster and asks Tenport for a worker agent run (POST /runs)
 
@@ -29,7 +31,12 @@ Output: { ok, task, project, worktree, branch, base, created, setup, agent }
   Sends the event task.started, with branch and base, to Tenport.
 
 Example:
-  tenbox start TEN-301`,
+  tenbox start TEN-301
+
+Before it makes the worktree, start reads the lanes of your organizations (GET /lanes): a task
+whose lane order says it waits for a task that is not closed stops with task-waiting
+("task <id> waits for <project>/<task>, which is not closed") and no worktree. This holds with
+--cluster too. A task that is not in a lane, or one that started already, is not checked.`,
 
   check: `Runs the checks of the manifest in the task worktree; a failed check runs once more.
 
@@ -185,7 +192,7 @@ Example:
   tenbox try scenario TEN-301 2 --error "DELETE /bookings/1 answered 500"`,
 
   task: `Reads a task from the tracker of the project, opens a new one in a phase of a lane, or
-adds a task that exists to a phase of a lane, through Tenport. Tenbox never reads the tracker itself: the worker agent reads its task here,
+adds a task that exists to a phase of a lane, or sets the order of two tasks of a lane, through Tenport. Tenbox never reads the tracker itself: the worker agent reads its task here,
 never with gh.
 
 show <id>       GET /tasks/<id>?project=<project id of tenbox.yaml>
@@ -195,6 +202,10 @@ add <id>        writes lane.task_added for a task that exists, and opens nothing
                 Tenport refuses it when the task is in a lane already, and the error holds
                 its reason
 
+after <id>      writes lane.task_after_added: the task <id> waits for the task --on; with --remove
+                lane.task_after_removed. Tenport refuses a task that is not in the lane, an order
+                that exists already (or none to remove) and a cycle, and the error holds its reason
+
 Flags of new and add:
   --project P       the name of the project in Tenport, in the organization of the lane
   --title T         the title of the task (new only)
@@ -202,15 +213,18 @@ Flags of new and add:
   --lane L          the lane id
   --phase N         the phase number; the phase must be planned or started
   --organization O  the organization of the lane; needed when you are in more than one
+  --on <project>/<task>  the task that <id> waits for, with the project name (after only)
+  --remove          remove the order (after only)
 
-Output: show { ok, task, title, description, url, comments }; new { ok, task, project, lane, phase, url }; add { ok, task, project, lane, phase }
+Output: after { ok, task, project, lane, on_project, on_task, removed }; show { ok, task, title, description, url, comments }; new { ok, task, project, lane, phase, url }; add { ok, task, project, lane, phase }
   description is null when the task has none; comments are as Tenport gives them,
   { author, date, body }, oldest first. Without TENPORT_URL and TENPORT_TOKEN it is no-tenport.
 
 Example:
   tenbox task show TEN-301
   tenbox task new --project tenbox --title "Cancel a booking" --description "..." --lane thin-tenbox --phase 2
-  tenbox task add TEN-301 --project tenbox --lane thin-tenbox --phase 2`,
+  tenbox task add TEN-301 --project tenbox --lane thin-tenbox --phase 2
+  tenbox task after TEN-302 --project tenbox --on tenbox/TEN-301 --lane thin-tenbox`,
 
   lane: `Opens a lane in Tenport, starts its session, or prints what it holds. A lane is one long
 piece of work: its goal, its phases in order and their tasks, and its last handoff. Tenbox keeps
@@ -227,7 +241,8 @@ start <lane>    makes the lane dir when it is missing, clones the repo of each p
                 kept (exists), so the same command continues a lane after a handoff
 show <lane>     reads GET /lanes/<lane> and the lane events; with --text it prints the text that
                 the lane SessionStart gives, as plain text and not as JSON (the only command
-                whose output is not JSON), for a person to read
+                whose output is not JSON), for a person to read; a phase with a task order prints
+                its tasks as a tree, a task under the tasks it waits for
 list            reads GET /lanes: every lane of the organization, with no lane argument
 
 Flags:

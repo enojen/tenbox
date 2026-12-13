@@ -18,6 +18,7 @@ interface FakeLaneTask {
   task: string;
   state: string;
   progress: string;
+  after: { project: string; task: string }[];
   title: string | null;
   url: string | null;
 }
@@ -147,6 +148,8 @@ function applyToLane(lane: FakeLane, event: Record<string, unknown>): string | n
   if (event.type === "lane.phase_finished") return finishPhase(phase, event);
   if (event.type === "lane.phase_skipped") return skipPhase(phase, event);
   if (event.type === "lane.task_added") return addTask({ lane, phase, event });
+  if (event.type === "lane.task_after_added") return addAfter(lane, event);
+  if (event.type === "lane.task_after_removed") return removeAfter(lane, event);
   return null;
 }
 
@@ -202,9 +205,38 @@ function addTask(addition: TaskAddition): string | null {
     task: String(event.task),
     state: LANE_TASK_STATE.notStarted,
     progress: "not_started",
+    after: [],
     title: null,
     url: null,
   });
+  return null;
+}
+
+function findLaneTask(lane: FakeLane, project: unknown, task: unknown): FakeLaneTask | undefined {
+  const tasks = lane.phases.flatMap((phase) => phase.tasks);
+  return tasks.find((one) => one.project === project && one.task === task);
+}
+
+function addAfter(lane: FakeLane, event: Record<string, unknown>): string | null {
+  const waiting = findLaneTask(lane, event.project, event.task);
+  const waited = findLaneTask(lane, event.on_project, event.on_task);
+  if (waiting === undefined || waited === undefined) return "the task is not in the lane";
+  const exists = waiting.after.some(
+    (one) => one.project === event.on_project && one.task === event.on_task,
+  );
+  if (exists) return "the task waits for it already";
+  waiting.after.push({ project: String(event.on_project), task: String(event.on_task) });
+  return null;
+}
+
+function removeAfter(lane: FakeLane, event: Record<string, unknown>): string | null {
+  const waiting = findLaneTask(lane, event.project, event.task);
+  const index = waiting?.after.findIndex(
+    (one) => one.project === event.on_project && one.task === event.on_task,
+  );
+  if (waiting === undefined || index === undefined || index < 0)
+    return "the task does not wait for it";
+  waiting.after.splice(index, 1);
   return null;
 }
 

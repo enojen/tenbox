@@ -1,4 +1,12 @@
-import { newEventId, projectId, type TaskId, taskId } from "../../domain/ids.ts";
+import { taskWaitingError } from "../../domain/errors/tasks.ts";
+import {
+  laneId,
+  newEventId,
+  type ProjectId,
+  projectId,
+  type TaskId,
+  taskId,
+} from "../../domain/ids.ts";
 import {
   type AddedTask,
   type EventLane,
@@ -6,6 +14,7 @@ import {
   endedSessionHandoff,
   type FinishedPhase,
   type FoldedLane,
+  findWaitedTask,
   handoffWritten,
   LANE_CLONE_STATE,
   type LaneClone,
@@ -26,7 +35,11 @@ import {
   phaseSkipped,
   phaseStarted,
   type SkippedPhase,
+  type TaskOrder,
   taskAdded,
+  taskAfterAdded,
+  taskAfterRemoved,
+  type WaitedTask,
   type WrittenHandoff,
 } from "../../domain/lanes.ts";
 import { projectIdOfName, type TenportProject } from "../../domain/projects.ts";
@@ -47,6 +60,8 @@ export const lanes = {
   skipPhase,
   newTask,
   addTask,
+  orderTask,
+  assertNotWaiting,
   writeHandoff,
   writeEndedSessionHandoff,
 };
@@ -159,6 +174,51 @@ async function addTask(plan: ExistingTaskPlan): Promise<AddedTask> {
   const added = { organization, lane, phase, project, task };
   await send(taskAdded(added));
   return added;
+}
+
+interface TaskOrderPlan extends EventLane {
+  projectName: string;
+  task: TaskId;
+  onProjectName: string;
+  onTask: TaskId;
+  removed: boolean;
+}
+
+async function orderTask(plan: TaskOrderPlan): Promise<TaskOrder> {
+  const { organization, lane, projectName, task, onProjectName, onTask, removed } = plan;
+  const projects = await tenport.listProjects();
+  const project = projectIdOfName({ projects, organization, name: projectName });
+  const on_project = projectIdOfName({ projects, organization, name: onProjectName });
+  const order = { organization, lane, project, task, on_project, on_task: onTask };
+  await send(removed ? taskAfterRemoved(order) : taskAfterAdded(order));
+  return order;
+}
+
+interface WaitingCheck {
+  project: ProjectId;
+  task: TaskId;
+}
+
+async function assertNotWaiting(check: WaitingCheck): Promise<void> {
+  const me = await tenport.getMe();
+  const waited = await Promise.all(
+    me.organizations.map((organization) => findWaitedInOrganization(check, organization.id)),
+  );
+  const first = waited.find((one) => one !== null);
+  if (first === undefined || first === null) return;
+  throw taskWaitingError(check.task, `${first.projectName}/${first.task}`);
+}
+
+async function findWaitedInOrganization(
+  check: WaitingCheck,
+  organization: string,
+): Promise<WaitedTask | null> {
+  const summaries = await tenport.listLanes(organization);
+  const found = await Promise.all(
+    summaries.map((summary) => tenport.getLane({ organization, lane: laneId(summary.lane) })),
+  );
+  const waited = found.map((lane) => findWaitedTask(lane, check));
+  return waited.find((one) => one !== null) ?? null;
 }
 
 async function writeHandoff(written: WrittenHandoff): Promise<void> {

@@ -343,12 +343,44 @@ function taskLine(task: LaneTask): string {
   return task.title ? `${line}: ${task.title}` : line;
 }
 
+const TREE_INDENT = "  ";
+
+function waitsFor(task: LaneTask, waited: LaneTask): boolean {
+  return task.after.some((after) => after.project === waited.project && after.task === waited.task);
+}
+
+function taskTreeLines(tasks: LaneTask[]): string[] {
+  const roots = tasks.filter((task) => !tasks.some((other) => waitsFor(task, other)));
+  return roots.flatMap((root) => taskBranchLines({ tasks, task: root, depth: 0 }));
+}
+
+interface TaskBranch {
+  tasks: LaneTask[];
+  task: LaneTask;
+  depth: number;
+}
+
+function taskBranchLines(branch: TaskBranch): string[] {
+  const { tasks, task, depth } = branch;
+  const waiting = tasks.filter((other) => waitsFor(other, task));
+  return [
+    `   ${TREE_INDENT.repeat(depth)}- ${taskLine(task)}`,
+    ...waiting.flatMap((other) => taskBranchLines({ tasks, task: other, depth: depth + 1 })),
+  ];
+}
+
+function taskLines(tasks: LaneTask[]): string[] {
+  if (tasks.length === 0) return ["   Tasks: none"];
+  if (tasks.every((task) => task.after.length === 0))
+    return [`   Tasks: ${tasks.map(taskLine).join(", ")}`];
+  return ["   Tasks:", ...taskTreeLines(tasks)];
+}
+
 function phaseLines(phase: Phase): string[] {
   const evidence = phase.evidence === null ? "" : ` Evidence: ${phase.evidence}`;
   const skipped = phase.skip_reason ? ` Skipped: ${phase.skip_reason}` : "";
-  const tasks = phase.tasks.map(taskLine);
   return [
     `${phase.phase}. ${phase.name} (${phase.state}): done when ${phase.done_when}${evidence}${skipped}`,
-    `   Tasks: ${tasks.length === 0 ? "none" : tasks.join(", ")}`,
+    ...taskLines(phase.tasks),
   ];
 }
