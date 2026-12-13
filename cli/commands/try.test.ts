@@ -206,6 +206,7 @@ test("try show prints the scenarios and the address, also from a directory outsi
     expect(run.json).toEqual({
       ok: true,
       task: "T-1",
+      worktree: taskWorktree,
       scenarios: ["s1", "s2"],
       address: "http://localhost:8080",
       sidecar: `http://127.0.0.1:${sidecar?.port}`,

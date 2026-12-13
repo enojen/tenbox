@@ -20,7 +20,7 @@ interface BackingServicesTarget {
 }
 
 async function start(target: BackingServicesTarget): Promise<void> {
-  const services = await namesIn(target.clone);
+  const services = await namesIn(target);
   if (services.length === 0) return;
   const project = await projectName(target);
   await docker.composeUp({
@@ -40,16 +40,17 @@ async function stop(target: BackingServicesTarget): Promise<void> {
 }
 
 async function stopAll(target: BackingServicesTarget): Promise<void> {
-  const services = await namesIn(target.clone);
+  const services = await namesIn(target);
   if (services.length === 0) return;
   const project = await projectName(target);
   await docker.composeDown(project);
 }
 
-async function namesIn(clone: string): Promise<string[]> {
-  const text = await files.read(path.join(clone, COMPOSE_FILE));
+async function namesIn(target: BackingServicesTarget): Promise<string[]> {
+  const text = await files.read(path.join(target.clone, COMPOSE_FILE));
   if (text === null) return [];
-  return composeBackingServices(composes.ofYaml(text));
+  const { manifest } = await projects.get(target.taskWorktree);
+  return composeBackingServices(composes.ofYaml(text), manifest.try?.service ?? null);
 }
 
 async function projectName(target: BackingServicesTarget): Promise<string> {

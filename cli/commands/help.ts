@@ -161,7 +161,7 @@ null. A record (also try.logs_read) keeps at most 50 rows or lines
 and 64 KiB; a record that was cut has truncated: true. tenbox try logs still prints all of it.
 
 Output of write: { ok, task, event }.
-Output of show: { ok, task, scenarios, address, sidecar, database, guide }; address is http://localhost:<port> of
+Output of show: { ok, task, worktree, scenarios, address, sidecar, database, guide }; address is http://localhost:<port> of
   the first host port that compose.yaml of the last gate.passed publishes; sidecar is the address
   of the try sidecar's own paths (docker compose port); database is the
   try.database of tenbox.yaml ({ service, path }, the path of a SQLite file) or null; guide is

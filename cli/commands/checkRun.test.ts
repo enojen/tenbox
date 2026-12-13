@@ -204,6 +204,22 @@ describe("tenbox check-run", () => {
       expect(calls).toEqual([]);
     });
 
+    test("no image is built when no compose service has build", async () => {
+      const compose = `services:
+  tenport:
+    image: ghcr.io/enojen/tenport-try@sha256:abc
+    ports: ["8080:3000"]
+`;
+      await setup({ try: { service: "tenport" }, checks: { full: { unit: "true" } } }, compose);
+      await writeScenarios();
+      const calls = fakeDocker();
+
+      const run = await checkRun();
+
+      expect(run.json).toMatchObject({ ok: true, step: "try" });
+      expect(calls.filter((call) => call[0] === "build")).toEqual([]);
+    });
+
     test("a red full tier builds no image", async () => {
       await setup({ checks: { full: { e2e: "exit 3" } } });
       await writeScenarios();

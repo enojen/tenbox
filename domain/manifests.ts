@@ -67,7 +67,9 @@ const TryDatabaseSchema = z
   .object({ service: z.string().min(1), path: z.string().startsWith("/") })
   .strict();
 
-const TrySchema = z.object({ database: TryDatabaseSchema.optional() }).strict();
+const TrySchema = z
+  .object({ database: TryDatabaseSchema.optional(), service: z.string().min(1).optional() })
+  .strict();
 
 export type TryDatabase = z.infer<typeof TryDatabaseSchema>;
 

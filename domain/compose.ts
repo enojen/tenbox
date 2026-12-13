@@ -42,8 +42,8 @@ function withImage(service: Service, image: string): Service {
   return { ...rest, image };
 }
 
-export function composeAddress(compose: Compose): string {
-  return `http://localhost:${frontService(compose).port.host}`;
+export function composeAddress(compose: Compose, service: string | null): string {
+  return `http://localhost:${frontService(compose, service).port.host}`;
 }
 
 interface FrontService {
@@ -56,7 +56,8 @@ interface PublishedPort {
   container: string;
 }
 
-function frontService(compose: Compose): FrontService {
+function frontService(compose: Compose, tryService: string | null): FrontService {
+  if (tryService !== null) return namedFrontService(compose, tryService);
   for (const [name, service] of Object.entries(compose.services)) {
     if (service.build === undefined) continue;
     const port = (service.ports ?? []).map(portOf).find(isPublished);
@@ -65,8 +66,19 @@ function frontService(compose: Compose): FrontService {
   throw composeUnsupportedError(["no service with build publishes a host port"]);
 }
 
-export function frontServiceName(compose: Compose): string {
-  return frontService(compose).name;
+function namedFrontService(compose: Compose, name: string): FrontService {
+  const service = compose.services[name];
+  if (service === undefined)
+    throw composeUnsupportedError([`try.service ${name} is not a service`]);
+  const port = (service.ports ?? []).map(portOf).find(isPublished);
+  if (port === undefined) {
+    throw composeUnsupportedError([`try.service ${name} publishes no host port`]);
+  }
+  return { name, port };
+}
+
+export function frontServiceName(compose: Compose, service: string | null): string {
+  return frontService(compose, service).name;
 }
 
 function isPublished(port: PortPair): port is PublishedPort {
@@ -95,14 +107,15 @@ export interface TryCompose {
 
 export interface TryComposeInput {
   compose: Compose;
+  service: string | null;
   image: string;
   sidecarImage: string;
   database: TryDatabase | null;
 }
 
 export function tryCompose(input: TryComposeInput): TryCompose {
-  const { compose, image, database } = input;
-  const front = frontService(compose);
+  const { compose, service, image, database } = input;
+  const front = frontService(compose, service);
   const services: Record<string, TryService> = { ...composeWithImage(compose, image).services };
   services[front.name] = withSidecarPorts(services[front.name] ?? {}, front.port);
   if (database !== null) {
@@ -149,9 +162,13 @@ function sidecarService(input: SidecarInput): TryService {
   return { ...service, command: [...command, "--database", databaseUrl], volumes: [volume] };
 }
 
-export function composeBackingServices(compose: Compose): string[] {
+export function composeHasBuild(compose: Compose): boolean {
+  return Object.values(compose.services).some((service) => service.build !== undefined);
+}
+
+export function composeBackingServices(compose: Compose, tryService: string | null): string[] {
   const entries = Object.entries(compose.services);
-  const backing = entries.filter(([, service]) => isBacking(service));
+  const backing = entries.filter(([name, service]) => name !== tryService && isBacking(service));
   for (const [name, service] of backing) assertSamePorts(name, service);
   return backing.map(([name]) => name);
 }

@@ -97,5 +97,6 @@ async function buildTryImage(run: TierRun): Promise<void> {
   const task = { project: manifest.id, task: run.id };
   const logged = await events.list(task);
   if (tryScenarios(foldEvents(logged)).length === 0) return;
+  if (!(await tries.hasBuildService(run.cwd))) return;
   await tries.buildImage({ cwd: run.cwd, project: project.name, sha: run.head });
 }
