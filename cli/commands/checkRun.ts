@@ -8,16 +8,17 @@ import {
   hasFailed,
 } from "../../domain/checks.ts";
 import { TenboxError } from "../../domain/errors/index.ts";
-import { foldEvents, tryScenarios } from "../../domain/events.ts";
+import { hasTryScenarios } from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
+import { hasFullChecks } from "../../domain/manifests.ts";
 import { durations } from "../../domain/utils.ts";
 import { backingServices } from "../application/backingServices.ts";
-import { events } from "../application/events.ts";
 import { projects } from "../application/projects.ts";
 import { setups } from "../application/setups.ts";
 import { tries } from "../application/tries.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
+import { tenport } from "../infra/tenport.ts";
 import {
   collectTier,
   type FinishedResult,
@@ -95,7 +96,7 @@ async function buildTryImage(run: TierRun): Promise<void> {
   const { project, manifest } = await projects.get(run.taskWorktree);
   if (manifest.id === undefined) return;
   const task = { project: manifest.id, task: run.id };
-  const logged = await events.list(task);
-  if (tryScenarios(foldEvents(logged)).length === 0) return;
+  const folded = await tenport.getTaskState({ ...task, fullChecks: hasFullChecks(manifest) });
+  if (!hasTryScenarios(folded.state)) return;
   await tries.buildImage({ cwd: run.cwd, project: project.name, sha: run.head });
 }

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { AGENT_KIND, type Agent } from "../../domain/agents.ts";
 import {
+  type Card,
   type FoldedTask,
   GATE_GAP,
   NEXT_STEP,
@@ -95,6 +96,59 @@ export function foldedTaskOf(change: FoldedTaskChange = {}): FoldedTask {
     ...answer,
     state: { ...EMPTY_TASK_STATE, ...state },
   };
+}
+
+const StoredCardOpenedSchema = z.looseObject({
+  type: z.literal("card.opened"),
+  id: z.string(),
+  question: z.string(),
+  options: z.array(z.string()),
+});
+
+const StoredCardAnsweredSchema = z.looseObject({
+  type: z.literal("card.answered"),
+  card: z.string(),
+  answer: z.string(),
+});
+
+export function foldedCardsOf(storedEvents: Record<string, unknown>[]): FoldedTask {
+  const cards: Card[] = storedEvents.flatMap((event) => {
+    const opened = StoredCardOpenedSchema.safeParse(event);
+    if (!opened.success) return [];
+    const { id, question, options } = opened.data;
+    return [{ card: id, question, options, answer: answerOf(storedEvents, id) }];
+  });
+  const open = cards.findLast((card) => card.answer === null);
+  const card = open === undefined ? null : openCardOf(open);
+  return foldedTaskOf({ card, state: { cards } });
+}
+
+function openCardOf(open: Card): Card {
+  const { card, question, options } = open;
+  return { card, question, options };
+}
+
+function answerOf(storedEvents: Record<string, unknown>[], card: string): string | null {
+  const answers = storedEvents.flatMap((event) => {
+    const answered = StoredCardAnsweredSchema.safeParse(event);
+    return answered.success && answered.data.card === card ? [answered.data.answer] : [];
+  });
+  return answers.at(0) ?? null;
+}
+
+const StoredTaskStartedSchema = z.looseObject({
+  type: z.literal("task.started"),
+  base: z.string(),
+  runs_on: z.enum(Object.values(RUNS_ON)).optional(),
+});
+
+export function foldedStartOf(storedEvents: Record<string, unknown>[]): FoldedTask {
+  const started = storedEvents
+    .map((event) => StoredTaskStartedSchema.safeParse(event))
+    .find((parsed) => parsed.success);
+  if (started?.data === undefined) return foldedTaskOf();
+  const { base, runs_on = RUNS_ON.local } = started.data;
+  return foldedTaskOf({ state: { base, runs_on } });
 }
 
 interface PlannedAnswer {

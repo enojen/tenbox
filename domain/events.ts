@@ -1055,7 +1055,7 @@ export function openCard(state: FoldedState): OpenCard | null {
   return { card, question, options };
 }
 
-export function cardAnswer(state: FoldedState, card: string): string | null {
+export function cardAnswer(state: TaskState, card: string): string | null {
   return state.cards.find((candidate) => candidate.card === card)?.answer ?? null;
 }
 

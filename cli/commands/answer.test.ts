@@ -5,7 +5,7 @@ import { git } from "../infra/git.ts";
 import { type FakeClaude, makeFakeClaude, tenbox } from "../test/cli.ts";
 import { waitFor, writeTaskEvent } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
-import { foldedTaskOf } from "../test/tenport.ts";
+import { foldedCardsOf, foldedTaskOf } from "../test/tenport.ts";
 
 const USAGE_EXIT = 2;
 const FAILURE_EXIT = 1;
@@ -19,6 +19,7 @@ beforeEach(async () => {
   project = await makeTempProject({ "tenbox.yaml": "project: demo\n" });
   await tenbox(["start", "T-1", "--no-claude", "--no-setup"], project.mainDir);
   taskWorktree = path.join(project.wtRoot, "demo", "T-1");
+  project.tenport.setFoldedTask(foldedCardsOf);
   claude = await makeFakeClaude(project.root);
 });
 
@@ -48,6 +49,17 @@ test("answer without an open card fails with no-card and writes nothing", async 
   expect(answer.json).toMatchObject({ ok: false, code: "no-card" });
   const types = project.tenport.storedEvents.map((event) => event.type);
   expect(types).toEqual(["task.started"]);
+});
+
+test("answer reads the open card from the task state of Tenport, not from its events", async () => {
+  await openCard();
+  project.tenport.requests().length = 0;
+
+  await run(["answer", "T-1", "--text", "a"]);
+
+  const paths = project.tenport.requests().map((request) => request.path);
+  expect(paths).toContain("/tasks/T-1/state");
+  expect(paths).not.toContain("/tasks/T-1/events");
 });
 
 test("answer after an answered card fails with no-card", async () => {
@@ -122,8 +134,8 @@ test("answer starts the next step of the task: after a gate with no full check, 
   await openCard();
   project.tenport.setFoldedTask((stored) =>
     stored.some((event) => event.type === "check.finished")
-      ? foldedTaskOf({ step: "pr-worker", sha, gaps: [] })
-      : foldedTaskOf({ step: "check", sha, gaps: [] }),
+      ? foldedTaskOf({ step: "pr-worker", sha, gaps: [], card: foldedCardsOf(stored).card })
+      : foldedTaskOf({ step: "check", sha, gaps: [], card: foldedCardsOf(stored).card }),
   );
 
   const answer = await run(["answer", "T-1", "--text", "b"]);

@@ -3,6 +3,7 @@ import path from "node:path";
 import { tenbox } from "../test/cli.ts";
 import { writeTaskEvent } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
+import { foldedCardsOf } from "../test/tenport.ts";
 
 const USAGE_EXIT = 2;
 const FAILURE_EXIT = 1;
@@ -16,6 +17,7 @@ beforeEach(async () => {
   project = await makeTempProject({ "tenbox.yaml": "project: demo\n" });
   await tenbox(["start", "T-1", "--no-claude", "--no-setup"], project.mainDir);
   taskWorktree = path.join(project.wtRoot, "demo", "T-1");
+  project.tenport.setFoldedTask(foldedCardsOf);
 });
 
 afterEach(async () => {
@@ -88,6 +90,20 @@ test("an expired card stays the open card: answer answers it", async () => {
   const afterAnswer = project.tenport.storedEvents;
   const answered = afterAnswer.find((event) => event.type === "card.answered");
   expect(answered).toMatchObject({ card, answer: "a" });
+});
+
+test("ask waits for the answer in the task state of Tenport, not in its events", async () => {
+  project.tenport.requests().length = 0;
+
+  await tenbox(
+    ["ask", "T-1", "--question", "Which one?", "--timeout", "1"],
+    taskWorktree,
+    FAST_POLL,
+  );
+
+  const paths = project.tenport.requests().map((request) => request.path);
+  expect(paths).toContain("/tasks/T-1/state");
+  expect(paths).not.toContain("/tasks/T-1/events");
 });
 
 test("ask without a question is a usage error", async () => {

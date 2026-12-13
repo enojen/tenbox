@@ -1,7 +1,7 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 import { rm } from "node:fs/promises";
 import path from "node:path";
-import { foldEvents, isClusterTask, RUNS_ON, taskStarted } from "../../domain/events.ts";
+import { RUNS_ON, taskStarted } from "../../domain/events.ts";
 import { taskId } from "../../domain/ids.ts";
 import { taskDir } from "../../domain/taskDirs.ts";
 import { events } from "../application/events.ts";
@@ -10,7 +10,7 @@ import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
 import { type FakeClaude, makeFakeClaude } from "../test/cli.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
-import { TASK_TITLE } from "../test/tenport.ts";
+import { foldedStartOf, TASK_TITLE } from "../test/tenport.ts";
 import { type StartInput, startTask } from "./start.ts";
 
 let project: TempProject;
@@ -34,6 +34,7 @@ async function setup(manifest: string, id = true): Promise<void> {
     await git.run(["commit", "-q", "-am", "no id"], project.mainDir);
   }
   taskWorktree = path.join(project.wtRoot, "demo", "T-1");
+  project.tenport.setFoldedTask(foldedStartOf);
   startCwd = process.cwd();
   process.chdir(project.mainDir);
 }
@@ -66,6 +67,18 @@ test("writes task.started with the title and url of the task", async () => {
     title: TASK_TITLE,
     url: "https://github.com/enojen/demo/issues/T-1",
   });
+});
+
+test("a second start reads the base of the task from the task state of Tenport, not from its events", async () => {
+  await setup("project: demo\n");
+  await startTask(input({ setup: false }));
+  project.tenport.requests().length = 0;
+
+  await startTask(input({ setup: false }));
+
+  const paths = project.tenport.requests().map((request) => request.path);
+  expect(paths).toContain("/tasks/T-1/state");
+  expect(paths).not.toContain("/tasks/T-1/events");
 });
 
 test("reuses an existing worktree", async () => {
@@ -429,11 +442,8 @@ test("a cluster task whose branch is not on origin starts a new branch from the 
   const r = await startTask(input({ setup: false }));
   const logged = project.tenport.storedEvents;
   const started = logged.filter((event) => event.type === "task.started");
-  const listed = await events.list({ project: projectId, task: taskId("T-1") });
-  const state = foldEvents(listed);
   expect(r.created).toBe(true);
-  expect(started).toHaveLength(1);
-  expect(isClusterTask(state)).toBe(true);
+  expect(started).toMatchObject([{ runs_on: RUNS_ON.cluster }]);
 });
 
 test("--force starts a task whose branch is on origin", async () => {
