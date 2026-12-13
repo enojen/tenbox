@@ -24,3 +24,11 @@ export function unreportedScenariosError(scenarios: number[]): TenboxError {
     { scenarios },
   );
 }
+
+export function tryNeededError(files: string[]): TenboxError {
+  return new TenboxError(
+    `no Try is refused: the task changes files that the running project is built from (${files.join(", ")}); write scenarios with tenbox try write <id> --scenario S`,
+    "try-needed",
+    { files },
+  );
+}
