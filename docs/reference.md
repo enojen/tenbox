@@ -167,8 +167,8 @@ the installed tenbox; its `allowed-tools` let `tenbox help *` run without a perm
 tells the worker agent that the task is in the `SessionStart` context, to read it again with
 `tenbox task show <id>`, and never to read the tracker with `gh`. It
 gives the worker agent the order of the work: the intent, code and a proof per behaviour,
-decisions, the fast checks, at most two reviews by `tenbox:reviewer` (the second only on the
-fix commits), the Try record (scenarios when the task changes behaviour that the running project shows over HTTP, else "no Try" with a reason), a note, and `tenbox done`; after `tenbox done` passes, the worker
+decisions, the fast checks, the Try record (scenarios when the task changes behaviour that the running project shows over HTTP, else "no Try" with a reason), at most two reviews by `tenbox:reviewer` (the second only on the
+fix commits; the worker writes the Try record again when a review item changes it), a note, and `tenbox done`; after `tenbox done` passes, the worker
 agent stops, as `tenbox done` has started the check run (with no full check in the manifest, the
 session that opens the PR). When the full check is green, the check run starts the session that
 opens the PR; when it is red, it starts a new worker, told by the hook to fix the failed full check
