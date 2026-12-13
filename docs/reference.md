@@ -124,7 +124,7 @@ environment, `TENPORT_URL` and `TENPORT_TOKEN` too, to its hooks.
 rules to prove first, the general rules and the code shape. It sets no model (`start` passes
 `--model`) and no `permissionMode` (plugin agents ignore it; `start` passes
 `--permission-mode auto`). It also tells the worker to end each piece of work with what it did, in plain words, as to a new teammate: what, why, and one example only when it helps. `reviewer.md` is the reviewer, a subagent with no edit tools:
-it reads the events and the diff of the task, writes items only for lines of the diff (a no Try is an item when `tenbox.yaml` has `try:` and the diff changes what the project shows over HTTP), and ends
+it reads the events and the diff of the task, writes items only for lines of the diff (a no Try is an item when `tenbox.yaml` has `try:` and the diff changes what the project shows over HTTP; a diff of text only, such as a doc or a description in `openapi.json`, keeps its no Try), and ends
 its last message with one JSON block `{ items, new_words, findings }`, which
 `tenbox hook subagent-stop` records as `review.finished`.
 

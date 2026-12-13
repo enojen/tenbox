@@ -33,9 +33,11 @@ second review it also names the items of the first review and the commit before 
   - security or a contract (an API, an event, a schema), when the diff touches it;
   - a no Try that is wrong: when `tenbox.yaml` has a `try:` section, the last `try.written`
     event is `none`, and the diff changes what the running project shows over HTTP (a route,
-    a field of a request or an answer, an event type, a refusal, `openapi.json`), a no Try is
+    a field of a request or an answer, an event type, an enum value, a refusal), a no Try is
     an item to fix. Name the behaviour to try. Tests in the project are no reason for a no
-    Try: Try checks the built image, the logs and the database;
+    Try: Try checks the built image, the logs and the database. A diff that changes only
+    text (a doc, a description or an example in `openapi.json`) changes no behaviour, and
+    its no Try is right;
   - a query in a loop (N+1) or a query with no index for it;
   - naming or readability, only when the diff breaks a rule written in the project's
     `CLAUDE.md`; name the rule.
