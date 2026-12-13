@@ -49,7 +49,10 @@ test("status prints the step, the gaps and the open card that Tenport answers fo
   });
   expect(run.json.context).toContain("- b (no proof yet)");
   expect(run.json.context).toContain("Open card 019a0000-0000-7000-8000-00000000ca7d: Which one?");
-  const [asked] = project.tenport.requests().filter((sent) => sent.path === "/tasks/T-1/state");
+  const stateQueries = project.tenport
+    .requests()
+    .filter((sent) => sent.path === "/tasks/T-1/state");
+  const asked = stateQueries.at(-1);
   const query = new URLSearchParams(asked?.query);
   expect(Object.fromEntries(query)).toMatchObject({ head, clean: "true", full_checks: "false" });
 });
