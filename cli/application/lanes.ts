@@ -9,6 +9,7 @@ import {
 } from "../../domain/ids.ts";
 import {
   type AddedTask,
+  decisionMade,
   type EventLane,
   type EventPhase,
   endedSessionHandoff,
@@ -26,6 +27,7 @@ import {
   laneOpened,
   laneProjects,
   lastHandoff,
+  type MadeDecision,
   nextPhase,
   type OpenedLane,
   openPhase,
@@ -64,6 +66,7 @@ export const lanes = {
   assertNotWaiting,
   writeHandoff,
   writeEndedSessionHandoff,
+  writeDecision,
 };
 
 async function open(opened: OpenedLane): Promise<string> {
@@ -223,6 +226,11 @@ async function findWaitedInOrganization(
 
 async function writeHandoff(written: WrittenHandoff): Promise<void> {
   await send(handoffWritten(written));
+}
+
+async function writeDecision(made: MadeDecision): Promise<void> {
+  await tenport.getLane(made);
+  await send(decisionMade(made));
 }
 
 async function writeEndedSessionHandoff(lane: EventLane): Promise<void> {

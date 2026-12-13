@@ -6,6 +6,7 @@ import { sessions } from "../application/sessions.ts";
 import type { ClaudeStart } from "../infra/claude/background.ts";
 import { env } from "../infra/env.ts";
 import type {
+  LaneDecisionResult,
   LaneListResult,
   LaneOpenResult,
   LaneShowResult,
@@ -27,6 +28,19 @@ export async function openLane(input: LaneOpenInput): Promise<LaneOpenResult> {
   const organization = await organizations.get(input.organization);
   const dir = await lanes.open({ organization, lane, goal });
   return { ok: true, organization, lane, goal, lane_dir: dir };
+}
+
+export interface LaneDecisionInput extends LaneInput {
+  text: string;
+  phase: number | undefined;
+}
+
+export async function decideLane(input: LaneDecisionInput): Promise<LaneDecisionResult> {
+  const { lane, text, phase } = input;
+  const organization = await organizations.get(input.organization);
+  const made = phase === undefined ? { text } : { text, phase };
+  await lanes.writeDecision({ organization, lane, ...made });
+  return { ok: true, organization, lane, ...made };
 }
 
 export async function listLanes(organizationOption: string | null): Promise<LaneListResult> {

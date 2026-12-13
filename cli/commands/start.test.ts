@@ -509,6 +509,7 @@ function putLaneOrder(waitedState: string): void {
     id: "thin-tenbox",
     goal: "g",
     opened_at: "2026-12-08T09:00:00Z",
+    decisions: [],
     phases: [
       {
         phase: 1,
