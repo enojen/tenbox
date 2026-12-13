@@ -112,7 +112,8 @@ async function removeDir(task: EventTask): Promise<void> {
 
 async function findAddress(target: TryTarget): Promise<string> {
   const compose = await readCompose(target);
-  return composeAddress(compose, await findService(target));
+  const service = await findService(target);
+  return composeAddress(compose, service);
 }
 
 async function readCompose(target: TryTarget): Promise<Compose> {
@@ -139,7 +140,8 @@ function findGuide(target: TryTarget): Promise<string | null> {
 async function findSidecarAddress(target: TryTarget): Promise<string> {
   const compose = await readCompose(target);
   const project = await composeProjectOf(target);
-  const service = frontServiceName(compose, await findService(target));
+  const tryService = await findService(target);
+  const service = frontServiceName(compose, tryService);
   const published = await docker.composePort({ project, service, port: TRY_SIDECAR.port });
   return `http://${published}`;
 }

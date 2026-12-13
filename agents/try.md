@@ -34,6 +34,12 @@ the record.
 - **The logs**: `tenbox try logs <id> [--since T]` prints `{ ok, task, lines }`, the log lines
   of the running project. `--since` takes `2m` or a timestamp. Read its output whole: an empty
   output and a failed read must not look the same.
+- **The command line of a CLI project**: when the project is a CLI (`tenbox try show` gives a
+  `worktree`), the scenario may name commands to run. Make a new directory, run `git init` in it,
+  and run the project's CLI from there (for Tenbox: `bun <worktree>/cli/main.ts <command>` with
+  `TENPORT_URL` set to the sidecar proxy address and `TENPORT_TOKEN` set to the try token that
+  the scenario or the Try guide names). You may run `git` and that CLI in that directory, besides
+  `curl` and `jq`. Check the output, the exit code and the local files of each command.
 - **The side effects**: when `/openapi.json` names paths only for Try (such as `/try/...`), use
   them to see what the project did outside itself.
 
