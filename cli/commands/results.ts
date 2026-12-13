@@ -265,6 +265,14 @@ export interface LaneShowResult extends Omit<FoldedLane, "id"> {
   lane: string;
 }
 
+export interface LaneDecisionResult {
+  ok: true;
+  organization: string;
+  lane: string;
+  text: string;
+  phase?: number;
+}
+
 export interface PhasePlanResult {
   ok: true;
   lane: string;

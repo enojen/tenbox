@@ -16,13 +16,14 @@ export interface ParsedArgs {
 export interface ArgSpec {
   usage: string;
   options: ParseArgsOptionsConfig;
+  actionOptions?: Record<string, ParseArgsOptionsConfig>;
 }
 
 export function parseCommandArgs(spec: ArgSpec, args: string[]): ParsedArgs {
   try {
     return parseArgs({
       args,
-      options: spec.options,
+      options: optionsOfAction(spec, args[0]),
       allowPositionals: true,
       allowNegative: true,
       strict: true,
@@ -30,6 +31,11 @@ export function parseCommandArgs(spec: ArgSpec, args: string[]): ParsedArgs {
   } catch (e) {
     throw usageError(`${errorMessage(e)}\nusage: ${spec.usage}`);
   }
+}
+
+function optionsOfAction(spec: ArgSpec, action: string | undefined): ParseArgsOptionsConfig {
+  if (action === undefined || !Object.hasOwn(spec.actionOptions ?? {}, action)) return spec.options;
+  return spec.actionOptions?.[action] ?? spec.options;
 }
 
 export function idArg(positionals: string[], usage: string): TaskId {

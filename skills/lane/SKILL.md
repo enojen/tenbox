@@ -2,7 +2,7 @@
 name: lane
 description: Lead one Tenbox lane, a long piece of work in phases and tasks, from its lane session. Use when a session starts with /tenbox:lane <lane>, or when the user asks where a lane stands, to plan its phases or to add its tasks.
 argument-hint: <lane>
-allowed-tools: Bash(tenbox help *) Bash(tenbox lane show *) Bash(tenbox lane list *)
+allowed-tools: Bash(tenbox help *) Bash(tenbox lane show *) Bash(tenbox lane list *) Bash(tenbox lane decision *)
 ---
 
 # The lane session
@@ -17,7 +17,8 @@ The code of a task is built in its task worktree, not here.
 
 The `SessionStart` hook gives you the lane: its goal, the last handoff, then each phase with its
 state and its tasks, each with its progress (`not_started`, `waiting`, `working`, `asking`, `pr_open`, `merged` or `closed`). For the same data as JSON, run `tenbox lane show $ARGUMENTS`. Read the
-handoff first: it is what the last session left for you.
+handoff first: it is what the last session left for you. Read the decisions next, and never
+ask the user again what a decision already answers.
 
 Then tell the user where the lane stands, in plain words: the phase that is started, which of
 its tasks are closed and which are open, what the handoff says comes next, and its open
@@ -48,6 +49,10 @@ questions. Ask the open questions before you work on what depends on them.
   --evidence E`.
 - Ask the user for each decision that is costly to undo or that belongs to the product. Take
   the other choices alone, and tell the user each one with the alternative you did not take.
+- Write each decision of the user at once, in plain words, with
+  `tenbox lane decision $ARGUMENTS --text T`; add `--phase N` when it is about one phase. In a
+  task worktree the same is `tenbox record decision <id> --text T`. Read the decisions of the
+  lane before you ask the user again.
 
 - When the user asks which lanes there are, run `tenbox lane list`. It prints every lane of the
   organization with its goal, the time of its last event and its phases; the folders of the

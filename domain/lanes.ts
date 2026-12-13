@@ -14,6 +14,7 @@ const LANE_EVENT = {
   taskAfterAdded: "lane.task_after_added",
   taskAfterRemoved: "lane.task_after_removed",
   handoffWritten: "lane.handoff_written",
+  decisionMade: "lane.decision_made",
 } as const;
 
 export interface EventLane {
@@ -84,6 +85,12 @@ interface HandoffWrittenBody extends EventLane, Handoff {
   type: typeof LANE_EVENT.handoffWritten;
 }
 
+interface DecisionMadeBody extends EventLane {
+  type: typeof LANE_EVENT.decisionMade;
+  text: string;
+  phase?: number;
+}
+
 export type LaneEventBody =
   | LaneOpenedBody
   | PhasePlannedBody
@@ -93,7 +100,8 @@ export type LaneEventBody =
   | TaskAddedBody
   | TaskAfterAddedBody
   | TaskAfterRemovedBody
-  | HandoffWrittenBody;
+  | HandoffWrittenBody
+  | DecisionMadeBody;
 
 export type LaneEvent = LaneEventBody & { id: string; at: string };
 
@@ -108,6 +116,8 @@ export type SkippedPhase = Omit<PhaseSkippedBody, "type">;
 export type AddedTask = Omit<TaskAddedBody, "type">;
 
 export type WrittenHandoff = Omit<HandoffWrittenBody, "type">;
+
+export type MadeDecision = Omit<DecisionMadeBody, "type">;
 
 export function laneOpened(opened: OpenedLane): LaneEventBody {
   const { organization, lane, goal } = opened;
@@ -178,6 +188,12 @@ export function handoffWritten(written: WrittenHandoff): LaneEventBody {
   };
 }
 
+export function decisionMade(made: MadeDecision): LaneEventBody {
+  const { organization, lane, text, phase } = made;
+  const body = { type: LANE_EVENT.decisionMade, organization, lane, text };
+  return phase === undefined ? body : { ...body, phase };
+}
+
 export const PHASE_STATE = {
   planned: "planned",
   started: "started",
@@ -226,12 +242,26 @@ const PhaseSchema = z.looseObject({
   tasks: z.array(LaneTaskSchema),
 });
 
+const DECISION_LEVEL = { lane: "lane", phase: "phase", task: "task" } as const;
+
+const LaneDecisionSchema = z.looseObject({
+  at: z.iso.datetime({ offset: true }),
+  text: z.string(),
+  level: z.enum(DECISION_LEVEL),
+  phase: z.number().nullable().exactOptional(),
+  project: z.string().nullable().exactOptional(),
+  task: z.string().nullable().exactOptional(),
+});
+
+export type LaneDecision = z.infer<typeof LaneDecisionSchema>;
+
 export const LaneSchema = z.looseObject({
   organization: z.string(),
   id: z.string(),
   goal: z.string(),
   opened_at: z.iso.datetime({ offset: true }),
   phases: z.array(PhaseSchema),
+  decisions: z.array(LaneDecisionSchema),
 });
 
 export type Lane = z.infer<typeof LaneSchema>;

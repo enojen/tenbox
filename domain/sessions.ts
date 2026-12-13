@@ -13,7 +13,7 @@ import {
   type TryFailure,
 } from "./events.ts";
 import type { LaneId, TaskId } from "./ids.ts";
-import type { FoldedLane, Handoff, LaneTask, Phase } from "./lanes.ts";
+import type { FoldedLane, Handoff, LaneDecision, LaneTask, Phase } from "./lanes.ts";
 import { fillNameTemplate, type Names } from "./manifests.ts";
 import { jsons } from "./utils.ts";
 
@@ -320,7 +320,19 @@ export function laneSessionContext(lane: FoldedLane): string {
     ...handoffLines(lane.handoff),
     "Phases:",
     ...lane.phases.flatMap(phaseLines),
+    ...decisionLines(lane.decisions),
   ].join("\n");
+}
+
+function decisionLevel(decision: LaneDecision): string {
+  if (decision.level === "phase") return `phase ${decision.phase}`;
+  if (decision.level === "task") return `task ${decision.task}`;
+  return decision.level;
+}
+
+function decisionLines(decisions: LaneDecision[]): string[] {
+  if (decisions.length === 0) return [];
+  return ["Decisions:", ...decisions.map((one) => `- ${decisionLevel(one)}: ${one.text}`)];
 }
 
 export function laneUnreadContext(lane: LaneId, reason: string): string {

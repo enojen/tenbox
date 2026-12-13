@@ -33,12 +33,23 @@ interface FakePhase {
   tasks: FakeLaneTask[];
 }
 
+interface FakeDecision {
+  at: string;
+  text: string;
+  level: string;
+  phase: number | null;
+  project: string | null;
+  task: string | null;
+  source: string;
+}
+
 interface FakeLane {
   organization: string;
   id: string;
   goal: string;
   opened_at: string;
   phases: FakePhase[];
+  decisions: FakeDecision[];
 }
 
 interface MyOrganization {
@@ -136,6 +147,7 @@ function openLane(fake: FakeLanes, event: Record<string, unknown>): string | nul
     goal: String(event.goal),
     opened_at: LANE_OPENED_AT,
     phases: [],
+    decisions: [],
   });
   return null;
 }
@@ -150,6 +162,21 @@ function applyToLane(lane: FakeLane, event: Record<string, unknown>): string | n
   if (event.type === "lane.task_added") return addTask({ lane, phase, event });
   if (event.type === "lane.task_after_added") return addAfter(lane, event);
   if (event.type === "lane.task_after_removed") return removeAfter(lane, event);
+  if (event.type === "lane.decision_made") return addDecision(lane, event);
+  return null;
+}
+
+function addDecision(lane: FakeLane, event: Record<string, unknown>): string | null {
+  const phase = typeof event.phase === "number" ? event.phase : null;
+  lane.decisions.push({
+    at: String(event.at),
+    text: String(event.text),
+    level: phase === null ? "lane" : "phase",
+    phase,
+    project: null,
+    task: null,
+    source: "lane.decision_made",
+  });
   return null;
 }
 

@@ -243,20 +243,25 @@ show <lane>     reads GET /lanes/<lane> and the lane events; with --text it prin
                 the lane SessionStart gives, as plain text and not as JSON (the only command
                 whose output is not JSON), for a person to read; a phase with a task order prints
                 its tasks as a tree, a task under the tasks it waits for
+decision <lane> sends lane.decision_made { text, phase }: a decision of the user about the lane,
+                or about one phase with --phase; Tenport refuses a phase that is not planned
 list            reads GET /lanes: every lane of the organization, with no lane argument
 
 Flags:
   --goal G          the goal of the lane (open)
-  --text            print the lane as plain text (show)
+  --text            print the lane as plain text (show); with a value T, the decision text (decision)
+  --phase N         the phase that the decision is about (decision); without it, the whole lane
   --organization O  the organization of the lane; needed when you are in more than one
 
 Output: open { ok, organization, lane, goal, lane_dir }
   start { ok, organization, lane, lane_dir, clones, agent }: each clone is
   { project, repo, dir, state } with the state cloned or pulled; agent is { session, state }
   with the state started, exists or unavailable.
-  show { ok, organization, lane, goal, opened_at, phases, handoff }: each phase is
+  decision { ok, organization, lane, text, phase }: phase only when given.
+  show { ok, organization, lane, goal, opened_at, phases, decisions, handoff }: each phase is
   { phase, name, done_when, state, evidence, tasks }, each task { project, task, state };
-  handoff is the last one, or null.
+  each decision is { at, text, level, phase, project, task } with the level lane, phase or task,
+  oldest first; handoff is the last one, or null.
   list { ok, organization, lanes }: each lane is { lane, goal, opened_at, last_event_at, phases },
   the newest opened first, each phase { phase, name, state }; no tasks and no handoff.
 
@@ -265,6 +270,7 @@ Example:
   tenbox lane start thin-tenbox
   tenbox lane show thin-tenbox
   tenbox lane show thin-tenbox --text
+  tenbox lane decision thin-tenbox --text "The order of phases is free" --phase 7
   tenbox lane list`,
 
   phase: `Plans, starts, finishes or skips a phase of a lane. A phase is one part of a lane, in order.
@@ -449,7 +455,7 @@ session-start   writes the event session.started { session, source } from the se
                 the next step in hookSpecificOutput.additionalContext. When the task cannot
                 be read, the text says so and the hook goes on. In a lane dir it writes
                 nothing and prints the lane as tenbox lane show reads it: the goal, the last
-                handoff, then each phase with its tasks; when the lane cannot be read, one
+                handoff, then each phase with its tasks, then the decisions; when the lane cannot be read, one
                 line says why. Elsewhere outside a task worktree (the cwd of the input) it
                 prints {} and writes nothing.
 session-end     writes the event session.stopped { session, reason } from the session_id and

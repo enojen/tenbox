@@ -70,6 +70,7 @@ describe("tenbox lane open", () => {
   test("a refused lane makes no lane dir", async () => {
     tenport.lanes.lanes.push({
       organization: ORGANIZATION,
+      decisions: [],
       id: LANE,
       goal: "taken",
       opened_at: "2026-12-08T09:00:00Z",
@@ -422,6 +423,81 @@ describe("tenbox handoff", () => {
   });
 });
 
+describe("tenbox lane decision", () => {
+  const decide = (...args: string[]) => tenbox(["lane", "decision", LANE, ...args], cwd);
+
+  test("writes lane.decision_made for the whole lane, with no phase", async () => {
+    await openLane();
+    const run = await decide("--text", "Phases are not steps");
+    expect(run.exitCode).toBe(0);
+    expect(run.json).toEqual({
+      ok: true,
+      organization: ORGANIZATION,
+      lane: LANE,
+      text: "Phases are not steps",
+    });
+    expect(tenport.lanes.events.at(-1)).toMatchObject({
+      type: "lane.decision_made",
+      organization: ORGANIZATION,
+      lane: LANE,
+      text: "Phases are not steps",
+    });
+    expect(tenport.lanes.events.at(-1)).not.toHaveProperty("phase");
+  });
+
+  test("writes the phase of a decision about one phase", async () => {
+    await openLane();
+    const run = await decide("--text", "The order of phases is free", "--phase", "7");
+    expect(run.json).toMatchObject({ ok: true, lane: LANE, phase: 7 });
+    expect(tenport.lanes.events.at(-1)).toMatchObject({
+      type: "lane.decision_made",
+      phase: 7,
+      text: "The order of phases is free",
+    });
+  });
+
+  test("a missing text, a phase that is not a number and an unknown lane fail", async () => {
+    await openLane();
+    const noText = await decide();
+    const badPhase = await decide("--text", "t", "--phase", "x");
+    const unknown = await tenbox(["lane", "decision", "other-lane", "--text", "t"], cwd);
+    expect(noText.exitCode).toBe(USAGE_EXIT);
+    expect(badPhase.exitCode).toBe(USAGE_EXIT);
+    expect(unknown.json).toMatchObject({ ok: false });
+    expect(laneEventTypes()).toEqual(["lane.opened"]);
+  });
+
+  test("lane show passes the decisions through, and the SessionStart prints them after the phases, oldest first, with their level", async () => {
+    await openLane();
+    await planPhase("Events");
+    await decide("--text", "Phases are not steps");
+    await decide("--text", "The order of phases is free", "--phase", "1");
+    const shown = await tenbox(["lane", "show", LANE], cwd);
+    expect(shown.json).toMatchObject({
+      ok: true,
+      decisions: [
+        { text: "Phases are not steps", level: "lane", phase: null },
+        { text: "The order of phases is free", level: "phase", phase: 1 },
+      ],
+    });
+    const output = await runSessionStartHook(
+      JSON.stringify({ session_id: "s-1", source: "startup", cwd: laneDir }),
+    );
+    expect(output.hookSpecificOutput?.additionalContext).toBe(
+      [
+        `Tenbox lane ${LANE}: Tenbox gets thin`,
+        "Last handoff: none",
+        "Phases:",
+        "1. Events (planned): done when Events is done",
+        "   Tasks: none",
+        "Decisions:",
+        "- lane: Phases are not steps",
+        "- phase 1: The order of phases is free",
+      ].join("\n"),
+    );
+  });
+});
+
 describe("tenbox lane show", () => {
   test("prints the phases with their tasks and the last handoff", async () => {
     await openLane();
@@ -435,6 +511,7 @@ describe("tenbox lane show", () => {
       lane: LANE,
       goal: "Tenbox gets thin",
       opened_at: "2026-12-08T09:00:00Z",
+      decisions: [],
       phases: [
         {
           phase: 1,
@@ -814,6 +891,7 @@ describe("tenbox lane list", () => {
   test("a lane with a skipped phase is listed", async () => {
     tenport.lanes.lanes.push({
       organization: ORGANIZATION,
+      decisions: [],
       id: LANE,
       goal: "Tenbox gets thin",
       opened_at: "2026-12-08T09:00:00Z",
