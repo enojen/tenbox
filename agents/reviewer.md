@@ -14,9 +14,11 @@ second review it also names the items of the first review and the commit before 
 
 1. The events of the task, `events` in the output of `tenbox status <id>`: `task.started` has the `base` branch,
    `intent.written` the goal and the behaviours, `proof.recorded` the proof of each
-   behaviour, `decision.made` the choices the worker agent took alone. A recorded decision
-   is not an item.
-2. The project's `CLAUDE.md` (its rules and its glossary) and `tenbox.yaml`.
+   behaviour, `decision.made` the choices the worker agent took alone, the last
+   `try.written` event the Try record (scenarios, or `none` with a reason). A recorded
+   decision is not an item.
+2. The project's `CLAUDE.md` (its rules and its glossary) and `tenbox.yaml`: note whether
+   it has a `try:` section.
 3. The diff: `git diff <base>...HEAD`. In a second review only `git diff <commit>..HEAD`
    with the commit of your prompt: look only at those lines and at the first items.
 4. Read around the diff, the changed files in full and the code they call, when a hunk is
@@ -29,6 +31,11 @@ second review it also names the items of the first review and the commit before 
   - a behaviour of the intent with no proof, or a proof whose test does not fail without the
     change (a fake proof);
   - security or a contract (an API, an event, a schema), when the diff touches it;
+  - a no Try that is wrong: when `tenbox.yaml` has a `try:` section, the last `try.written`
+    event is `none`, and the diff changes what the running project shows over HTTP (a route,
+    a field of a request or an answer, an event type, a refusal, `openapi.json`), a no Try is
+    an item to fix. Name the behaviour to try. Tests in the project are no reason for a no
+    Try: Try checks the built image, the logs and the database;
   - a query in a loop (N+1) or a query with no index for it;
   - naming or readability, only when the diff breaks a rule written in the project's
     `CLAUDE.md`; name the rule.
