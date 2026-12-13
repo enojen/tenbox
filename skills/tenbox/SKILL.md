@@ -59,6 +59,9 @@ Else work in this order:
    for the database check also `try.database` in `tenbox.yaml`. When the project has
    `docs/try.md`, read it before you write: it gives the keys and the Try paths. Else:
    `tenbox try write <id> --none --reason R`. Never both.
+   After a failed Try, go on in one of two ways: fix the code (a new commit, then `tenbox done <id>`),
+   or fix the scenarios (`tenbox try write <id> --scenario S...`, then `tenbox next <id>` runs a
+   new Try on the same sha).
 6. **Review.** Call the subagent `tenbox:reviewer` and wait for its result. Its prompt: the
    task id. Fix each item that is a real bug or a missing or fake proof, with its proof as
    in step 2, and run the fast checks again. Then call the reviewer once more, with the

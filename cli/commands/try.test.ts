@@ -162,8 +162,11 @@ async function writeGatedState(): Promise<string> {
 
 function stepAfterTry(stored: Record<string, unknown>[]): NextStep {
   if (stored.some((event) => event.type === "runtime.failed")) return "worker";
-  const finished = stored.find((event) => event.type === "try.finished");
+  const finished = stored.findLast((event) => event.type === "try.finished");
   if (finished === undefined) return "try";
+  const finishedAt = stored.lastIndexOf(finished);
+  const written = stored.slice(finishedAt).some((event) => event.type === "try.written");
+  if (written) return "try";
   return finished.ok === true ? "pr-worker" : "worker";
 }
 
@@ -311,6 +314,36 @@ test("try done with --error writes try.finished red with every error", async () 
   const logged = project.tenport.storedEvents;
   expect(logged.filter((event) => event.type === "try.finished")).toMatchObject([
     { sha, ok: false, errors: ["POST /items gives 500", "GET /items is empty"] },
+  ]);
+});
+
+test("after a red Try run, try write and next start the Try again on the same sha and try done writes a new try.finished", async () => {
+  await setup();
+  const sha = await writeTryState();
+  fakeSidecar();
+  const claude = await makeFakeClaude(project.root);
+  await tenbox(
+    ["try", "done", "T-1", "--error", "POST /items gives 500"],
+    taskWorktree,
+    claude.env,
+  );
+
+  const written = await tenbox(
+    ["try", "write", "T-1", "--scenario", "s1", "--scenario", "s2"],
+    taskWorktree,
+    claude.env,
+  );
+  const next = await tenbox(["next", "T-1"], taskWorktree, claude.env);
+  await reportScenarios(sha, "2");
+  const done = await tenbox(["try", "done", "T-1"], taskWorktree, claude.env);
+
+  expect(written.json).toMatchObject({ ok: true });
+  expect(next.json).toMatchObject({ ok: true, step: "try", agent: { state: "started" } });
+  expect(done.json).toMatchObject({ ok: true, step: "pr-worker" });
+  const runs = project.tenport.storedEvents.filter((event) => event.type === "try.finished");
+  expect(runs).toMatchObject([
+    { sha, ok: false },
+    { sha, ok: true },
   ]);
 });
 
