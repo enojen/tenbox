@@ -15,8 +15,11 @@ TENPORT_URL=<address> TENPORT_TOKEN=tbx_0000000000000000000000000000000000000000
 
 `<address>` is the proxy address of the sidecar that `tenbox try show` gives, so that the sidecar
 records each call. The `worktree` is in the same output. Run no `claude` session and push nothing:
-use only commands that reach Tenport and the local files. A project needs a `tenbox.yaml` in the
-directory with a `project` id; write one that has `id: demo01` and `project: demo`.
+use only commands that reach Tenport and the local files. Tenport answers 404 for a project it does not know, so first make
+the project there: `GET <address>/me` gives the id of the organization `Try`, and
+`POST <address>/projects` with `{"organization": <id>, "name": "demo", "repo": "enojen/tenbox-demo"}` gives
+the project, with its `id`. Then write a `tenbox.yaml` in the directory that has `id: <that id>` and
+`project: demo`.
 
 ## What to check
 
