@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { rm } from "node:fs/promises";
 import path from "node:path";
-import { foldEvents } from "../../domain/events.ts";
 import { projectId, taskId } from "../../domain/ids.ts";
 import { GIT_STASH_DENIED } from "../../domain/sessions.ts";
 import { events } from "../application/events.ts";
@@ -219,12 +218,12 @@ const writeTranscript = async (name: string, text: string) => {
   return file;
 };
 
-const foldedReviews = async () => {
+const sentReviews = async () => {
   const listed = await events.list({ project: projectId("k7f3qa"), task: taskId("T-1") });
-  return foldEvents(listed).reviews;
+  return listed.filter((event) => event.type === "review.finished");
 };
 
-test("a reviewer that stops after its text and again after SubagentHandback gives one review with its JSON report", async () => {
+test("a reviewer that stops after its text and again after SubagentHandback sends its JSON report both times", async () => {
   await setup();
   const full = await files.read(TEXT_THEN_HANDBACK);
   const lines = (full ?? "").split("\n").slice(0, LINES_UP_TO_THE_TEXT);
@@ -235,18 +234,20 @@ test("a reviewer that stops after its text and again after SubagentHandback give
   await runSubagentStopHook(
     reviewerStopInput({ agent, transcript: TEXT_THEN_HANDBACK, lastMessage: "" }),
   );
-  const reviews = await foldedReviews();
-  expect(reviews).toHaveLength(1);
-  expect(reviews[0]).toMatchObject({ items: [], new_words: [], findings: [], agent });
-  expect(reviews[0]).not.toHaveProperty("text");
+  const reviews = await sentReviews();
+  expect(reviews).toHaveLength(2);
+  for (const review of reviews) {
+    expect(review).toMatchObject({ items: [], new_words: [], findings: [], agent });
+    expect(review).not.toHaveProperty("text");
+  }
 });
 
 test("a background reviewer that only calls SubagentHandback gives its JSON report, without last_assistant_message", async () => {
   await setup();
   const agent = "a522c012aa45229cf";
   await runSubagentStopHook(reviewerStopInput({ agent, transcript: HANDBACK_ONLY }));
-  const reviews = await foldedReviews();
-  expect(reviews).toEqual([
+  const reviews = await sentReviews();
+  expect(reviews).toMatchObject([
     {
       items: [{ file: "a.ts", reason: "a stays 1" }],
       new_words: [],
@@ -257,7 +258,7 @@ test("a background reviewer that only calls SubagentHandback gives its JSON repo
   ]);
 });
 
-test("a reviewer transcript without a JSON block gives one review with its last text", async () => {
+test("a reviewer transcript without a JSON block sends its last text as the review", async () => {
   await setup();
   const line = {
     type: "assistant",
@@ -267,9 +268,10 @@ test("a reviewer transcript without a JSON block gives one review with its last 
   const agent = "a1";
   await runSubagentStopHook(reviewerStopInput({ agent, transcript }));
   await runSubagentStopHook(reviewerStopInput({ agent, transcript }));
-  const reviews = await foldedReviews();
-  expect(reviews).toHaveLength(1);
-  expect(reviews[0]).toMatchObject({ items: [], text: "No bugs.", agent });
+  const reviews = await sentReviews();
+  expect(reviews).toHaveLength(2);
+  for (const review of reviews)
+    expect(review).toMatchObject({ items: [], text: "No bugs.", agent });
 });
 
 test("a reviewer transcript that cannot be read gives the review of last_assistant_message", async () => {
@@ -278,8 +280,8 @@ test("a reviewer transcript that cannot be read gives the review of last_assista
   await runSubagentStopHook(
     reviewerStopInput({ agent: "a1", transcript, lastMessage: REVIEW_MESSAGE }),
   );
-  const reviews = await foldedReviews();
-  expect(reviews).toEqual([{ ...REVIEW, sha: expect.any(String), agent: "a1" }]);
+  const reviews = await sentReviews();
+  expect(reviews).toMatchObject([{ ...REVIEW, sha: expect.any(String), agent: "a1" }]);
 });
 
 const bashInput = (cwd: string, command: string) =>

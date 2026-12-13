@@ -23,7 +23,7 @@ on a failure `code` and `error`. Human text goes to stderr.
 `tenbox start <id>` and `tenbox next <id>` start you in the task worktree as the agent
 `tenbox:worker`, with the prompt `/tenbox:tenbox <id>`. The task id is `$ARGUMENTS`. The
 `SessionStart` hook gives you the task, its title and description from Tenport, and the
-folded state of the task's events: the intent, each behaviour proved or not, the decisions,
+task state that Tenport folds from the task's events: the intent, each behaviour proved or not, the decisions,
 the last check, the last note, the Try record, the reviews, and the next step. Go on from the
 next step; do not do again what the events already show.
 
