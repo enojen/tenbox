@@ -360,6 +360,33 @@ describe("tenbox check-run", () => {
       ]);
     });
 
+    test("the try service of the manifest at the checked sha is no backing service", async () => {
+      const compose = `services:
+  tenport:
+    image: ghcr.io/enojen/tenport-try@sha256:abc
+    ports: ["18080:8080"]
+`;
+      await setup({ checks: { full: { unit: "true" } } }, compose);
+      const manifest = {
+        project: "demo",
+        id: "k7f3qa",
+        checks: { full: { unit: "true" } },
+        try: { service: "tenport" },
+      };
+      await files.write(path.join(taskWorktree, "tenbox.yaml"), JSON.stringify(manifest));
+      await git.run(["commit", "-am", "name the try service"], taskWorktree);
+      sha = await git.run(["rev-parse", "HEAD"], taskWorktree);
+      writeTaskEvent(project.tenport, { id: GATE_ID, type: "gate.passed", sha });
+      const calls = fakeDocker();
+
+      const run = await checkRun();
+
+      expect(run.json).toMatchObject({ ok: true, step: "pr-worker" });
+      expect(calls).toEqual([]);
+      const finished = await finishedChecks();
+      expect(finished).toMatchObject([{ tier: "full", sha, ok: true }]);
+    });
+
     test("no compose.yaml, or no service with image, starts nothing", async () => {
       await setup({ checks: { full: { unit: "true" } } }, null);
       const calls = fakeDocker();

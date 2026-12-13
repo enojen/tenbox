@@ -7,6 +7,7 @@ import { docker } from "../infra/docker.ts";
 import { files } from "../infra/files.ts";
 import { log } from "../infra/log.ts";
 import { composes } from "./composes.ts";
+import { manifests } from "./manifests.ts";
 import { projects } from "./projects.ts";
 
 export const backingServices = { start, stop };
@@ -49,7 +50,7 @@ async function stopAll(target: BackingServicesTarget): Promise<void> {
 async function namesIn(target: BackingServicesTarget): Promise<string[]> {
   const text = await files.read(path.join(target.clone, COMPOSE_FILE));
   if (text === null) return [];
-  const { manifest } = await projects.get(target.taskWorktree);
+  const manifest = await manifests.get(target.clone);
   return composeBackingServices(composes.ofYaml(text), manifest.try?.service ?? null);
 }
 
