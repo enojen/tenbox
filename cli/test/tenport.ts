@@ -7,6 +7,7 @@ import {
   NEXT_STEP,
   RUNS_ON,
   type TaskState,
+  type TryRecord,
 } from "../../domain/events.ts";
 import { RUN_KIND } from "../../domain/runs.ts";
 import { jsons, objects } from "../../domain/utils.ts";
@@ -68,6 +69,10 @@ const EMPTY_TASK_STATE: TaskState = {
   last_note: null,
   try_record: null,
   try_runs: [],
+  try_runs_since_gate: [],
+  scenario_reports_since_gate: [],
+  try_record_times_since_gate: [],
+  recorded_scenarios_since_gate: [],
   runtime_failures: [],
   reviews: [],
   gates: [],
@@ -149,6 +154,106 @@ export function foldedStartOf(storedEvents: Record<string, unknown>[]): FoldedTa
   if (started?.data === undefined) return foldedTaskOf();
   const { base, runs_on = RUNS_ON.local } = started.data;
   return foldedTaskOf({ state: { base, runs_on } });
+}
+
+type TryState = Pick<
+  TaskState,
+  | "gates"
+  | "try_record"
+  | "try_runs"
+  | "try_runs_since_gate"
+  | "scenario_reports_since_gate"
+  | "try_record_times_since_gate"
+  | "recorded_scenarios_since_gate"
+>;
+
+const EMPTY_SINCE_GATE = {
+  try_runs_since_gate: [],
+  scenario_reports_since_gate: [],
+  try_record_times_since_gate: [],
+  recorded_scenarios_since_gate: [],
+};
+
+const EMPTY_TRY_STATE: TryState = {
+  gates: [],
+  try_record: null,
+  try_runs: [],
+  ...EMPTY_SINCE_GATE,
+};
+
+const StoredTryEventSchema = z.looseObject({
+  type: z.string(),
+  sha: z.string().default(""),
+  scenario: z.number().nullable().default(null),
+  started_at: z.string().optional(),
+  scenarios: z.array(z.string()).optional(),
+  reason: z.string().default(""),
+  ok: z.boolean().default(false),
+  errors: z.array(z.string()).default([]),
+  warnings: z.array(z.string()).default([]),
+});
+
+type StoredTryEvent = z.infer<typeof StoredTryEventSchema>;
+
+export function foldedTryStateOf(storedEvents: Record<string, unknown>[]): TryState {
+  return storedEvents
+    .map((event) => StoredTryEventSchema.parse(event))
+    .reduce(foldTryEvent, EMPTY_TRY_STATE);
+}
+
+function foldTryEvent(state: TryState, event: StoredTryEvent): TryState {
+  const { type, sha } = event;
+  switch (type) {
+    case "gate.passed":
+      return { ...state, gates: [...state.gates, sha], ...EMPTY_SINCE_GATE };
+    case "try.written":
+      return { ...state, try_record: tryRecordOf(event) };
+    case "try.finished":
+      return withTryRun(state, event);
+    case "try.scenario_finished":
+      return withScenarioReport(state, event);
+    case "try.call_made":
+    case "try.db_queried":
+      return withRecordedScenario(withRecordTime(state, event.started_at), event.scenario);
+    case "try.logs_read":
+      return withRecordedScenario(state, event.scenario);
+    default:
+      return state;
+  }
+}
+
+function tryRecordOf(event: StoredTryEvent): TryRecord {
+  const { scenarios, reason } = event;
+  return scenarios === undefined ? { none: true, reason } : { scenarios };
+}
+
+function withTryRun(state: TryState, event: StoredTryEvent): TryState {
+  const { sha, ok, errors, warnings } = event;
+  const run = { sha, ok, errors, warnings };
+  const { try_runs, try_runs_since_gate } = state;
+  return {
+    ...state,
+    try_runs: [...try_runs, run],
+    try_runs_since_gate: [...try_runs_since_gate, run],
+  };
+}
+
+function withScenarioReport(state: TryState, event: StoredTryEvent): TryState {
+  const { sha, scenario, errors, warnings } = event;
+  const report = { sha, scenario: scenario ?? 0, ok: errors.length === 0, errors, warnings };
+  return { ...state, scenario_reports_since_gate: [...state.scenario_reports_since_gate, report] };
+}
+
+function withRecordTime(state: TryState, startedAt: string | undefined): TryState {
+  if (startedAt === undefined) return state;
+  const times = [...state.try_record_times_since_gate, startedAt];
+  return { ...state, try_record_times_since_gate: times };
+}
+
+function withRecordedScenario(state: TryState, scenario: number | null): TryState {
+  if (scenario === null) return state;
+  const scenarios = [...state.recorded_scenarios_since_gate, scenario];
+  return { ...state, recorded_scenarios_since_gate: scenarios };
 }
 
 interface PlannedAnswer {

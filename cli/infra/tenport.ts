@@ -58,7 +58,6 @@ interface EventsPage {
 }
 
 export interface NewPullRequest extends EventTask {
-  description: string;
   ready: boolean;
 }
 
