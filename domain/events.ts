@@ -752,7 +752,7 @@ const LoggedEventSchema = z.union([TenportEventSchema, UnknownEventSchema]);
 
 export type LoggedEvent = z.infer<typeof LoggedEventSchema>;
 
-const StoredEventSchema = z.looseObject({ position: z.number() });
+export const StoredEventSchema = z.looseObject({ position: z.number() });
 
 export const StoredEventsSchema = z.array(StoredEventSchema);
 
@@ -810,8 +810,9 @@ export function scenarioOutcome(state: TaskState, sha: string): ScenarioOutcome 
 
 export type OpenCard = Omit<Card, "answer">;
 
-export function cardAnswer(state: TaskState, card: string): string | null {
-  return state.cards.find((candidate) => candidate.card === card)?.answer ?? null;
+export function cardAnswer(event: LoggedEvent, card: string): string | null {
+  if (!isTenportEvent(event) || event.type !== TENPORT_EVENT.cardAnswered) return null;
+  return event.card === card ? event.answer : null;
 }
 
 export const GATE_GAP = {

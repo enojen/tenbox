@@ -45,6 +45,7 @@ export interface HttpClient {
   post<T>(path: string, body: unknown, schema: z.ZodType<T>): Promise<T>;
   postWithStatus<T>(path: string, body: unknown, schema: z.ZodType<T>): Promise<HttpAnswer<T>>;
   put<T>(path: string, body: unknown, schema: z.ZodType<T>): Promise<T>;
+  stream(path: string, signal: AbortSignal): AsyncGenerator<string>;
 }
 
 interface HttpCall<T> {
@@ -99,7 +100,47 @@ function client(server: HttpServer, wait: Wait = Bun.sleep): HttpClient {
       sendWithStatus({ server, api, path, options: { method: "post", json: body }, schema, wait }),
     put: (path, body, schema) =>
       send({ server, api, path, options: { method: "put", json: body }, schema, wait }),
+    stream: (path, signal) =>
+      streamData({ server, api, path, options: { method: "get", timeout: false, signal }, wait }),
   };
+}
+
+async function* streamData(request: HttpRequest): AsyncGenerator<string> {
+  const response = await streamAnswer(request);
+  if (response?.body == null) return;
+  try {
+    yield* sseData(response.body);
+  } catch (e) {
+    if (!request.options.signal?.aborted) throw e;
+  }
+}
+
+async function streamAnswer(request: HttpRequest): Promise<Response | null> {
+  try {
+    return await answer(request, BUSY_RETRIES);
+  } catch (e) {
+    if (request.options.signal?.aborted) return null;
+    throw e;
+  }
+}
+
+async function* sseData(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
+  const read = { buffer: "" };
+  const decoder = new TextDecoder();
+  for await (const bytes of body) {
+    const blocks = (read.buffer + decoder.decode(bytes, { stream: true })).split(SSE_EVENT_END);
+    read.buffer = blocks.pop() ?? "";
+    yield* blocks.map(sseEventData).filter((data) => data !== null);
+  }
+}
+
+const SSE_EVENT_END = /\r?\n\r?\n/;
+const SSE_DATA = "data:";
+
+function sseEventData(block: string): string | null {
+  const lines = block.split(/\r?\n/).filter((line) => line.startsWith(SSE_DATA));
+  if (lines.length === 0) return null;
+  return lines.map((line) => line.slice(SSE_DATA.length).replace(/^ /, "")).join("\n");
 }
 
 async function send<T>(call: HttpCall<T>): Promise<T> {

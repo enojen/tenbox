@@ -410,8 +410,8 @@ Example:
 
   ask: `Asks the user a decision card and waits for the answer. Use it only when the task leaves
 a choice open that changes the result, never for what the task already says. Writes the event
-card.opened { card, question, options } (card is the id of that event), then reads the events of
-the task every 10 seconds (Tenport's too) until a card.answered for the card appears.
+card.opened { card, question, options } (card is the id of that event), then follows the events
+of the task in Tenport until a card.answered for the card comes.
 
 Flags:
   --question Q    the question; required

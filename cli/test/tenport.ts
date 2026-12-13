@@ -51,6 +51,7 @@ export interface FakeTenport {
   events(): Record<string, unknown>[];
   answerNext(status: number, problem?: AnswerProblem): void;
   setFoldedTask(folded: FoldedTask | FoldOfEvents): void;
+  endStreams(): void;
   beforeAnswer(step: () => Promise<void>): void;
   use(): void;
   stop(): void;
@@ -284,9 +285,10 @@ export function startFakeTenport(): FakeTenport {
   const answers: PlannedAnswer[] = [];
   const steps: (() => Promise<void>)[] = [];
   const folded: { fold: FoldOfEvents } = { fold: () => foldedTaskOf() };
+  const streams = { end: false };
   const server = Bun.serve({
     port: 0,
-    async fetch(request) {
+    async fetch(request, served) {
       const text = await request.text();
       const url = new URL(request.url);
       const path = url.pathname;
@@ -297,6 +299,10 @@ export function startFakeTenport(): FakeTenport {
       requests.push(received);
       const step = steps.shift();
       if (step !== undefined) await step();
+      if (isFollow(received)) {
+        served.timeout(request, 0);
+        return followEvents({ storedEvents, query, ends: streams.end, signal: request.signal });
+      }
       const state = {
         request: received,
         query,
@@ -322,6 +328,9 @@ export function startFakeTenport(): FakeTenport {
     answerNext: (status, problem) => answers.push({ status, problem }),
     setFoldedTask: (task) => {
       folded.fold = typeof task === "function" ? task : () => task;
+    },
+    endStreams: () => {
+      streams.end = true;
     },
     beforeAnswer: (step) => steps.push(step),
     use: () => {
@@ -419,10 +428,66 @@ function answerTasks(state: FakeState): Response {
 
 function eventsPage(storedEvents: Record<string, unknown>[], query: string): unknown[] {
   const params = new URLSearchParams(query);
-  const after = Number(params.get("after") ?? "0");
   const limit = Number(params.get("limit") ?? "50");
+  return eventsAfter(storedEvents, afterOf(params)).slice(0, limit);
+}
+
+function afterOf(params: URLSearchParams): number {
+  return Number(params.get("after") ?? "0");
+}
+
+function eventsAfter(storedEvents: Record<string, unknown>[], after: number): PositionedEvent[] {
   const positioned = storedEvents.map((event, index) => ({ ...event, position: index + 1 }));
-  return positioned.filter((event) => event.position > after).slice(0, limit);
+  return positioned.filter((event) => event.position > after);
+}
+
+type PositionedEvent = Record<string, unknown> & { position: number };
+
+function isFollow(request: TenportRequest): boolean {
+  const followed = new URLSearchParams(request.query).get("follow") === "true";
+  return followed && /^\/tasks\/[^/]+\/events$/.test(request.path);
+}
+
+interface FollowedEvents {
+  storedEvents: Record<string, unknown>[];
+  query: string;
+  ends: boolean;
+  signal: AbortSignal;
+}
+
+const FOLLOW_READ_MS = 10;
+
+function followEvents(followed: FollowedEvents): Response {
+  const { storedEvents, query, ends, signal } = followed;
+  const encoder = new TextEncoder();
+  const read = { after: afterOf(new URLSearchParams(query)) };
+  const stream = new ReadableStream({
+    async pull(controller) {
+      const batch = await nextEvents({ storedEvents, after: read.after, signal });
+      if (batch.length === 0) return controller.close();
+      read.after = batch.at(-1)?.position ?? read.after;
+      controller.enqueue(encoder.encode(batch.map(sseEvent).join("")));
+      if (ends) controller.close();
+    },
+  });
+  return new Response(stream, { headers: { "content-type": "text/event-stream" } });
+}
+
+interface EventsWait {
+  storedEvents: Record<string, unknown>[];
+  after: number;
+  signal: AbortSignal;
+}
+
+async function nextEvents(wait: EventsWait): Promise<PositionedEvent[]> {
+  const batch = eventsAfter(wait.storedEvents, wait.after);
+  if (batch.length > 0 || wait.signal.aborted) return batch;
+  await Bun.sleep(FOLLOW_READ_MS);
+  return await nextEvents(wait);
+}
+
+function sseEvent(event: PositionedEvent): string {
+  return `: keep-alive\n\nid: ${event.position}\ndata: ${JSON.stringify(event)}\n\n`;
 }
 
 function readTask(task: string): Record<string, unknown> {
