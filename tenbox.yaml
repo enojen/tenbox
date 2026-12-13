@@ -12,3 +12,7 @@ checks:
     e2e: bun test cli/commands
 
 id: taks24
+
+try:
+  service: tenport
+  database: { service: tenport, path: /data/tenport.db }

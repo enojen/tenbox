@@ -61,7 +61,10 @@ existing tests must still pass.
   that the running project shows over HTTP; else `tenbox try write <id> --none --reason R`. A
   scenario names the call, the expected answer and, when the task changes them, the expected
   rows or schema in the database and the expected side effects. When the project has
-  `docs/try.md`, read it first: it gives the keys and the Try paths a scenario can use.
+  `docs/try.md`, read it first: it gives the keys and the Try paths a scenario can use. For a
+  CLI project, a scenario may name commands: the try agent runs the CLI of the task worktree and
+  `git` in a new local repo, and checks the output, the exit code, the local files and the
+  records of the sidecar.
 - Never run the `full` checks; after `tenbox done` the check run does it. After `tenbox done` stop; a red full check brings a new worker.
 
 ## Code shape
