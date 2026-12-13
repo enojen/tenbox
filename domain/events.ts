@@ -123,11 +123,11 @@ interface TryScenarios {
   scenarios: string[];
 }
 
-type TryRecord = NoTry | TryScenarios;
+export type TryRecord = NoTry | TryScenarios;
 
 type TryWrittenBody = EventTask & TryRecord & { type: typeof TENPORT_EVENT.tryWritten };
 
-export interface TryRun {
+interface TryRun {
   sha: string;
   ok: boolean;
   errors: string[];
@@ -202,12 +202,12 @@ export interface ReviewItem {
   reason: string;
 }
 
-export interface NewWord {
+interface NewWord {
   word: string;
   meaning: string;
 }
 
-export interface Finding {
+interface Finding {
   title: string;
   why: string;
   what: string;
@@ -519,6 +519,14 @@ export function reviewFinished(finished: FinishedReview): TenportEventBody {
   return { type: TENPORT_EVENT.reviewFinished, project, task, ...reviewOf(finished) };
 }
 
+function reviewOf(review: Review): Review {
+  const { items, new_words, findings, text, sha, agent } = review;
+  const withText = text === undefined ? {} : { text };
+  const withSha = sha === undefined ? {} : { sha };
+  const withAgent = agent === undefined ? {} : { agent };
+  return { items, new_words, findings, ...withText, ...withSha, ...withAgent };
+}
+
 export function cardOpened(opened: OpenedCard): TenportEventBody {
   const { project, task, question, options } = opened;
   return { type: TENPORT_EVENT.cardOpened, project, task, question, options };
@@ -744,7 +752,7 @@ const LoggedEventSchema = z.union([TenportEventSchema, UnknownEventSchema]);
 
 export type LoggedEvent = z.infer<typeof LoggedEventSchema>;
 
-const StoredEventSchema = z.looseObject({ position: z.number() });
+export const StoredEventSchema = z.looseObject({ position: z.number() });
 
 export const StoredEventsSchema = z.array(StoredEventSchema);
 
@@ -760,68 +768,6 @@ function isTenportEvent(event: LoggedEvent): event is TenportEvent {
   return TENPORT_EVENT_TYPES.includes(event.type);
 }
 
-export interface FoldedState {
-  intent: Intent | null;
-  decisions: string[];
-  proofs: Proof[];
-  lastCheck: LastCheck | null;
-  lastFastCheck: LastCheck | null;
-  lastFullCheck: LastCheck | null;
-  fullCheckSinceGate: LastCheck | null;
-  lastNote: string | null;
-  tryRecord: TryRecord | null;
-  tryRuns: TryRun[];
-  runtimeFailures: RuntimeFailure[];
-  tryRunsSinceGate: TryRun[];
-  scenarioReportsSinceGate: ScenarioReport[];
-  tryRecordTimesSinceGate: string[];
-  recordedScenariosSinceGate: number[];
-  runtimeFailuresSinceGate: RuntimeFailure[];
-  reviews: Review[];
-  gates: string[];
-  cards: Card[];
-  runningSessions: string[];
-  reviewSinceGate: boolean;
-  pullRequestSinceGate: boolean;
-  runsOn: RunsOn;
-  base: string | null;
-}
-
-const EMPTY_STATE: FoldedState = {
-  intent: null,
-  decisions: [],
-  proofs: [],
-  lastCheck: null,
-  lastFastCheck: null,
-  lastFullCheck: null,
-  fullCheckSinceGate: null,
-  lastNote: null,
-  tryRecord: null,
-  tryRuns: [],
-  runtimeFailures: [],
-  tryRunsSinceGate: [],
-  scenarioReportsSinceGate: [],
-  tryRecordTimesSinceGate: [],
-  recordedScenariosSinceGate: [],
-  runtimeFailuresSinceGate: [],
-  reviews: [],
-  gates: [],
-  cards: [],
-  runningSessions: [],
-  reviewSinceGate: false,
-  pullRequestSinceGate: false,
-  runsOn: RUNS_ON.local,
-  base: null,
-};
-
-export function isClusterTask(state: FoldedState): boolean {
-  return state.runsOn === RUNS_ON.cluster;
-}
-
-export function foldEvents(events: LoggedEvent[]): FoldedState {
-  return events.filter(isTenportEvent).reduce(foldEvent, EMPTY_STATE);
-}
-
 export function gatePassedInSession(logged: LoggedEvent[], session: string): boolean {
   const tenportEvents = logged.filter(isTenportEvent);
   const started = tenportEvents.findIndex(
@@ -831,167 +777,9 @@ export function gatePassedInSession(logged: LoggedEvent[], session: string): boo
   return started !== -1 && gate > started;
 }
 
-function foldEvent(state: FoldedState, event: TenportEvent): FoldedState {
-  switch (event.type) {
-    case TENPORT_EVENT.taskStarted:
-      return { ...state, runsOn: event.runs_on ?? RUNS_ON.local, base: event.base };
-    case TENPORT_EVENT.sessionStarted:
-      return { ...state, runningSessions: withSession(state.runningSessions, event.session) };
-    case TENPORT_EVENT.sessionStopped:
-      return {
-        ...state,
-        runningSessions: state.runningSessions.filter((session) => session !== event.session),
-      };
-    case TENPORT_EVENT.intentWritten:
-      return { ...state, intent: intentOf(event) };
-    case TENPORT_EVENT.decisionMade:
-      return { ...state, decisions: [...state.decisions, event.text] };
-    case TENPORT_EVENT.noteAdded:
-      return { ...state, lastNote: event.text };
-    case TENPORT_EVENT.proofRecorded:
-      return { ...state, proofs: [...state.proofs, proofOf(event)] };
-    case TENPORT_EVENT.checkFinished:
-      return foldCheck(state, lastCheckOf(event));
-    case TENPORT_EVENT.tryWritten:
-      return { ...state, tryRecord: tryRecordOf(event) };
-    case TENPORT_EVENT.tryFinished:
-      return withTryRun(state, tryRunOf(event));
-    case TENPORT_EVENT.tryCallMade:
-    case TENPORT_EVENT.tryDbQueried:
-      return withRecordedScenario(withTryRecordTime(state, event.started_at), event.scenario);
-    case TENPORT_EVENT.tryLogsRead:
-      return withRecordedScenario(state, event.scenario);
-    case TENPORT_EVENT.tryScenarioFinished:
-      return {
-        ...state,
-        scenarioReportsSinceGate: [...state.scenarioReportsSinceGate, scenarioReportOf(event)],
-      };
-    case TENPORT_EVENT.runtimeFailed:
-      return withRuntimeFailure(state, runtimeFailureOf(event));
-    case TENPORT_EVENT.reviewFinished:
-      return {
-        ...state,
-        reviews: keepReview(state.reviews, reviewOf(event)),
-        reviewSinceGate: true,
-      };
-    case TENPORT_EVENT.gatePassed:
-      return { ...state, gates: [...state.gates, event.sha], ...sinceGateCleared() };
-    case TENPORT_EVENT.cardOpened:
-      return { ...state, cards: [...state.cards, { ...cardOf(event), answer: null }] };
-    case TENPORT_EVENT.cardAnswered:
-      return { ...state, cards: withAnswer(state.cards, event) };
-    case TENPORT_EVENT.pullRequestOpened:
-      return { ...state, pullRequestSinceGate: true };
-    default:
-      return state;
-  }
-}
-
-type SinceGate = Pick<
-  FoldedState,
-  | "reviewSinceGate"
-  | "pullRequestSinceGate"
-  | "tryRunsSinceGate"
-  | "scenarioReportsSinceGate"
-  | "tryRecordTimesSinceGate"
-  | "recordedScenariosSinceGate"
-  | "runtimeFailuresSinceGate"
-  | "fullCheckSinceGate"
->;
-
-function sinceGateCleared(): SinceGate {
-  return {
-    reviewSinceGate: false,
-    pullRequestSinceGate: false,
-    tryRunsSinceGate: [],
-    scenarioReportsSinceGate: [],
-    tryRecordTimesSinceGate: [],
-    recordedScenariosSinceGate: [],
-    runtimeFailuresSinceGate: [],
-    fullCheckSinceGate: null,
-  };
-}
-
-function withTryRecordTime(state: FoldedState, startedAt: string | undefined): FoldedState {
-  if (startedAt === undefined) return state;
-  const times = [...state.tryRecordTimesSinceGate, startedAt];
-  return { ...state, tryRecordTimesSinceGate: times };
-}
-
-function withRecordedScenario(
-  state: FoldedState,
-  scenario: number | null | undefined,
-): FoldedState {
-  if (scenario === null || scenario === undefined) return state;
-  const scenarios = [...state.recordedScenariosSinceGate, scenario];
-  return { ...state, recordedScenariosSinceGate: scenarios };
-}
-
-function withTryRun(state: FoldedState, run: TryRun): FoldedState {
-  const { tryRuns, tryRunsSinceGate } = state;
-  return { ...state, tryRuns: [...tryRuns, run], tryRunsSinceGate: [...tryRunsSinceGate, run] };
-}
-
-function withRuntimeFailure(state: FoldedState, failure: RuntimeFailure): FoldedState {
-  const { runtimeFailures, runtimeFailuresSinceGate } = state;
-  return {
-    ...state,
-    runtimeFailures: [...runtimeFailures, failure],
-    runtimeFailuresSinceGate: [...runtimeFailuresSinceGate, failure],
-  };
-}
-
-function withSession(sessions: string[], session: string): string[] {
-  return sessions.includes(session) ? sessions : [...sessions, session];
-}
-
-function cardOf(event: TenportEvent & CardOpenedBody): CardQuestion & { card: string } {
-  const { id, question, options } = event;
-  return { card: id, question, options };
-}
-
-function withAnswer(cards: Card[], answered: AnsweredCard): Card[] {
-  return cards.map((card) =>
-    card.card === answered.card ? { ...card, answer: answered.answer } : card,
-  );
-}
-
-function foldCheck(state: FoldedState, check: LastCheck): FoldedState {
-  const lastFastCheck = check.tier === CHECK_TIER.fast ? check : state.lastFastCheck;
-  const isFull = check.tier === CHECK_TIER.full;
-  const lastFullCheck = isFull ? check : state.lastFullCheck;
-  const fullCheckSinceGate = isFull ? check : state.fullCheckSinceGate;
-  return { ...state, lastCheck: check, lastFastCheck, lastFullCheck, fullCheckSinceGate };
-}
-
-function intentOf(written: WrittenIntent): Intent {
-  const { goal, behaviours, new_files } = written;
-  return { goal, behaviours, new_files };
-}
-
-function proofOf(recorded: RecordedProof): Proof {
-  const { behaviour, file, test, failure } = recorded;
-  return { behaviour, file, test, failure };
-}
-
-function tryRunOf(finished: FinishedTry): TryRun {
-  const { sha, ok, errors, warnings = [] } = finished;
-  return { sha, ok, errors, warnings };
-}
-
-function scenarioReportOf(finished: FinishedScenario): ScenarioReport {
-  const { sha, scenario, ok, errors, warnings = [] } = finished;
-  return { sha, scenario, ok, errors, warnings };
-}
-
-function runtimeFailureOf(failed: FailedRuntime): RuntimeFailure {
-  const { sha, reason } = failed;
-  return { sha, reason };
-}
-
-export function tryScenarios(state: FoldedState): string[] {
-  const { tryRecord } = state;
-  return tryRecord !== null && "scenarios" in tryRecord ? tryRecord.scenarios : [];
+export function tryScenarios(state: TaskState): string[] {
+  const { try_record } = state;
+  return try_record !== null && "scenarios" in try_record ? try_record.scenarios : [];
 }
 
 export interface ScenarioOutcome {
@@ -1000,9 +788,9 @@ export interface ScenarioOutcome {
   warnings: string[];
 }
 
-export function scenarioOutcome(state: FoldedState, sha: string): ScenarioOutcome {
+export function scenarioOutcome(state: TaskState, sha: string): ScenarioOutcome {
   const scenarios = tryScenarios(state);
-  const reports = state.scenarioReportsSinceGate.filter((report) => report.sha === sha);
+  const reports = state.scenario_reports_since_gate.filter((report) => report.sha === sha);
   const unreported: number[] = [];
   const errors: string[] = [];
   const warnings: string[] = [];
@@ -1020,55 +808,11 @@ export function scenarioOutcome(state: FoldedState, sha: string): ScenarioOutcom
   return { unreported, errors, warnings };
 }
 
-function reviewOf(review: Review): Review {
-  const { items, new_words, findings, text, sha, agent } = review;
-  const withText = text === undefined ? {} : { text };
-  const withSha = sha === undefined ? {} : { sha };
-  const withAgent = agent === undefined ? {} : { agent };
-  return { items, new_words, findings, ...withText, ...withSha, ...withAgent };
-}
-
-function keepReview(reviews: Review[], review: Review): Review[] {
-  const index =
-    review.agent === undefined ? -1 : reviews.findIndex((kept) => kept.agent === review.agent);
-  if (index === -1) return [...reviews, review];
-  const replaced = reviews[index];
-  if (replaced !== undefined && hasReport(replaced) && !hasReport(review)) return reviews;
-  return reviews.map((kept, at) => (at === index ? review : kept));
-}
-
-function hasReport(review: Review): boolean {
-  return review.text === undefined;
-}
-
-function lastCheckOf(finished: FinishedCheck): LastCheck {
-  const { sha, tier, ok, summary, output } = finished;
-  return output === undefined ? { sha, tier, ok, summary } : { sha, tier, ok, summary, output };
-}
-
 export type OpenCard = Omit<Card, "answer">;
 
-export function openCard(state: FoldedState): OpenCard | null {
-  const open = state.cards.findLast((card) => card.answer === null);
-  if (open === undefined) return null;
-  const { card, question, options } = open;
-  return { card, question, options };
-}
-
-export function cardAnswer(state: FoldedState, card: string): string | null {
-  return state.cards.find((candidate) => candidate.card === card)?.answer ?? null;
-}
-
-export function newWords(state: FoldedState): NewWord[] {
-  const byWord = new Map<string, NewWord>();
-  for (const review of state.reviews)
-    for (const word of review.new_words) byWord.set(word.word, word);
-  return [...byWord.values()];
-}
-
-export function unprovedBehaviours(state: FoldedState): string[] {
-  const proved = new Set(state.proofs.map((proof) => proof.behaviour));
-  return (state.intent?.behaviours ?? []).filter((behaviour) => !proved.has(behaviour));
+export function cardAnswer(event: LoggedEvent, card: string): string | null {
+  if (!isTenportEvent(event) || event.type !== TENPORT_EVENT.cardAnswered) return null;
+  return event.card === card ? event.answer : null;
 }
 
 export const GATE_GAP = {
@@ -1082,40 +826,6 @@ export const GATE_GAP = {
 } as const;
 
 export type GateGap = (typeof GATE_GAP)[keyof typeof GATE_GAP];
-
-const WARNING_GAPS: readonly GateGap[] = [GATE_GAP.intent, GATE_GAP.note];
-
-export interface GateInput {
-  state: FoldedState;
-  head: string;
-  clean: boolean;
-}
-
-export function gateGaps(input: GateInput): GateGap[] {
-  const { state, head, clean } = input;
-  const open: [GateGap, boolean][] = [
-    [GATE_GAP.intent, state.intent === null],
-    [GATE_GAP.proof, unprovedBehaviours(state).length > 0],
-    [GATE_GAP.cleanWorktree, !clean],
-    [GATE_GAP.fastCheck, !isGreenFastCheckAt(state.lastFastCheck, head)],
-    [GATE_GAP.review, !state.reviewSinceGate && !hasReviewAt(state.reviews, head)],
-    [GATE_GAP.try, state.tryRecord === null],
-    [GATE_GAP.note, state.lastNote === null],
-  ];
-  return open.filter(([, missing]) => missing).map(([gap]) => gap);
-}
-
-function hasReviewAt(reviews: Review[], head: string): boolean {
-  return reviews.some((review) => review.sha === head);
-}
-
-function isGreenFastCheckAt(check: LastCheck | null, head: string): boolean {
-  return check !== null && check.tier === CHECK_TIER.fast && check.ok && check.sha === head;
-}
-
-export function isWarningGap(gap: GateGap): boolean {
-  return WARNING_GAPS.includes(gap);
-}
 
 export const NEXT_STEP = {
   worker: "worker",
@@ -1135,54 +845,6 @@ const AGENT_STEPS: readonly NextStep[] = [
 
 export function startsAgent(step: NextStep): boolean {
   return AGENT_STEPS.includes(step);
-}
-
-export interface NextStepInput {
-  state: FoldedState;
-  hasFullChecks: boolean;
-}
-
-export function nextStep(input: NextStepInput): NextStep {
-  const { state } = input;
-  if (openCard(state) !== null) return NEXT_STEP.none;
-  const gateSha = state.gates.at(-1);
-  if (gateSha === undefined) return NEXT_STEP.worker;
-  if (state.pullRequestSinceGate) return NEXT_STEP.none;
-  if (!input.hasFullChecks) return NEXT_STEP.pullRequestWorker;
-  return fullCheckStep(state, gateSha);
-}
-
-function fullCheckStep(state: FoldedState, gateSha: string): NextStep {
-  const full = state.lastFullCheck;
-  if (full === null || full.sha !== gateSha) return NEXT_STEP.check;
-  if (!full.ok) return state.fullCheckSinceGate === null ? NEXT_STEP.check : NEXT_STEP.worker;
-  if (tryFailureAtGate(state) !== null) return NEXT_STEP.worker;
-  return needsTry(state, gateSha) ? NEXT_STEP.try : NEXT_STEP.pullRequestWorker;
-}
-
-function tryFailureAtGate(state: FoldedState): TryFailure | null {
-  const gateSha = state.gates.at(-1);
-  const failed = state.runtimeFailuresSinceGate.find((failure) => failure.sha === gateSha);
-  if (failed !== undefined) return { reason: failed.reason };
-  const run = state.tryRunsSinceGate.find((candidate) => candidate.sha === gateSha);
-  if (run === undefined || run.ok || state.tryRuns.length >= MAX_TRY_RUNS) return null;
-  return { errors: run.errors };
-}
-
-const MAX_TRY_RUNS = 2;
-
-function needsTry(state: FoldedState, gateSha: string): boolean {
-  if (tryScenarios(state).length === 0) return false;
-  if (state.tryRuns.length >= MAX_TRY_RUNS) return false;
-  return !state.tryRunsSinceGate.some((run) => run.sha === gateSha);
-}
-
-export function failedFullCheckAtGate(input: GateInput): LastCheck | null {
-  const { state, head, clean } = input;
-  const full = state.fullCheckSinceGate;
-  const gateSha = state.gates.at(-1);
-  if (full === null || full.ok || full.sha !== gateSha) return null;
-  return clean && head === gateSha ? full : null;
 }
 
 const LastCheckSchema = z.object({
@@ -1213,6 +875,12 @@ const TryFailureSchema = z.union([
 
 export type TryFailure = z.infer<typeof TryFailureSchema>;
 
+const TryRunSchema = z.looseObject({
+  sha: z.string(),
+  ok: z.boolean(),
+  errors: z.array(z.string()),
+});
+
 const TaskStateSchema = z.looseObject({
   intent: z
     .looseObject({
@@ -1230,9 +898,19 @@ const TaskStateSchema = z.looseObject({
       z.object({ none: z.boolean(), reason: z.string() }),
     ])
     .nullable(),
-  try_runs: z.array(
-    z.looseObject({ sha: z.string(), ok: z.boolean(), errors: z.array(z.string()) }),
+  try_runs: z.array(TryRunSchema),
+  try_runs_since_gate: z.array(TryRunSchema),
+  scenario_reports_since_gate: z.array(
+    z.looseObject({
+      sha: z.string(),
+      scenario: z.number(),
+      ok: z.boolean(),
+      errors: z.array(z.string()),
+      warnings: z.array(z.string()).exactOptional(),
+    }),
   ),
+  try_record_times_since_gate: z.array(z.string()),
+  recorded_scenarios_since_gate: z.array(z.number()),
   runtime_failures: z.array(RuntimeFailureSchema),
   reviews: z.array(
     z.looseObject({

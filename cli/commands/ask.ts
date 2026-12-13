@@ -4,13 +4,13 @@ import {
   cardExpired,
   cardOpened,
   type EventTask,
-  foldEvents,
+  loggedEventOf,
+  type StoredEvent,
 } from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
 import { durations } from "../../domain/utils.ts";
 import { events } from "../application/events.ts";
-import { elapsedMs, sleepMs } from "../infra/clock.ts";
-import { env } from "../infra/env.ts";
+import { tenport } from "../infra/tenport.ts";
 import { getWorktreeTask } from "./record.ts";
 import type { AskResult } from "./results.ts";
 
@@ -24,17 +24,16 @@ export interface AskInput {
 interface AnswerWait {
   task: EventTask;
   card: string;
-  timeoutMs: number;
-  started: number;
+  after: number | null;
+  signal: AbortSignal;
 }
 
 export async function askCard(input: AskInput): Promise<AskResult> {
   const { id, question, options, timeoutSeconds } = input;
   const { task } = await getWorktreeTask(id);
   const opened = await events.save(cardOpened({ ...task, question, options }));
-  const timeoutMs = timeoutSeconds * durations.MS_PER_SECOND;
-  const wait = { task, card: opened.id, timeoutMs, started: performance.now() };
-  const answer = await waitForAnswer(wait);
+  const signal = AbortSignal.timeout(timeoutSeconds * durations.MS_PER_SECOND);
+  const answer = await waitForAnswer({ task, card: opened.id, after: null, signal });
   if (answer !== null) return { ok: true, task: id, card: opened.id, answer };
   const error = cardUnansweredError(opened.id, timeoutSeconds);
   await events.save(cardExpired({ ...task, card: opened.id, seconds: timeoutSeconds }));
@@ -42,12 +41,17 @@ export async function askCard(input: AskInput): Promise<AskResult> {
 }
 
 async function waitForAnswer(wait: AnswerWait): Promise<string | null> {
-  const { task, card, timeoutMs, started } = wait;
-  const logged = await events.list(task);
-  const answer = cardAnswer(foldEvents(logged), card);
-  if (answer !== null) return answer;
-  const remainingMs = timeoutMs - elapsedMs(started);
-  if (remainingMs <= 0) return null;
-  await sleepMs(Math.min(env().cardPollMs, remainingMs));
-  return await waitForAnswer(wait);
+  const read = { after: wait.after };
+  for await (const stored of tenport.followTaskEvents({ ...wait, after: read.after })) {
+    read.after = stored.position;
+    const answer = answerIn(stored, wait.card);
+    if (answer !== null) return answer;
+  }
+  if (wait.signal.aborted) return null;
+  return await waitForAnswer({ ...wait, after: read.after });
+}
+
+function answerIn(stored: StoredEvent, card: string): string | null {
+  const event = loggedEventOf(stored);
+  return event === undefined ? null : cardAnswer(event, card);
 }

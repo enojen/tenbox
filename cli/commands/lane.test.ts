@@ -4,7 +4,7 @@ import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
 import { type FakeClaude, makeFakeClaude, tenbox } from "../test/cli.ts";
 import { fakeTool } from "../test/fakeTools.ts";
-import { exists } from "../test/helpers.ts";
+import { exists, readJsonFile } from "../test/helpers.ts";
 import { runInProcess } from "../test/inProcess.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
 import { type FakeTenport, startFakeTenport } from "../test/tenport.ts";
@@ -70,6 +70,7 @@ describe("tenbox lane open", () => {
   test("a refused lane makes no lane dir", async () => {
     tenport.lanes.lanes.push({
       organization: ORGANIZATION,
+      decisions: [],
       id: LANE,
       goal: "taken",
       opened_at: "2026-12-08T09:00:00Z",
@@ -297,6 +298,88 @@ describe("tenbox task add", () => {
   });
 });
 
+describe("tenbox task after", () => {
+  const after = (task: string, ...extra: string[]) =>
+    tenbox(
+      ["task", "after", task, "--project", "demo", "--on", "demo/T-1", "--lane", LANE, ...extra],
+      cwd,
+    );
+
+  async function twoTasks(): Promise<void> {
+    await openLane();
+    await planPhase("Events");
+    await tenbox(["task", "add", "T-1", "--project", "demo", "--lane", LANE, "--phase", "1"], cwd);
+    await tenbox(["task", "add", "T-2", "--project", "demo", "--lane", LANE, "--phase", "1"], cwd);
+  }
+
+  test("adds an order with lane.task_after_added", async () => {
+    await twoTasks();
+    const run = await after("T-2");
+    expect(run.json).toEqual({
+      ok: true,
+      task: "T-2",
+      project: PROJECT_ID,
+      lane: LANE,
+      on_project: PROJECT_ID,
+      on_task: "T-1",
+      removed: false,
+    });
+    expect(tenport.lanes.events.at(-1)).toMatchObject({
+      type: "lane.task_after_added",
+      organization: ORGANIZATION,
+      lane: LANE,
+      project: PROJECT_ID,
+      task: "T-2",
+      on_project: PROJECT_ID,
+      on_task: "T-1",
+    });
+    const tasks = tenport.lanes.lanes[0]?.phases[0]?.tasks ?? [];
+    expect(tasks[1]?.after).toEqual([{ project: PROJECT_ID, task: "T-1" }]);
+  });
+
+  test("--remove sends lane.task_after_removed and the order is gone", async () => {
+    await twoTasks();
+    await after("T-2");
+    const run = await after("T-2", "--remove");
+    expect(run.json).toMatchObject({ ok: true, removed: true });
+    expect(tenport.lanes.events.at(-1)).toMatchObject({
+      type: "lane.task_after_removed",
+      task: "T-2",
+      on_task: "T-1",
+    });
+    const tasks = tenport.lanes.lanes[0]?.phases[0]?.tasks ?? [];
+    expect(tasks[1]?.after).toEqual([]);
+  });
+
+  test("Tenport's refusal of an order that exists already holds its reason", async () => {
+    await twoTasks();
+    await after("T-2");
+    const run = await after("T-2");
+    expect(run.json).toMatchObject({ ok: false, code: "http" });
+    expect(String(run.json.error)).toContain("the task waits for it already");
+  });
+
+  test("an unknown project sends nothing, and --on without a slash is a usage error", async () => {
+    await twoTasks();
+    const unknown = await tenbox(
+      ["task", "after", "T-2", "--project", "other", "--on", "demo/T-1", "--lane", LANE],
+      cwd,
+    );
+    const unknownOn = await tenbox(
+      ["task", "after", "T-2", "--project", "demo", "--on", "other/T-1", "--lane", LANE],
+      cwd,
+    );
+    const malformed = await tenbox(
+      ["task", "after", "T-2", "--project", "demo", "--on", "T-1", "--lane", LANE],
+      cwd,
+    );
+    expect(unknown.json).toMatchObject({ ok: false, code: "no-project" });
+    expect(unknownOn.json).toMatchObject({ ok: false, code: "no-project" });
+    expect(malformed.exitCode).toBe(USAGE_EXIT);
+    expect(laneEventTypes().filter((type) => String(type).includes("after"))).toEqual([]);
+  });
+});
+
 describe("tenbox handoff", () => {
   test("writes the handoff of the lane of the lane dir", async () => {
     await openLane();
@@ -340,6 +423,81 @@ describe("tenbox handoff", () => {
   });
 });
 
+describe("tenbox lane decision", () => {
+  const decide = (...args: string[]) => tenbox(["lane", "decision", LANE, ...args], cwd);
+
+  test("writes lane.decision_made for the whole lane, with no phase", async () => {
+    await openLane();
+    const run = await decide("--text", "Phases are not steps");
+    expect(run.exitCode).toBe(0);
+    expect(run.json).toEqual({
+      ok: true,
+      organization: ORGANIZATION,
+      lane: LANE,
+      text: "Phases are not steps",
+    });
+    expect(tenport.lanes.events.at(-1)).toMatchObject({
+      type: "lane.decision_made",
+      organization: ORGANIZATION,
+      lane: LANE,
+      text: "Phases are not steps",
+    });
+    expect(tenport.lanes.events.at(-1)).not.toHaveProperty("phase");
+  });
+
+  test("writes the phase of a decision about one phase", async () => {
+    await openLane();
+    const run = await decide("--text", "The order of phases is free", "--phase", "7");
+    expect(run.json).toMatchObject({ ok: true, lane: LANE, phase: 7 });
+    expect(tenport.lanes.events.at(-1)).toMatchObject({
+      type: "lane.decision_made",
+      phase: 7,
+      text: "The order of phases is free",
+    });
+  });
+
+  test("a missing text, a phase that is not a number and an unknown lane fail", async () => {
+    await openLane();
+    const noText = await decide();
+    const badPhase = await decide("--text", "t", "--phase", "x");
+    const unknown = await tenbox(["lane", "decision", "other-lane", "--text", "t"], cwd);
+    expect(noText.exitCode).toBe(USAGE_EXIT);
+    expect(badPhase.exitCode).toBe(USAGE_EXIT);
+    expect(unknown.json).toMatchObject({ ok: false });
+    expect(laneEventTypes()).toEqual(["lane.opened"]);
+  });
+
+  test("lane show passes the decisions through, and the SessionStart prints them after the phases, oldest first, with their level", async () => {
+    await openLane();
+    await planPhase("Events");
+    await decide("--text", "Phases are not steps");
+    await decide("--text", "The order of phases is free", "--phase", "1");
+    const shown = await tenbox(["lane", "show", LANE], cwd);
+    expect(shown.json).toMatchObject({
+      ok: true,
+      decisions: [
+        { text: "Phases are not steps", level: "lane", phase: null },
+        { text: "The order of phases is free", level: "phase", phase: 1 },
+      ],
+    });
+    const output = await runSessionStartHook(
+      JSON.stringify({ session_id: "s-1", source: "startup", cwd: laneDir }),
+    );
+    expect(output.hookSpecificOutput?.additionalContext).toBe(
+      [
+        `Tenbox lane ${LANE}: Tenbox gets thin`,
+        "Last handoff: none",
+        "Phases:",
+        "1. Events (planned): done when Events is done",
+        "   Tasks: none",
+        "Decisions:",
+        "- lane: Phases are not steps",
+        "- phase 1: The order of phases is free",
+      ].join("\n"),
+    );
+  });
+});
+
 describe("tenbox lane show", () => {
   test("prints the phases with their tasks and the last handoff", async () => {
     await openLane();
@@ -353,6 +511,7 @@ describe("tenbox lane show", () => {
       lane: LANE,
       goal: "Tenbox gets thin",
       opened_at: "2026-12-08T09:00:00Z",
+      decisions: [],
       phases: [
         {
           phase: 1,
@@ -502,6 +661,14 @@ describe("tenbox lane start", () => {
     ]);
   });
 
+  test("marks the lane dir as trusted in the claude config", async () => {
+    await startLane();
+    const real = await files.realPath(laneDir);
+    const configFile = path.join(project.root, "claude", ".claude.json");
+    const config = await readJsonFile(configFile);
+    expect(config).toEqual({ projects: { [real]: { hasTrustDialogAccepted: true } } });
+  });
+
   test("a second start pulls the clone and keeps the running session: exists, no second claude --bg", async () => {
     await startLane();
     await files.write(path.join(project.mainDir, "later.txt"), "later\n");
@@ -529,6 +696,7 @@ describe("tenbox lane start", () => {
       task: "T-9",
       state: "not_started",
       progress: "not_started",
+      after: [],
       title: null,
       url: null,
     });
@@ -617,6 +785,33 @@ describe("tenbox hook session-start in a lane dir", () => {
     expect(context).not.toContain("started");
   });
 
+  test("prints a task that waits under the task it waits for, as a tree", async () => {
+    await openLane();
+    await planPhase("Events");
+    const args = ["task", "new", "--project", "demo", "--title", "t", "--description", "d"];
+    for (const _ of [1, 2, 3, 4]) await tenbox([...args, "--lane", LANE, "--phase", "1"], cwd);
+    const waits = (task: string, on: string) =>
+      tenbox(
+        ["task", "after", task, "--project", "demo", "--on", `demo/${on}`, "--lane", LANE],
+        cwd,
+      );
+    await waits("T-2", "T-1");
+    await waits("T-3", "T-1");
+    await waits("T-4", "T-2");
+    await waits("T-4", "T-3");
+    const context = await sessionStart();
+    expect(context).toContain(
+      [
+        "   Tasks:",
+        "   - demo/T-1 not_started",
+        "     - demo/T-2 not_started",
+        "       - demo/T-4 not_started",
+        "     - demo/T-3 not_started",
+        "       - demo/T-4 not_started",
+      ].join("\n"),
+    );
+  });
+
   test("a lane with no handoff says so before the phases", async () => {
     await openLane();
     const context = await sessionStart();
@@ -696,6 +891,7 @@ describe("tenbox lane list", () => {
   test("a lane with a skipped phase is listed", async () => {
     tenport.lanes.lanes.push({
       organization: ORGANIZATION,
+      decisions: [],
       id: LANE,
       goal: "Tenbox gets thin",
       opened_at: "2026-12-08T09:00:00Z",
@@ -796,5 +992,157 @@ describe("tenbox hook session-end in a lane dir", () => {
     await sessionEnd();
     await sessionEnd();
     expect(handoffEvents()).toHaveLength(1);
+  });
+});
+
+describe("tenbox lane close", () => {
+  const closeLane = (...args: string[]) => tenbox(["lane", "close", LANE, ...args], cwd);
+
+  const skipPhaseOne = () => tenbox(["phase", "skip", LANE, "1", "--reason", "Not needed"], cwd);
+
+  const addTask = () =>
+    tenbox(
+      [
+        ...["task", "new", "--project", "demo", "--title", "t", "--description", "d"],
+        ...["--lane", LANE, "--phase", "1"],
+      ],
+      cwd,
+    );
+
+  const closedLane = async () => {
+    await openLane();
+    await planPhase("Events");
+    await addTask();
+    await skipPhaseOne();
+    await closeLane("--reason", "All the work is merged");
+  };
+
+  test("sends lane.closed with the organization, the lane and the reason", async () => {
+    await openLane();
+    const run = await closeLane("--reason", "All the work is merged");
+    expect(run.exitCode).toBe(0);
+    expect(run.json).toEqual({
+      ok: true,
+      organization: ORGANIZATION,
+      lane: LANE,
+      reason: "All the work is merged",
+    });
+    expect(tenport.lanes.events.at(-1)).toMatchObject({
+      type: "lane.closed",
+      organization: ORGANIZATION,
+      lane: LANE,
+      reason: "All the work is merged",
+    });
+  });
+
+  test("a refusal of Tenport is an http error with its reason, and the lane dir stays", async () => {
+    await openLane();
+    await planPhase("Events");
+    const run = await closeLane("--reason", "Done");
+    expect(run.exitCode).toBe(FAILURE_EXIT);
+    expect(run.json).toMatchObject({ ok: false, code: "http" });
+    expect(String(run.json.error)).toContain("a phase of the lane is planned or started");
+    const kept = await exists(laneDir);
+    expect(kept).toBe(true);
+  });
+
+  test("removes nothing on this computer: the lane dir and a file in it stay", async () => {
+    await openLane();
+    await files.write(path.join(laneDir, "notes.txt"), "x");
+    await closeLane("--reason", "Done");
+    const entries = await files.list(laneDir);
+    expect(entries).toEqual(["notes.txt"]);
+  });
+
+  test("without --reason it is a usage error and sends nothing", async () => {
+    await openLane();
+    const sent = tenport.events().length;
+    const run = await closeLane();
+    expect(run.exitCode).toBe(USAGE_EXIT);
+    expect(tenport.events()).toHaveLength(sent);
+  });
+
+  test("lane list leaves out a closed lane, and --all shows it with closed_at", async () => {
+    await closedLane();
+    await tenbox(["lane", "open", "second-lane", "--goal", "Second goal"], cwd);
+    const hidden = await tenbox(["lane", "list"], cwd);
+    const all = await tenbox(["lane", "list", "--all"], cwd);
+    expect(hidden.json).toMatchObject({ lanes: [{ lane: "second-lane" }] });
+    expect(hidden.json.lanes).toHaveLength(1);
+    expect(all.json.lanes).toHaveLength(2);
+    expect(all.json).toMatchObject({
+      lanes: [
+        { lane: LANE, closed_at: expect.any(String), close_reason: "All the work is merged" },
+        { lane: "second-lane", closed_at: null },
+      ],
+    });
+  });
+
+  test("lane show passes closed_at and close_reason through, and the SessionStart text says when and why", async () => {
+    await closedLane();
+    const run = await tenbox(["lane", "show", LANE], cwd);
+    const input = { session_id: "s-1", source: "startup", cwd: laneDir };
+    const output = await runSessionStartHook(JSON.stringify(input));
+    const context = output.hookSpecificOutput?.additionalContext ?? "";
+    const closedAt = String(run.json.closed_at);
+    expect(run.json).toMatchObject({ close_reason: "All the work is merged" });
+    expect(closedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    const goalLine = `Tenbox lane ${LANE}: Tenbox gets thin`;
+    const closedLine = `Closed on ${closedAt.slice(0, 10)}: All the work is merged`;
+    expect(context.split("\n").slice(0, 2)).toEqual([goalLine, closedLine]);
+  });
+
+  test("the SessionStart text of an open lane has no Closed line", async () => {
+    await openLane();
+    const input = { session_id: "s-1", source: "startup", cwd: laneDir };
+    const output = await runSessionStartHook(JSON.stringify(input));
+    expect(output.hookSpecificOutput?.additionalContext).not.toContain("Closed on");
+  });
+
+  test("the SessionEnd hook of a closed lane sends nothing", async () => {
+    await closedLane();
+    const sent = tenport.events().length;
+    const requests = tenport.requests().length;
+    const ended = await runSessionEndHook(
+      JSON.stringify({ session_id: "s-1", cwd: laneDir, reason: "other" }),
+    );
+    expect(ended).toEqual({});
+    expect(tenport.events()).toHaveLength(sent);
+    const newRequests = tenport.requests().slice(requests);
+    expect(newRequests.filter((one) => one.method === "POST")).toEqual([]);
+  });
+
+  describe("lane start", () => {
+    let claude: FakeClaude;
+    let savedPath: string | undefined;
+    let ghCalls: string[][];
+
+    beforeEach(async () => {
+      claude = await makeFakeClaude(project.root);
+      savedPath = process.env.PATH;
+      process.env.PATH = claude.env.PATH ?? "";
+      ghCalls = [];
+      fakeTool("gh", (args) => {
+        ghCalls.push(args);
+        return Promise.resolve({});
+      });
+    });
+
+    afterEach(() => {
+      process.env.PATH = savedPath ?? "";
+    });
+
+    test("refuses a closed lane with lane-closed before it clones or starts anything", async () => {
+      await closedLane();
+      const run = await tenbox(["lane", "start", LANE], cwd);
+      const calls = await claude.calls();
+      expect(run.exitCode).toBe(FAILURE_EXIT);
+      expect(run.json).toMatchObject({ ok: false, code: "lane-closed" });
+      expect(String(run.json.error)).toContain("All the work is merged");
+      expect(ghCalls).toEqual([]);
+      expect(calls).toEqual([]);
+      const entries = await files.list(laneDir);
+      expect(entries).toEqual([]);
+    });
   });
 });

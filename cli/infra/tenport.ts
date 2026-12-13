@@ -7,6 +7,7 @@ import {
   WrittenLoginSchema,
 } from "../../domain/agents.ts";
 import { gateRefusedError, noTenportError } from "../../domain/errors/events.ts";
+import { unexpectedAnswerError } from "../../domain/errors/tools.ts";
 import {
   type EventTask,
   type FoldedTask,
@@ -17,6 +18,8 @@ import {
   type PassedGate,
   PassedGateSchema,
   RecordedEventsSchema,
+  type StoredEvent,
+  StoredEventSchema,
   StoredEventsSchema,
 } from "../../domain/events.ts";
 import type { ProjectId } from "../../domain/ids.ts";
@@ -34,6 +37,7 @@ import { type Me, MeSchema } from "../../domain/organizations.ts";
 import { type TenportProject, TenportProjectSchema } from "../../domain/projects.ts";
 import { type NewReport, type Report, ReportSchema } from "../../domain/reports.ts";
 import type { NewRun } from "../../domain/runs.ts";
+import { jsons } from "../../domain/utils.ts";
 import type { WorktreeHead } from "../../domain/worktrees.ts";
 import { env } from "./env.ts";
 import {
@@ -57,8 +61,11 @@ interface EventsPage {
   after: number | null;
 }
 
+interface FollowedEvents extends EventsPage {
+  signal: AbortSignal;
+}
+
 export interface NewPullRequest extends EventTask {
-  description: string;
   ready: boolean;
 }
 
@@ -120,6 +127,7 @@ export const tenport = {
   openPullRequest,
   getTask,
   listTaskEvents,
+  followTaskEvents,
   getTaskState,
   passGate,
   addAgent,
@@ -159,6 +167,18 @@ function eventsPagePath(page: EventsPage): string {
   const query = new URLSearchParams({ project: task.project, limit: String(EVENTS_PAGE_LIMIT) });
   if (after !== null) query.set("after", String(after));
   return `tasks/${encodeURIComponent(task.task)}/events?${query}`;
+}
+
+async function* followTaskEvents(followed: FollowedEvents): AsyncGenerator<StoredEvent> {
+  const { task, after, signal } = followed;
+  const query = new URLSearchParams({ project: task.project, follow: "true" });
+  if (after !== null) query.set("after", String(after));
+  const path = `tasks/${encodeURIComponent(task.task)}/events?${query}`;
+  for await (const data of api().stream(path, signal)) {
+    const checked = jsons.check(StoredEventSchema, data);
+    if (!checked.ok) throw unexpectedAnswerError(path);
+    yield checked.value;
+  }
 }
 
 async function getTaskState(stateQuery: TaskStateQuery): Promise<FoldedTask> {

@@ -19,7 +19,9 @@ Flags:
   --base <branch> the branch the task starts from; default the manifest base
   --no-setup      skip the manifest setup command
   --no-claude     do not start the background session
-  --force         start even when the task branch is on origin (task-in-progress)
+  --force         start even when the task branch is on origin (task-in-progress), and start a
+                  task that waits for a task that is not closed (task-waiting); only the user
+                  uses it, never a worker or a lane session
   --cluster       start the task on the cluster: no worktree and no session here; writes task.started
                   with runs_on cluster and asks Tenport for a worker agent run (POST /runs)
 
@@ -29,7 +31,12 @@ Output: { ok, task, project, worktree, branch, base, created, setup, agent }
   Sends the event task.started, with branch and base, to Tenport.
 
 Example:
-  tenbox start TEN-301`,
+  tenbox start TEN-301
+
+Before it makes the worktree, start reads the lanes of your organizations (GET /lanes): a task
+whose lane order says it waits for a task that is not closed stops with task-waiting
+("task <id> waits for <project>/<task>, which is not closed") and no worktree. This holds with
+--cluster too. A task that is not in a lane, or one that started already, is not checked.`,
 
   check: `Runs the checks of the manifest in the task worktree; a failed check runs once more.
 
@@ -178,6 +185,11 @@ empty temporary directory. compose.yaml may only have the service keys image, bu
 ports, healthcheck and depends_on, and a service must publish a host port; else it is
 compose-unsupported.
 
+When the manifest has try.code (a list of path globs of the files the running project is built
+from), --none is refused with try-needed, before anything is written, if the task changed a file
+that matches one of them (committed against the base, uncommitted or untracked); the error names
+the files. Write scenarios then.
+
 Example:
   tenbox try write TEN-301 --scenario "list the bookings" --scenario "cancel a booking"
   tenbox try write TEN-301 --none --reason "no HTTP change"
@@ -185,7 +197,7 @@ Example:
   tenbox try scenario TEN-301 2 --error "DELETE /bookings/1 answered 500"`,
 
   task: `Reads a task from the tracker of the project, opens a new one in a phase of a lane, or
-adds a task that exists to a phase of a lane, through Tenport. Tenbox never reads the tracker itself: the worker agent reads its task here,
+adds a task that exists to a phase of a lane, or sets the order of two tasks of a lane, through Tenport. Tenbox never reads the tracker itself: the worker agent reads its task here,
 never with gh.
 
 show <id>       GET /tasks/<id>?project=<project id of tenbox.yaml>
@@ -195,6 +207,10 @@ add <id>        writes lane.task_added for a task that exists, and opens nothing
                 Tenport refuses it when the task is in a lane already, and the error holds
                 its reason
 
+after <id>      writes lane.task_after_added: the task <id> waits for the task --on; with --remove
+                lane.task_after_removed. Tenport refuses a task that is not in the lane, an order
+                that exists already (or none to remove) and a cycle, and the error holds its reason
+
 Flags of new and add:
   --project P       the name of the project in Tenport, in the organization of the lane
   --title T         the title of the task (new only)
@@ -202,15 +218,18 @@ Flags of new and add:
   --lane L          the lane id
   --phase N         the phase number; the phase must be planned or started
   --organization O  the organization of the lane; needed when you are in more than one
+  --on <project>/<task>  the task that <id> waits for, with the project name (after only)
+  --remove          remove the order (after only)
 
-Output: show { ok, task, title, description, url, comments }; new { ok, task, project, lane, phase, url }; add { ok, task, project, lane, phase }
+Output: after { ok, task, project, lane, on_project, on_task, removed }; show { ok, task, title, description, url, comments }; new { ok, task, project, lane, phase, url }; add { ok, task, project, lane, phase }
   description is null when the task has none; comments are as Tenport gives them,
   { author, date, body }, oldest first. Without TENPORT_URL and TENPORT_TOKEN it is no-tenport.
 
 Example:
   tenbox task show TEN-301
   tenbox task new --project tenbox --title "Cancel a booking" --description "..." --lane thin-tenbox --phase 2
-  tenbox task add TEN-301 --project tenbox --lane thin-tenbox --phase 2`,
+  tenbox task add TEN-301 --project tenbox --lane thin-tenbox --phase 2
+  tenbox task after TEN-302 --project tenbox --on tenbox/TEN-301 --lane thin-tenbox`,
 
   lane: `Opens a lane in Tenport, starts its session, or prints what it holds. A lane is one long
 piece of work: its goal, its phases in order and their tasks, and its last handoff. Tenbox keeps
@@ -227,22 +246,40 @@ start <lane>    makes the lane dir when it is missing, clones the repo of each p
                 kept (exists), so the same command continues a lane after a handoff
 show <lane>     reads GET /lanes/<lane> and the lane events; with --text it prints the text that
                 the lane SessionStart gives, as plain text and not as JSON (the only command
-                whose output is not JSON), for a person to read
-list            reads GET /lanes: every lane of the organization, with no lane argument
+                whose output is not JSON), for a person to read; a phase with a task order prints
+                its tasks as a tree, a task under the tasks it waits for
+decision <lane> sends lane.decision_made { text, phase }: a decision of the user about the lane,
+                or about one phase with --phase; Tenport refuses a phase that is not planned
+close <lane>    sends lane.closed { organization, lane, reason }: the work of the lane is over;
+                Tenport refuses it while a phase is planned or started, and the error holds
+                its reason; it removes nothing on this computer (the lane dir and its clones
+                stay); Tenport refuses every later event of the lane, so write the last
+                handoff first
+list            reads GET /lanes: every lane of the organization, with no lane argument; it
+                leaves out a closed lane unless --all
 
 Flags:
   --goal G          the goal of the lane (open)
-  --text            print the lane as plain text (show)
+  --text            print the lane as plain text (show); with a value T, the decision text (decision)
+  --phase N         the phase that the decision is about (decision); without it, the whole lane
+  --reason R        why the lane is closed (close)
+  --all             list the closed lanes too, each with its closed_at (list)
   --organization O  the organization of the lane; needed when you are in more than one
 
 Output: open { ok, organization, lane, goal, lane_dir }
+  close { ok, organization, lane, reason }
+  start refuses a closed lane with lane-closed, before it clones or starts anything.
   start { ok, organization, lane, lane_dir, clones, agent }: each clone is
   { project, repo, dir, state } with the state cloned or pulled; agent is { session, state }
   with the state started, exists or unavailable.
-  show { ok, organization, lane, goal, opened_at, phases, handoff }: each phase is
+  decision { ok, organization, lane, text, phase }: phase only when given.
+  show { ok, organization, lane, goal, opened_at, closed_at, close_reason, phases, decisions, handoff }:
+  closed_at and close_reason are null while the lane is open; each phase is
   { phase, name, done_when, state, evidence, tasks }, each task { project, task, state };
-  handoff is the last one, or null.
-  list { ok, organization, lanes }: each lane is { lane, goal, opened_at, last_event_at, phases },
+  each decision is { at, text, level, phase, project, task } with the level lane, phase or task,
+  oldest first; handoff is the last one, or null.
+  list { ok, organization, lanes }: each lane is { lane, goal, opened_at, last_event_at, closed_at,
+  close_reason, phases },
   the newest opened first, each phase { phase, name, state }; no tasks and no handoff.
 
 Example:
@@ -250,7 +287,10 @@ Example:
   tenbox lane start thin-tenbox
   tenbox lane show thin-tenbox
   tenbox lane show thin-tenbox --text
-  tenbox lane list`,
+  tenbox lane decision thin-tenbox --text "The order of phases is free" --phase 7
+  tenbox lane close thin-tenbox --reason "All the work is merged"
+  tenbox lane list
+  tenbox lane list --all`,
 
   phase: `Plans, starts, finishes or skips a phase of a lane. A phase is one part of a lane, in order.
 
@@ -395,8 +435,8 @@ Example:
 
   ask: `Asks the user a decision card and waits for the answer. Use it only when the task leaves
 a choice open that changes the result, never for what the task already says. Writes the event
-card.opened { card, question, options } (card is the id of that event), then reads the events of
-the task every 10 seconds (Tenport's too) until a card.answered for the card appears.
+card.opened { card, question, options } (card is the id of that event), then follows the events
+of the task in Tenport until a card.answered for the card comes.
 
 Flags:
   --question Q    the question; required
@@ -434,7 +474,7 @@ session-start   writes the event session.started { session, source } from the se
                 the next step in hookSpecificOutput.additionalContext. When the task cannot
                 be read, the text says so and the hook goes on. In a lane dir it writes
                 nothing and prints the lane as tenbox lane show reads it: the goal, the last
-                handoff, then each phase with its tasks; when the lane cannot be read, one
+                handoff (a closed lane has a line "Closed on <date>: <reason>" under the goal), then each phase with its tasks, then the decisions; when the lane cannot be read, one
                 line says why. Elsewhere outside a task worktree (the cwd of the input) it
                 prints {} and writes nothing.
 session-end     writes the event session.stopped { session, reason } from the session_id and

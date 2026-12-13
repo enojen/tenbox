@@ -1,11 +1,23 @@
-import { newEventId, projectId, type TaskId, taskId } from "../../domain/ids.ts";
+import { taskWaitingError } from "../../domain/errors/tasks.ts";
+import {
+  laneId,
+  newEventId,
+  type ProjectId,
+  projectId,
+  type TaskId,
+  taskId,
+} from "../../domain/ids.ts";
 import {
   type AddedTask,
+  assertLaneOpen,
+  type ClosedLane,
+  decisionMade,
   type EventLane,
   type EventPhase,
   endedSessionHandoff,
   type FinishedPhase,
   type FoldedLane,
+  findWaitedTask,
   handoffWritten,
   LANE_CLONE_STATE,
   type LaneClone,
@@ -13,12 +25,15 @@ import {
   type LaneEventBody,
   type LaneSummary,
   laneCloneDir,
+  laneClosed,
   laneDir,
   laneOpened,
   laneProjects,
   lastHandoff,
+  type MadeDecision,
   nextPhase,
   type OpenedLane,
+  openLanes,
   openPhase,
   type PlannedPhase,
   phaseFinished,
@@ -26,7 +41,11 @@ import {
   phaseSkipped,
   phaseStarted,
   type SkippedPhase,
+  type TaskOrder,
   taskAdded,
+  taskAfterAdded,
+  taskAfterRemoved,
+  type WaitedTask,
   type WrittenHandoff,
 } from "../../domain/lanes.ts";
 import { projectIdOfName, type TenportProject } from "../../domain/projects.ts";
@@ -38,6 +57,7 @@ import { tenport } from "../infra/tenport.ts";
 
 export const lanes = {
   open,
+  close,
   get,
   list,
   ensureClones,
@@ -47,8 +67,11 @@ export const lanes = {
   skipPhase,
   newTask,
   addTask,
+  orderTask,
+  assertNotWaiting,
   writeHandoff,
   writeEndedSessionHandoff,
+  writeDecision,
 };
 
 async function open(opened: OpenedLane): Promise<string> {
@@ -58,8 +81,18 @@ async function open(opened: OpenedLane): Promise<string> {
   return dir;
 }
 
-async function list(organization: string): Promise<LaneSummary[]> {
-  return await tenport.listLanes(organization);
+async function close(closed: ClosedLane): Promise<void> {
+  await send(laneClosed(closed));
+}
+
+interface LaneListing {
+  organization: string;
+  all: boolean;
+}
+
+async function list(listing: LaneListing): Promise<LaneSummary[]> {
+  const summaries = await tenport.listLanes(listing.organization);
+  return listing.all ? summaries : openLanes(summaries);
 }
 
 async function get(lane: EventLane): Promise<FoldedLane> {
@@ -77,6 +110,7 @@ interface LaneClones {
 
 async function ensureClones(lane: EventLane): Promise<LaneClones> {
   const [found, projects] = await Promise.all([tenport.getLane(lane), tenport.listProjects()]);
+  assertLaneOpen(found);
   const dir = laneDir(env().tenboxHome, lane);
   await files.mkdir(dir);
   const clones = await Promise.all(
@@ -161,8 +195,58 @@ async function addTask(plan: ExistingTaskPlan): Promise<AddedTask> {
   return added;
 }
 
+interface TaskOrderPlan extends EventLane {
+  projectName: string;
+  task: TaskId;
+  onProjectName: string;
+  onTask: TaskId;
+  removed: boolean;
+}
+
+async function orderTask(plan: TaskOrderPlan): Promise<TaskOrder> {
+  const { organization, lane, projectName, task, onProjectName, onTask, removed } = plan;
+  const projects = await tenport.listProjects();
+  const project = projectIdOfName({ projects, organization, name: projectName });
+  const on_project = projectIdOfName({ projects, organization, name: onProjectName });
+  const order = { organization, lane, project, task, on_project, on_task: onTask };
+  await send(removed ? taskAfterRemoved(order) : taskAfterAdded(order));
+  return order;
+}
+
+interface WaitingCheck {
+  project: ProjectId;
+  task: TaskId;
+}
+
+async function assertNotWaiting(check: WaitingCheck): Promise<void> {
+  const me = await tenport.getMe();
+  const waited = await Promise.all(
+    me.organizations.map((organization) => findWaitedInOrganization(check, organization.id)),
+  );
+  const first = waited.find((one) => one !== null);
+  if (first === undefined || first === null) return;
+  throw taskWaitingError(check.task, `${first.projectName}/${first.task}`);
+}
+
+async function findWaitedInOrganization(
+  check: WaitingCheck,
+  organization: string,
+): Promise<WaitedTask | null> {
+  const summaries = await tenport.listLanes(organization);
+  const found = await Promise.all(
+    summaries.map((summary) => tenport.getLane({ organization, lane: laneId(summary.lane) })),
+  );
+  const waited = found.map((lane) => findWaitedTask(lane, check));
+  return waited.find((one) => one !== null) ?? null;
+}
+
 async function writeHandoff(written: WrittenHandoff): Promise<void> {
   await send(handoffWritten(written));
+}
+
+async function writeDecision(made: MadeDecision): Promise<void> {
+  await tenport.getLane(made);
+  await send(decisionMade(made));
 }
 
 async function writeEndedSessionHandoff(lane: EventLane): Promise<void> {

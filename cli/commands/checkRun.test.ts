@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { readdir } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import type { NextStep } from "../../domain/events.ts";
+import type { NextStep, TaskState } from "../../domain/events.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
 import { type FakeClaude, makeFakeClaude, tenbox } from "../test/cli.ts";
@@ -37,8 +37,15 @@ async function setup(manifest: Record<string, unknown>, compose?: string | null)
   await files.write(path.join(taskWorktree, "untracked.txt"), "untracked\n");
   writeTaskEvent(project.tenport, { id: GATE_ID, type: "gate.passed", sha });
   project.tenport.setFoldedTask((stored) =>
-    foldedTaskOf({ step: stepAfter(stored), sha, gaps: [] }),
+    foldedTaskOf({ step: stepAfter(stored), sha, gaps: [], state: tryRecordOf(stored) }),
   );
+}
+
+function tryRecordOf(stored: Record<string, unknown>[]): Partial<TaskState> {
+  const written = stored.findLast((event) => event.type === "try.written");
+  if (written === undefined) return { try_record: null };
+  if (Array.isArray(written.scenarios)) return { try_record: { scenarios: written.scenarios } };
+  return { try_record: { none: true, reason: String(written.reason) } };
 }
 
 function stepAfter(stored: Record<string, unknown>[]): NextStep {
@@ -186,6 +193,19 @@ describe("tenbox check-run", () => {
       expect(calls[1]?.slice(0, 2)).toEqual(["compose", "-p"]);
       const finished = await finishedChecks();
       expect(finished).toMatchObject([{ tier: "full", sha, ok: true }]);
+    });
+
+    test("check-run reads the scenarios from the task state of Tenport, not from its events", async () => {
+      await setup({ checks: { full: { unit: "true" } } });
+      await writeScenarios();
+      fakeDocker();
+      project.tenport.requests().length = 0;
+
+      await checkRun();
+
+      const paths = project.tenport.requests().map((request) => request.path);
+      expect(paths).toContain("/tasks/T-1/state");
+      expect(paths).not.toContain("/tasks/T-1/events");
     });
 
     test("without scenarios or after a no Try record no image is built", async () => {

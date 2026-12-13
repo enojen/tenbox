@@ -18,6 +18,7 @@ interface FakeLaneTask {
   task: string;
   state: string;
   progress: string;
+  after: { project: string; task: string }[];
   title: string | null;
   url: string | null;
 }
@@ -32,12 +33,25 @@ interface FakePhase {
   tasks: FakeLaneTask[];
 }
 
+interface FakeDecision {
+  at: string;
+  text: string;
+  level: string;
+  phase: number | null;
+  project: string | null;
+  task: string | null;
+  source: string;
+}
+
 interface FakeLane {
   organization: string;
   id: string;
   goal: string;
   opened_at: string;
   phases: FakePhase[];
+  decisions: FakeDecision[];
+  closed_at?: string;
+  close_reason?: string;
 }
 
 interface MyOrganization {
@@ -124,6 +138,7 @@ function applyLaneEvent(fake: FakeLanes, event: Record<string, unknown>): string
     (one) => one.organization === event.organization && one.id === event.lane,
   );
   if (lane === undefined) return "the organization has no such lane";
+  if (lane.closed_at !== undefined) return "the lane is closed";
   return applyToLane(lane, event);
 }
 
@@ -135,6 +150,7 @@ function openLane(fake: FakeLanes, event: Record<string, unknown>): string | nul
     goal: String(event.goal),
     opened_at: LANE_OPENED_AT,
     phases: [],
+    decisions: [],
   });
   return null;
 }
@@ -147,6 +163,34 @@ function applyToLane(lane: FakeLane, event: Record<string, unknown>): string | n
   if (event.type === "lane.phase_finished") return finishPhase(phase, event);
   if (event.type === "lane.phase_skipped") return skipPhase(phase, event);
   if (event.type === "lane.task_added") return addTask({ lane, phase, event });
+  if (event.type === "lane.task_after_added") return addAfter(lane, event);
+  if (event.type === "lane.task_after_removed") return removeAfter(lane, event);
+  if (event.type === "lane.decision_made") return addDecision(lane, event);
+  if (event.type === "lane.closed") return closeLane(lane, event);
+  return null;
+}
+
+function closeLane(lane: FakeLane, event: Record<string, unknown>): string | null {
+  const open = lane.phases.some(
+    (phase) => phase.state === PHASE_STATE.planned || phase.state === PHASE_STATE.started,
+  );
+  if (open) return "a phase of the lane is planned or started";
+  lane.closed_at = String(event.at);
+  lane.close_reason = String(event.reason);
+  return null;
+}
+
+function addDecision(lane: FakeLane, event: Record<string, unknown>): string | null {
+  const phase = typeof event.phase === "number" ? event.phase : null;
+  lane.decisions.push({
+    at: String(event.at),
+    text: String(event.text),
+    level: phase === null ? "lane" : "phase",
+    phase,
+    project: null,
+    task: null,
+    source: "lane.decision_made",
+  });
   return null;
 }
 
@@ -202,9 +246,38 @@ function addTask(addition: TaskAddition): string | null {
     task: String(event.task),
     state: LANE_TASK_STATE.notStarted,
     progress: "not_started",
+    after: [],
     title: null,
     url: null,
   });
+  return null;
+}
+
+function findLaneTask(lane: FakeLane, project: unknown, task: unknown): FakeLaneTask | undefined {
+  const tasks = lane.phases.flatMap((phase) => phase.tasks);
+  return tasks.find((one) => one.project === project && one.task === task);
+}
+
+function addAfter(lane: FakeLane, event: Record<string, unknown>): string | null {
+  const waiting = findLaneTask(lane, event.project, event.task);
+  const waited = findLaneTask(lane, event.on_project, event.on_task);
+  if (waiting === undefined || waited === undefined) return "the task is not in the lane";
+  const exists = waiting.after.some(
+    (one) => one.project === event.on_project && one.task === event.on_task,
+  );
+  if (exists) return "the task waits for it already";
+  waiting.after.push({ project: String(event.on_project), task: String(event.on_task) });
+  return null;
+}
+
+function removeAfter(lane: FakeLane, event: Record<string, unknown>): string | null {
+  const waiting = findLaneTask(lane, event.project, event.task);
+  const index = waiting?.after.findIndex(
+    (one) => one.project === event.on_project && one.task === event.on_task,
+  );
+  if (waiting === undefined || index === undefined || index < 0)
+    return "the task does not wait for it";
+  waiting.after.splice(index, 1);
   return null;
 }
 
@@ -226,6 +299,8 @@ function listLanes(fake: FakeLanes, request: LaneRequest): Response {
       goal: lane.goal,
       opened_at: lane.opened_at,
       last_event_at: lastEventAt(fake, lane),
+      closed_at: lane.closed_at ?? null,
+      close_reason: lane.close_reason ?? null,
       phases: lane.phases.map((one) => ({ phase: one.phase, name: one.name, state: one.state })),
     }));
   return Response.json(summaries);

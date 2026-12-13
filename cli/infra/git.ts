@@ -39,6 +39,7 @@ export const git = {
   fastForwardBranch,
   ensureExcludes,
   hasFileChanges,
+  changedFiles,
   cloneAt,
   findFileAt,
 };
@@ -234,4 +235,12 @@ async function ensureExcludes(commonDir: string, patterns: readonly string[]): P
 async function hasFileChanges(dir: string, file: string): Promise<boolean> {
   const status = await run(["status", "--porcelain", "--", file], dir);
   return status !== "";
+}
+
+async function changedFiles(dir: string, base: string): Promise<string[]> {
+  const committed = await run(["diff", "--name-only", `${base}...HEAD`], dir);
+  const uncommitted = await run(["diff", "--name-only", "HEAD"], dir);
+  const untracked = await run(["ls-files", "--others", "--exclude-standard"], dir);
+  const names = [committed, uncommitted, untracked].flatMap((text) => text.split("\n"));
+  return [...new Set(names.filter((name) => name !== ""))];
 }

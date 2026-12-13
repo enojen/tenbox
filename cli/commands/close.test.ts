@@ -10,7 +10,7 @@ import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
 import { type CliRun, makeFakeClaude, tenbox } from "../test/cli.ts";
 import { type FakeTool, fakeTool } from "../test/fakeTools.ts";
-import { exists } from "../test/helpers.ts";
+import { exists, readJsonFile } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
 
 const HTTP_SERVER_ERROR = 500;
@@ -638,6 +638,20 @@ describe("tenbox close", () => {
     await tenbox(["start", "T-1", "--no-claude"], project.mainDir);
     const again = await tenbox(["close", "T-1"], project.mainDir, fake.env);
     expect(again.json).toMatchObject({ ok: true, session: { state: "skipped" } });
+  });
+
+  test("removes the trust of the task worktree from the claude config and keeps the rest", async () => {
+    await setup();
+    const fake = await makeFakeClaude(project.root);
+    const real = await files.realPath(taskWorktree);
+    const configFile = path.join(project.root, "claude", ".claude.json");
+    await files.writeJson(configFile, {
+      theme: "dark",
+      projects: { "/other": { seen: 1 }, [real]: { hasTrustDialogAccepted: true } },
+    });
+    await tenbox(["close", "T-1"], project.mainDir, fake.env);
+    const config = await readJsonFile(configFile);
+    expect(config).toEqual({ theme: "dark", projects: { "/other": { seen: 1 } } });
   });
 
   test("a session listed without a pid has no process any more and is not stopped", async () => {

@@ -29,6 +29,10 @@ const empty: TaskState = {
   last_note: null,
   try_record: null,
   try_runs: [],
+  try_runs_since_gate: [],
+  scenario_reports_since_gate: [],
+  try_record_times_since_gate: [],
+  recorded_scenarios_since_gate: [],
   runtime_failures: [],
   reviews: [],
   gates: [],
@@ -231,9 +235,9 @@ test("the context lists the scenarios, each Try run with its errors and each run
   );
 });
 
-test("a red Try run at the gate makes the next step its errors", () => {
+test("a red Try run at the gate makes the next step its errors and the two ways to go on", () => {
   expect(lastLine({ try_failure: { errors: ["e1", "e2"] } })).toBe(
-    "Next step: fix the errors of the Try run first, then pass the gate again: e1; e2",
+    "Next step: the Try run failed: e1; e2. Fix the code: commit, then pass the gate again with tenbox done TEN-1. Or fix the scenarios: tenbox try write TEN-1 --scenario S..., then tenbox next TEN-1 runs a new Try on the same sha",
   );
 });
 

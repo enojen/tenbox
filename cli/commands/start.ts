@@ -1,12 +1,13 @@
 import { TenboxError } from "../../domain/errors/index.ts";
 import { taskInProgressError } from "../../domain/errors/tasks.ts";
-import { type FoldedState, foldEvents, isClusterTask, taskStarted } from "../../domain/events.ts";
+import { runsOnCluster, type TaskState, taskStarted } from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
-import type { Manifest } from "../../domain/manifests.ts";
+import { hasFullChecks, type Manifest } from "../../domain/manifests.ts";
 import { PLUGIN_AGENT, sessionName, WORKER_PROMPT_COMMAND } from "../../domain/sessions.ts";
 import { taskDir } from "../../domain/taskDirs.ts";
 import { taskBranch, taskWorktreeDir } from "../../domain/worktrees.ts";
 import { events } from "../application/events.ts";
+import { lanes } from "../application/lanes.ts";
 import { manifests } from "../application/manifests.ts";
 import { projects } from "../application/projects.ts";
 import { sessions } from "../application/sessions.ts";
@@ -34,10 +35,13 @@ export async function startTask(input: StartInput): Promise<StartResult> {
   const projectId = await manifests.ensureId(project.mainDir);
   const { tenboxHome } = env();
   const dir = taskDir(tenboxHome, projectId, id);
-  const logged = await events.list({ project: projectId, task: id });
-  const state = foldEvents(logged);
-  const alreadyStarted = state.base !== null;
-  const base = input.base ?? state.base ?? manifest.base;
+  const fullChecks = hasFullChecks(manifest);
+  const { state } = await tenport.getTaskState({ project: projectId, task: id, fullChecks });
+  const startedBase = state.base ?? null;
+  const alreadyStarted = startedBase !== null;
+  if (!alreadyStarted && !input.force)
+    await lanes.assertNotWaiting({ project: projectId, task: id });
+  const base = input.base ?? startedBase ?? manifest.base;
   await manifests.assertCommitted(project.mainDir, base);
   const taskWorktree = taskWorktreeDir(env().wtRoot, project.name, id);
   const branch = taskBranch(manifest.names, id);
@@ -109,7 +113,7 @@ interface ResumeTarget {
   mainDir: string;
   taskWorktree: string;
   branch: string;
-  state: FoldedState;
+  state: TaskState;
   force: boolean;
 }
 
@@ -121,7 +125,7 @@ async function findResume(target: ResumeTarget): Promise<boolean> {
   if (origin === null) return false;
   const onOrigin = await findOnOrigin(mainDir, branch);
   if (!onOrigin) return false;
-  if (isClusterTask(state)) return true;
+  if (runsOnCluster(state)) return true;
   if (force) return false;
   throw taskInProgressError(id, branch);
 }

@@ -14,9 +14,11 @@ second review it also names the items of the first review and the commit before 
 
 1. The events of the task, `events` in the output of `tenbox status <id>`: `task.started` has the `base` branch,
    `intent.written` the goal and the behaviours, `proof.recorded` the proof of each
-   behaviour, `decision.made` the choices the worker agent took alone. A recorded decision
-   is not an item.
-2. The project's `CLAUDE.md` (its rules and its glossary) and `tenbox.yaml`.
+   behaviour, `decision.made` the choices the worker agent took alone, the last
+   `try.written` event the Try record (scenarios, or `none` with a reason). A recorded
+   decision is not an item.
+2. The project's `CLAUDE.md` (its rules and its glossary) and `tenbox.yaml`: note whether
+   it has a `try:` section.
 3. The diff: `git diff <base>...HEAD`. In a second review only `git diff <commit>..HEAD`
    with the commit of your prompt: look only at those lines and at the first items.
 4. Read around the diff, the changed files in full and the code they call, when a hunk is

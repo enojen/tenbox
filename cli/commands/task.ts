@@ -6,7 +6,7 @@ import { projects } from "../application/projects.ts";
 import { env } from "../infra/env.ts";
 import { tenport } from "../infra/tenport.ts";
 import type { LaneInput } from "./lane.ts";
-import type { TaskAddResult, TaskNewResult, TaskResult } from "./results.ts";
+import type { TaskAddResult, TaskAfterResult, TaskNewResult, TaskResult } from "./results.ts";
 
 export async function showTask(id: TaskId): Promise<TaskResult> {
   const project = await getProjectId();
@@ -46,4 +46,28 @@ export async function addTask(input: TaskAddInput): Promise<TaskAddResult> {
   const organization = await organizations.get(input.organization);
   const added = await lanes.addTask({ organization, lane, phase, projectName: project, task });
   return { ok: true, task: added.task, project: added.project, lane, phase };
+}
+
+export interface TaskAfterInput extends LaneInput {
+  task: TaskId;
+  project: string;
+  onProject: string;
+  onTask: TaskId;
+  remove: boolean;
+}
+
+export async function orderTask(input: TaskAfterInput): Promise<TaskAfterResult> {
+  const { lane, task, project, onProject, onTask, remove } = input;
+  const organization = await organizations.get(input.organization);
+  const plan = { organization, lane, task, projectName: project, onProjectName: onProject, onTask };
+  const order = await lanes.orderTask({ ...plan, removed: remove });
+  return {
+    ok: true,
+    task: order.task,
+    project: order.project,
+    lane,
+    on_project: order.on_project,
+    on_task: order.on_task,
+    removed: remove,
+  };
 }

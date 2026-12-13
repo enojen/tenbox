@@ -10,7 +10,7 @@ import { type FakeClaude, failureCodes, makeFakeClaude, tenbox } from "../test/c
 import { fakeDocker } from "../test/fakeTools.ts";
 import { writeTaskEvent } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
-import { foldedTaskOf } from "../test/tenport.ts";
+import { foldedTaskOf, foldedTryStateOf } from "../test/tenport.ts";
 
 let project: TempProject;
 let taskWorktree: string;
@@ -18,9 +18,9 @@ let taskWorktree: string;
 const MANIFEST = 'project: demo\nchecks:\n  fast:\n    unit: "true"\n  full:\n    e2e: "true"\n';
 const COMPOSE = 'services:\n  api:\n    build: .\n    ports:\n      - "8080:3000"\n';
 
-async function setup(): Promise<void> {
+async function setup(manifest: string = MANIFEST): Promise<void> {
   project = await makeTempProject({
-    "tenbox.yaml": MANIFEST,
+    "tenbox.yaml": manifest,
     "compose.yaml": COMPOSE,
   });
   await tenbox(["start", "T-1", "--no-claude", "--no-setup"], project.mainDir);
@@ -155,15 +155,18 @@ async function writeGatedState(): Promise<string> {
   const full = { id: FULL_ID, type: "check.finished", tier: "full", sha, ok: true, summary: "g" };
   writeTaskEvent(project.tenport, full);
   project.tenport.setFoldedTask((stored) =>
-    foldedTaskOf({ step: stepAfterTry(stored), sha, gaps: [], state: { gates: [sha] } }),
+    foldedTaskOf({ step: stepAfterTry(stored), sha, gaps: [], state: foldedTryStateOf(stored) }),
   );
   return sha;
 }
 
 function stepAfterTry(stored: Record<string, unknown>[]): NextStep {
   if (stored.some((event) => event.type === "runtime.failed")) return "worker";
-  const finished = stored.find((event) => event.type === "try.finished");
+  const finished = stored.findLast((event) => event.type === "try.finished");
   if (finished === undefined) return "try";
+  const finishedAt = stored.lastIndexOf(finished);
+  const written = stored.slice(finishedAt).some((event) => event.type === "try.written");
+  if (written) return "try";
   return finished.ok === true ? "pr-worker" : "worker";
 }
 
@@ -216,6 +219,47 @@ test("try show prints the scenarios and the address, also from a directory outsi
   } finally {
     await files.remove(outside);
   }
+});
+
+test("try show reads the scenarios and the gate from the task state of Tenport, not from its events", async () => {
+  await setup();
+  const sha = await git.run(["rev-parse", "HEAD"], taskWorktree);
+  project.tenport.setFoldedTask(
+    foldedTaskOf({ state: { gates: [sha], try_record: { scenarios: ["s1"] } } }),
+  );
+  fakeSidecar();
+  project.tenport.requests().length = 0;
+
+  const run = await tenbox(["try", "show", "T-1"], taskWorktree);
+
+  expect(run.json).toMatchObject({ ok: true, scenarios: ["s1"] });
+  const paths = project.tenport.requests().map((request) => request.path);
+  expect(paths).toContain("/tasks/T-1/state");
+  expect(paths).not.toContain("/tasks/T-1/events");
+});
+
+test("try done takes the scenario reports from the task state of Tenport", async () => {
+  await setup();
+  const sha = await git.run(["rev-parse", "HEAD"], taskWorktree);
+  const report = { sha, scenario: 1, ok: false, errors: ["GET /items gives 500"] };
+  project.tenport.setFoldedTask(
+    foldedTaskOf({
+      state: {
+        gates: [sha],
+        try_record: { scenarios: ["s1"] },
+        scenario_reports_since_gate: [report],
+      },
+    }),
+  );
+  fakeSidecar();
+  const claude = await makeFakeClaude(project.root);
+
+  await tenbox(["try", "done", "T-1"], taskWorktree, claude.env);
+
+  const finished = project.tenport.storedEvents.filter((event) => event.type === "try.finished");
+  expect(finished).toMatchObject([
+    { sha, ok: false, errors: ["scenario 1 (s1): GET /items gives 500"] },
+  ]);
 });
 
 test("try show and try done without a gate.passed are no-gate", async () => {
@@ -271,6 +315,36 @@ test("try done with --error writes try.finished red with every error", async () 
   const logged = project.tenport.storedEvents;
   expect(logged.filter((event) => event.type === "try.finished")).toMatchObject([
     { sha, ok: false, errors: ["POST /items gives 500", "GET /items is empty"] },
+  ]);
+});
+
+test("after a red Try run, try write and next start the Try again on the same sha and try done writes a new try.finished", async () => {
+  await setup();
+  const sha = await writeTryState();
+  fakeSidecar();
+  const claude = await makeFakeClaude(project.root);
+  await tenbox(
+    ["try", "done", "T-1", "--error", "POST /items gives 500"],
+    taskWorktree,
+    claude.env,
+  );
+
+  const written = await tenbox(
+    ["try", "write", "T-1", "--scenario", "s1", "--scenario", "s2"],
+    taskWorktree,
+    claude.env,
+  );
+  const next = await tenbox(["next", "T-1"], taskWorktree, claude.env);
+  await reportScenarios(sha, "2");
+  const done = await tenbox(["try", "done", "T-1"], taskWorktree, claude.env);
+
+  expect(written.json).toMatchObject({ ok: true });
+  expect(next.json).toMatchObject({ ok: true, step: "try", agent: { state: "started" } });
+  expect(done.json).toMatchObject({ ok: true, step: "pr-worker" });
+  const runs = project.tenport.storedEvents.filter((event) => event.type === "try.finished");
+  expect(runs).toMatchObject([
+    { sha, ok: false },
+    { sha, ok: true },
   ]);
 });
 
@@ -1104,4 +1178,52 @@ test("try scenario asks no plan when the manifest has no try database", async ()
 
   expect(databaseQueries).toEqual([]);
   expect(run.json).toMatchObject({ event: { warnings: [] } });
+});
+
+const CODE_MANIFEST = `${MANIFEST}try:\n  code:\n    - "src/**"\n    - Cargo.toml\n`;
+
+async function commitFile(file: string): Promise<void> {
+  const target = path.join(taskWorktree, file);
+  await files.write(target, "changed\n");
+  await git.run(["add", "-A"], taskWorktree);
+  await git.run(["commit", "-m", `change ${file}`], taskWorktree);
+}
+
+const writeNone = () =>
+  tenbox(["try", "write", "T-1", "--none", "--reason", "a CLI"], taskWorktree);
+
+test("try write --none is refused with try-needed, naming the files, when a try.code file changed", async () => {
+  await setup(CODE_MANIFEST);
+  await commitFile("src/api/routes.rs");
+  await commitFile("docs/notes.md");
+  const run = await writeNone();
+  expect(run.exitCode).toBe(1);
+  expect(run.json).toMatchObject({ ok: false, code: "try-needed" });
+  expect(run.json.error).toContain("src/api/routes.rs");
+  expect(run.json.error).not.toContain("docs/notes.md");
+  const types = await eventTypes();
+  expect(types).toEqual(["task.started"]);
+});
+
+test("try write --none is refused for an uncommitted try.code file", async () => {
+  await setup(CODE_MANIFEST);
+  await files.write(path.join(taskWorktree, "Cargo.toml"), "[package]\n");
+  const run = await writeNone();
+  expect(run.json).toMatchObject({ ok: false, code: "try-needed" });
+  expect(run.json.error).toContain("Cargo.toml");
+});
+
+test("try write --none is accepted when only a file outside try.code changed", async () => {
+  await setup(CODE_MANIFEST);
+  await commitFile("docs/notes.md");
+  await commitFile("tests/api.rs");
+  const run = await writeNone();
+  expect(run.json).toMatchObject({ ok: true });
+});
+
+test("try write --none is accepted when the manifest has no try.code", async () => {
+  await setup(`${MANIFEST}try: {}\n`);
+  await commitFile("src/api/routes.rs");
+  const run = await writeNone();
+  expect(run.json).toMatchObject({ ok: true });
 });

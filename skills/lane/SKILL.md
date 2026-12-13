@@ -2,7 +2,7 @@
 name: lane
 description: Lead one Tenbox lane, a long piece of work in phases and tasks, from its lane session. Use when a session starts with /tenbox:lane <lane>, or when the user asks where a lane stands, to plan its phases or to add its tasks.
 argument-hint: <lane>
-allowed-tools: Bash(tenbox help *) Bash(tenbox lane show *) Bash(tenbox lane list *)
+allowed-tools: Bash(tenbox help *) Bash(tenbox lane show *) Bash(tenbox lane list *) Bash(tenbox lane decision *) Bash(tenbox lane close *) Bash(tenbox handoff *)
 ---
 
 # The lane session
@@ -17,7 +17,8 @@ The code of a task is built in its task worktree, not here.
 
 The `SessionStart` hook gives you the lane: its goal, the last handoff, then each phase with its
 state and its tasks, each with its progress (`not_started`, `waiting`, `working`, `asking`, `pr_open`, `merged` or `closed`). For the same data as JSON, run `tenbox lane show $ARGUMENTS`. Read the
-handoff first: it is what the last session left for you.
+handoff first: it is what the last session left for you. Read the decisions next, and never
+ask the user again what a decision already answers.
 
 Then tell the user where the lane stands, in plain words: the phase that is started, which of
 its tasks are closed and which are open, what the handoff says comes next, and its open
@@ -34,6 +35,10 @@ questions. Ask the open questions before you work on what depends on them.
   --phase N`, with P the project name in Tenport. For a task that exists already, add it:
   `tenbox task add <id> --project P --lane $ARGUMENTS --phase N`. Write the title and the description so that
   a worker who knows nothing of this session can build the task.
+- When a task needs another task of the phase first, write the order with
+  `tenbox task after <id> --project P --on <project>/<task> --lane $ARGUMENTS`, never only in
+  the description; `--remove` takes the order away. `tenbox start` refuses a task that waits for a
+  task that is not closed, and the lane context shows the order as a tree.
 - A task is built in its task worktree. Ask the user who builds it: a worker session
   (`tenbox start <id>`, run in the lane clone of its project), or the user with you. Follow a
   task with `tenbox status <id>`. After the user merges its PR,
@@ -44,8 +49,18 @@ questions. Ask the open questions before you work on what depends on them.
   --evidence E`.
 - Ask the user for each decision that is costly to undo or that belongs to the product. Take
   the other choices alone, and tell the user each one with the alternative you did not take.
+- Write each decision of the user at once, in plain words, with
+  `tenbox lane decision $ARGUMENTS --text T`; add `--phase N` when it is about one phase. In a
+  task worktree the same is `tenbox record decision <id> --text T`. Read the decisions of the
+  lane before you ask the user again.
 
-- When the user asks which lanes there are, run `tenbox lane list`. It prints every lane of the
+- When every phase of the lane is finished or skipped, ask the user whether to close the lane.
+  Tenport refuses every event of a closed lane, a handoff too. So when the user says yes, first
+  write the last handoff (`tenbox handoff`, see `/tenbox:handoff`), then run
+  `tenbox lane close $ARGUMENTS --reason R`, with the reason in plain words. It removes nothing on
+  this computer. `tenbox lane start` refuses a closed lane.
+- When the user asks which lanes there are, run `tenbox lane list`. It leaves out the closed
+  lanes; `tenbox lane list --all` shows them with their `closed_at`. It prints every lane of the
   organization with its goal, the time of its last event and its phases; the folders of the
   lane dir show only the lanes started on this computer.
 

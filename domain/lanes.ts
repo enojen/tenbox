@@ -1,6 +1,11 @@
 import path from "node:path";
 import { z } from "zod";
-import { noPhaseError, phaseFinishedError, unknownLaneProjectError } from "./errors/lanes.ts";
+import {
+  laneClosedError,
+  noPhaseError,
+  phaseFinishedError,
+  unknownLaneProjectError,
+} from "./errors/lanes.ts";
 import { isLaneId, type LaneId, laneId, type ProjectId, type TaskId } from "./ids.ts";
 import type { TenportProject } from "./projects.ts";
 
@@ -11,7 +16,11 @@ const LANE_EVENT = {
   phaseFinished: "lane.phase_finished",
   phaseSkipped: "lane.phase_skipped",
   taskAdded: "lane.task_added",
+  taskAfterAdded: "lane.task_after_added",
+  taskAfterRemoved: "lane.task_after_removed",
   handoffWritten: "lane.handoff_written",
+  decisionMade: "lane.decision_made",
+  laneClosed: "lane.closed",
 } as const;
 
 export interface EventLane {
@@ -54,6 +63,21 @@ interface TaskAddedBody extends EventPhase {
   task: TaskId;
 }
 
+export interface TaskOrder extends EventLane {
+  project: ProjectId;
+  task: TaskId;
+  on_project: ProjectId;
+  on_task: TaskId;
+}
+
+interface TaskAfterAddedBody extends TaskOrder {
+  type: typeof LANE_EVENT.taskAfterAdded;
+}
+
+interface TaskAfterRemovedBody extends TaskOrder {
+  type: typeof LANE_EVENT.taskAfterRemoved;
+}
+
 const HandoffSchema = z.object({
   summary: z.string(),
   next: z.string(),
@@ -67,6 +91,17 @@ interface HandoffWrittenBody extends EventLane, Handoff {
   type: typeof LANE_EVENT.handoffWritten;
 }
 
+interface DecisionMadeBody extends EventLane {
+  type: typeof LANE_EVENT.decisionMade;
+  text: string;
+  phase?: number;
+}
+
+interface LaneClosedBody extends EventLane {
+  type: typeof LANE_EVENT.laneClosed;
+  reason: string;
+}
+
 export type LaneEventBody =
   | LaneOpenedBody
   | PhasePlannedBody
@@ -74,7 +109,11 @@ export type LaneEventBody =
   | PhaseFinishedBody
   | PhaseSkippedBody
   | TaskAddedBody
-  | HandoffWrittenBody;
+  | TaskAfterAddedBody
+  | TaskAfterRemovedBody
+  | HandoffWrittenBody
+  | DecisionMadeBody
+  | LaneClosedBody;
 
 export type LaneEvent = LaneEventBody & { id: string; at: string };
 
@@ -89,6 +128,15 @@ export type SkippedPhase = Omit<PhaseSkippedBody, "type">;
 export type AddedTask = Omit<TaskAddedBody, "type">;
 
 export type WrittenHandoff = Omit<HandoffWrittenBody, "type">;
+
+export type MadeDecision = Omit<DecisionMadeBody, "type">;
+
+export type ClosedLane = Omit<LaneClosedBody, "type">;
+
+export function laneClosed(closed: ClosedLane): LaneEventBody {
+  const { organization, lane, reason } = closed;
+  return { type: LANE_EVENT.laneClosed, organization, lane, reason };
+}
 
 export function laneOpened(opened: OpenedLane): LaneEventBody {
   const { organization, lane, goal } = opened;
@@ -120,6 +168,32 @@ export function taskAdded(added: AddedTask): LaneEventBody {
   return { type: LANE_EVENT.taskAdded, organization, lane, phase, project, task };
 }
 
+export function taskAfterAdded(order: TaskOrder): LaneEventBody {
+  const { organization, lane, project, task, on_project, on_task } = order;
+  return {
+    type: LANE_EVENT.taskAfterAdded,
+    organization,
+    lane,
+    project,
+    task,
+    on_project,
+    on_task,
+  };
+}
+
+export function taskAfterRemoved(order: TaskOrder): LaneEventBody {
+  const { organization, lane, project, task, on_project, on_task } = order;
+  return {
+    type: LANE_EVENT.taskAfterRemoved,
+    organization,
+    lane,
+    project,
+    task,
+    on_project,
+    on_task,
+  };
+}
+
 export function handoffWritten(written: WrittenHandoff): LaneEventBody {
   const { organization, lane, summary, next, traps, open_questions } = written;
   return {
@@ -131,6 +205,12 @@ export function handoffWritten(written: WrittenHandoff): LaneEventBody {
     traps,
     open_questions,
   };
+}
+
+export function decisionMade(made: MadeDecision): LaneEventBody {
+  const { organization, lane, text, phase } = made;
+  const body = { type: LANE_EVENT.decisionMade, organization, lane, text };
+  return phase === undefined ? body : { ...body, phase };
 }
 
 export const PHASE_STATE = {
@@ -158,12 +238,15 @@ const LaneTaskProgressSchema = z.enum([
   "closed",
 ]);
 
+const LaneTaskAfterSchema = z.looseObject({ project: z.string(), task: z.string() });
+
 const LaneTaskSchema = z.looseObject({
   project: z.string(),
   project_name: z.string(),
   task: z.string(),
   state: z.enum(LANE_TASK_STATE),
   progress: LaneTaskProgressSchema,
+  after: z.array(LaneTaskAfterSchema),
   title: z.string().nullable().exactOptional(),
   url: z.string().nullable().exactOptional(),
 });
@@ -178,12 +261,28 @@ const PhaseSchema = z.looseObject({
   tasks: z.array(LaneTaskSchema),
 });
 
+const DECISION_LEVEL = { lane: "lane", phase: "phase", task: "task" } as const;
+
+const LaneDecisionSchema = z.looseObject({
+  at: z.iso.datetime({ offset: true }),
+  text: z.string(),
+  level: z.enum(DECISION_LEVEL),
+  phase: z.number().nullable().exactOptional(),
+  project: z.string().nullable().exactOptional(),
+  task: z.string().nullable().exactOptional(),
+});
+
+export type LaneDecision = z.infer<typeof LaneDecisionSchema>;
+
 export const LaneSchema = z.looseObject({
   organization: z.string(),
   id: z.string(),
   goal: z.string(),
   opened_at: z.iso.datetime({ offset: true }),
+  closed_at: z.iso.datetime({ offset: true }).nullable().exactOptional(),
+  close_reason: z.string().nullable().exactOptional(),
   phases: z.array(PhaseSchema),
+  decisions: z.array(LaneDecisionSchema),
 });
 
 export type Lane = z.infer<typeof LaneSchema>;
@@ -199,12 +298,27 @@ const LaneSummarySchema = z.looseObject({
   goal: z.string(),
   opened_at: z.iso.datetime({ offset: true }),
   last_event_at: z.iso.datetime({ offset: true }),
+  closed_at: z.iso.datetime({ offset: true }).nullable().exactOptional(),
+  close_reason: z.string().nullable().exactOptional(),
   phases: z.array(PhaseSummarySchema),
 });
 
 export const LaneSummariesSchema = z.array(LaneSummarySchema);
 
 export type LaneSummary = z.infer<typeof LaneSummarySchema>;
+
+export function openLanes(summaries: LaneSummary[]): LaneSummary[] {
+  return summaries.filter((summary) => !isClosed(summary));
+}
+
+function isClosed(lane: { closed_at?: string | null }): boolean {
+  return lane.closed_at !== undefined && lane.closed_at !== null;
+}
+
+export function assertLaneOpen(lane: Lane): void {
+  if (!isClosed(lane)) return;
+  throw laneClosedError({ lane: lane.id, reason: lane.close_reason ?? "" });
+}
 
 export type LaneTask = z.infer<typeof LaneTaskSchema>;
 
@@ -224,6 +338,28 @@ export function openPhase(lane: Lane, phase: number): Phase {
   if (found === undefined) throw noPhaseError(lane.id, phase);
   if (found.state === PHASE_STATE.finished) throw phaseFinishedError(lane.id, phase);
   return found;
+}
+
+export interface TaskRef {
+  project: ProjectId;
+  task: TaskId;
+}
+
+export interface WaitedTask {
+  projectName: string;
+  task: string;
+}
+
+export function findWaitedTask(lane: Lane, ref: TaskRef): WaitedTask | null {
+  const tasks = lane.phases.flatMap((phase) => phase.tasks);
+  const waiting = tasks.find((one) => one.project === ref.project && one.task === ref.task);
+  if (waiting === undefined) return null;
+  const open = waiting.after.flatMap((after) => {
+    const found = tasks.find((one) => one.project === after.project && one.task === after.task);
+    return found === undefined || found.state === LANE_TASK_STATE.closed ? [] : [found];
+  });
+  const first = open[0];
+  return first === undefined ? null : { projectName: first.project_name, task: first.task };
 }
 
 export function laneProjects(lane: Lane, projects: TenportProject[]): TenportProject[] {
@@ -275,6 +411,7 @@ function eventsAfterLastHandoff(events: StoredLaneEvent[]): StoredLaneEvent[] {
 }
 
 export function endedSessionHandoff(events: StoredLaneEvent[]): Handoff | null {
+  if (events.some((event) => event.type === LANE_EVENT.laneClosed)) return null;
   const missed = eventsAfterLastHandoff(events);
   if (missed.length === 0) return null;
   const lines = missed.map((event) => `- ${eventText(event)}`);

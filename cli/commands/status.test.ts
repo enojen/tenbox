@@ -49,7 +49,10 @@ test("status prints the step, the gaps and the open card that Tenport answers fo
   });
   expect(run.json.context).toContain("- b (no proof yet)");
   expect(run.json.context).toContain("Open card 019a0000-0000-7000-8000-00000000ca7d: Which one?");
-  const [asked] = project.tenport.requests().filter((sent) => sent.path === "/tasks/T-1/state");
+  const stateQueries = project.tenport
+    .requests()
+    .filter((sent) => sent.path === "/tasks/T-1/state");
+  const asked = stateQueries.at(-1);
   const query = new URLSearchParams(asked?.query);
   expect(Object.fromEntries(query)).toMatchObject({ head, clean: "true", full_checks: "false" });
 });
@@ -62,6 +65,14 @@ test("status prints the events of the task as Tenport gives them, with the base 
     { type: "task.started", base: "main" },
     { type: "note.added", text: "n" },
   ]);
+});
+
+test("status prints the Try record as a try.written event, which the reviewer reads", async () => {
+  await tenbox(["try", "write", "T-1", "--none", "--reason", "no HTTP change"], taskWorktree);
+  const run = await tenbox(["status", "T-1"], taskWorktree);
+  expect(run.json.events).toContainEqual(
+    expect.objectContaining({ type: "try.written", none: true, reason: "no HTTP change" }),
+  );
 });
 
 test("status without an id is a usage error", async () => {

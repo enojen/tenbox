@@ -23,7 +23,7 @@ on a failure `code` and `error`. Human text goes to stderr.
 `tenbox start <id>` and `tenbox next <id>` start you in the task worktree as the agent
 `tenbox:worker`, with the prompt `/tenbox:tenbox <id>`. The task id is `$ARGUMENTS`. The
 `SessionStart` hook gives you the task, its title and description from Tenport, and the
-folded state of the task's events: the intent, each behaviour proved or not, the decisions,
+task state that Tenport folds from the task's events: the intent, each behaviour proved or not, the decisions,
 the last check, the last note, the Try record, the reviews, and the next step. Go on from the
 next step; do not do again what the events already show.
 
@@ -50,16 +50,7 @@ Else work in this order:
    `tenbox record decision <id> --text T`.
 4. **Fast checks.** Commit often. Run `tenbox check <id>` in one Bash call with
    `timeout: 600000` and fix what fails, until `ok` is true at the last commit.
-5. **Review.** Call the subagent `tenbox:reviewer` and wait for its result. Its prompt: the
-   task id. Fix each item that is a real bug or a missing or fake proof, with its proof as
-   in step 2, and run the fast checks again. Then call the reviewer once more, with the
-   items of the first review and the commit before your fixes in the prompt, so that it
-   reads only the fix commits. Never call it a third time before the next gate: after a
-   `gate.passed` the count starts again. When HEAD is the commit of the last review (a red
-   full check with no change), do not call it: the gate counts that review. New words and
-   findings are not items: do not fix them; they go into the PR. A hook writes
-   `review.finished` from the reviewer's answer: do not write it yourself.
-6. **Try.** When the task changes behaviour that the running project shows over HTTP, write the
+5. **Try.** When the task changes behaviour that the running project shows over HTTP, write the
    scenarios, one sentence each, in plain words: `tenbox try write <id> --scenario S...`. A
    scenario names the call, the answer it expects and, when the task changes them, the rows or
    the schema it expects in the database and the side effects it expects; the try agent
@@ -71,7 +62,21 @@ Else work in this order:
    CLI of the task worktree, and `git`, in a new local repo made with `git init`, against the
    running service, and checks the output, the exit code, the local files and the records of the
    sidecar. Else:
-   `tenbox try write <id> --none --reason R`. Never both.
+   `tenbox try write <id> --none --reason R`; it is refused with `try-needed` when the manifest has `try.code` and the task changes a file that matches it: then write scenarios. Never both.
+   After a failed Try, go on in one of two ways: fix the code (a new commit, then `tenbox done <id>`),
+   or fix the scenarios (`tenbox try write <id> --scenario S...`, then `tenbox next <id>` runs a
+   new Try on the same sha).
+6. **Review.** Call the subagent `tenbox:reviewer` and wait for its result. Its prompt: the
+   task id. Fix each item that is a real bug or a missing or fake proof, with its proof as
+   in step 2, and run the fast checks again. Then call the reviewer once more, with the
+   items of the first review and the commit before your fixes in the prompt, so that it
+   reads only the fix commits. Never call it a third time before the next gate: after a
+   `gate.passed` the count starts again. When HEAD is the commit of the last review (a red
+   full check with no change), do not call it: the gate counts that review. New words and
+   findings are not items: do not fix them; they go into the PR. A hook writes
+   `review.finished` from the reviewer's answer: do not write it yourself.
+   When a review item changes the Try record, write it again with `tenbox try write` before
+   the gate.
 7. **Note.** `tenbox record note <id> --text T`: what is done, what is left open, and what
    the user should read first.
 8. **The gate.** Commit everything, then `tenbox done <id>`. When it refuses with

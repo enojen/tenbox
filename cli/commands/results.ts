@@ -238,6 +238,13 @@ export interface LaneOpenResult {
   lane_dir: string;
 }
 
+export interface LaneCloseResult {
+  ok: true;
+  organization: string;
+  lane: string;
+  reason: string;
+}
+
 export interface LaneListResult {
   ok: true;
   organization: string;
@@ -266,6 +273,14 @@ export interface LaneShowResult extends Omit<FoldedLane, "id"> {
   lane: string;
 }
 
+export interface LaneDecisionResult {
+  ok: true;
+  organization: string;
+  lane: string;
+  text: string;
+  phase?: number;
+}
+
 export interface PhasePlanResult {
   ok: true;
   lane: string;
@@ -287,6 +302,16 @@ export interface TaskAddResult {
   project: string;
   lane: string;
   phase: number;
+}
+
+export interface TaskAfterResult {
+  ok: true;
+  task: string;
+  project: string;
+  lane: string;
+  on_project: string;
+  on_task: string;
+  removed: boolean;
 }
 
 export interface TaskNewResult extends TaskAddResult {

@@ -13,7 +13,7 @@ import {
   type TryFailure,
 } from "./events.ts";
 import type { LaneId, TaskId } from "./ids.ts";
-import type { FoldedLane, Handoff, LaneTask, Phase } from "./lanes.ts";
+import type { FoldedLane, Handoff, LaneDecision, LaneTask, Phase } from "./lanes.ts";
 import { fillNameTemplate, type Names } from "./manifests.ts";
 import { jsons } from "./utils.ts";
 
@@ -28,6 +28,7 @@ export const WORKER_PROMPT_COMMAND = "/tenbox:tenbox";
 export const LANE_PROMPT_COMMAND = "/tenbox:lane";
 
 const LANE_SESSION_PREFIX = "lane-";
+const DATE_LENGTH = "2026-12-13".length;
 
 export function laneSessionName(lane: LaneId): string {
   return `${LANE_SESSION_PREFIX}${lane}`;
@@ -290,7 +291,7 @@ interface FailedTry {
 function failedTryStep(failedTry: FailedTry): string {
   const { task, failure } = failedTry;
   if ("errors" in failure)
-    return `fix the errors of the Try run first, then pass the gate again: ${failure.errors.join("; ")}`;
+    return `the Try run failed: ${failure.errors.join("; ")}. Fix the code: commit, then pass the gate again with tenbox done ${task}. Or fix the scenarios: tenbox try write ${task} --scenario S..., then tenbox next ${task} runs a new Try on the same sha`;
   return `the project runtime could not start (${failure.reason}): fix it when the cause is in the project, for example compose.yaml, then pass the gate again; else ask the user: tenbox ask ${task} --question Q, for example when Docker is not running`;
 }
 
@@ -317,10 +318,28 @@ function gapStep(context: TaskContext, gap: GateGap): string {
 export function laneSessionContext(lane: FoldedLane): string {
   return [
     `Tenbox lane ${lane.id}: ${lane.goal}`,
+    ...closedLines(lane),
     ...handoffLines(lane.handoff),
     "Phases:",
     ...lane.phases.flatMap(phaseLines),
+    ...decisionLines(lane.decisions),
   ].join("\n");
+}
+
+function closedLines(lane: FoldedLane): string[] {
+  if (lane.closed_at === undefined || lane.closed_at === null) return [];
+  return [`Closed on ${lane.closed_at.slice(0, DATE_LENGTH)}: ${lane.close_reason ?? ""}`];
+}
+
+function decisionLevel(decision: LaneDecision): string {
+  if (decision.level === "phase") return `phase ${decision.phase}`;
+  if (decision.level === "task") return `task ${decision.task}`;
+  return decision.level;
+}
+
+function decisionLines(decisions: LaneDecision[]): string[] {
+  if (decisions.length === 0) return [];
+  return ["Decisions:", ...decisions.map((one) => `- ${decisionLevel(one)}: ${one.text}`)];
 }
 
 export function laneUnreadContext(lane: LaneId, reason: string): string {
@@ -343,12 +362,44 @@ function taskLine(task: LaneTask): string {
   return task.title ? `${line}: ${task.title}` : line;
 }
 
+const TREE_INDENT = "  ";
+
+function waitsFor(task: LaneTask, waited: LaneTask): boolean {
+  return task.after.some((after) => after.project === waited.project && after.task === waited.task);
+}
+
+function taskTreeLines(tasks: LaneTask[]): string[] {
+  const roots = tasks.filter((task) => !tasks.some((other) => waitsFor(task, other)));
+  return roots.flatMap((root) => taskBranchLines({ tasks, task: root, depth: 0 }));
+}
+
+interface TaskBranch {
+  tasks: LaneTask[];
+  task: LaneTask;
+  depth: number;
+}
+
+function taskBranchLines(branch: TaskBranch): string[] {
+  const { tasks, task, depth } = branch;
+  const waiting = tasks.filter((other) => waitsFor(other, task));
+  return [
+    `   ${TREE_INDENT.repeat(depth)}- ${taskLine(task)}`,
+    ...waiting.flatMap((other) => taskBranchLines({ tasks, task: other, depth: depth + 1 })),
+  ];
+}
+
+function taskLines(tasks: LaneTask[]): string[] {
+  if (tasks.length === 0) return ["   Tasks: none"];
+  if (tasks.every((task) => task.after.length === 0))
+    return [`   Tasks: ${tasks.map(taskLine).join(", ")}`];
+  return ["   Tasks:", ...taskTreeLines(tasks)];
+}
+
 function phaseLines(phase: Phase): string[] {
   const evidence = phase.evidence === null ? "" : ` Evidence: ${phase.evidence}`;
   const skipped = phase.skip_reason ? ` Skipped: ${phase.skip_reason}` : "";
-  const tasks = phase.tasks.map(taskLine);
   return [
     `${phase.phase}. ${phase.name} (${phase.state}): done when ${phase.done_when}${evidence}${skipped}`,
-    `   Tasks: ${tasks.length === 0 ? "none" : tasks.join(", ")}`,
+    ...taskLines(phase.tasks),
   ];
 }

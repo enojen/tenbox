@@ -3,10 +3,10 @@ import path from "node:path";
 import { tenbox } from "../test/cli.ts";
 import { writeTaskEvent } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
+import { foldedCardsOf } from "../test/tenport.ts";
 
 const USAGE_EXIT = 2;
 const FAILURE_EXIT = 1;
-const FAST_POLL = { TENBOX_CARD_POLL_MS: "20" };
 const CARD_WAIT_MS = 10;
 
 let project: TempProject;
@@ -16,6 +16,7 @@ beforeEach(async () => {
   project = await makeTempProject({ "tenbox.yaml": "project: demo\n" });
   await tenbox(["start", "T-1", "--no-claude", "--no-setup"], project.mainDir);
   taskWorktree = path.join(project.wtRoot, "demo", "T-1");
+  project.tenport.setFoldedTask(foldedCardsOf);
 });
 
 afterEach(async () => {
@@ -33,7 +34,6 @@ test("ask opens a card and prints the answer once a card.answered for its card a
   const asking = tenbox(
     ["ask", "T-1", "--question", "Which one?", "--option", "a", "--option", "b"],
     taskWorktree,
-    FAST_POLL,
   );
   const card = await waitForOpenedCard();
   writeTaskEvent(project.tenport, {
@@ -62,7 +62,6 @@ test("ask with a short timeout writes card.expired, no note, and fails with card
   const ask = await tenbox(
     ["ask", "T-1", "--question", "Which one?", "--timeout", "1"],
     taskWorktree,
-    FAST_POLL,
   );
 
   expect(ask.exitCode).toBe(FAILURE_EXIT);
@@ -75,11 +74,7 @@ test("ask with a short timeout writes card.expired, no note, and fails with card
 });
 
 test("an expired card stays the open card: answer answers it", async () => {
-  await tenbox(
-    ["ask", "T-1", "--question", "Which one?", "--timeout", "1"],
-    taskWorktree,
-    FAST_POLL,
-  );
+  await tenbox(["ask", "T-1", "--question", "Which one?", "--timeout", "1"], taskWorktree);
   const afterAsk = project.tenport.storedEvents;
   const card = afterAsk.find((event) => event.type === "card.opened")?.id;
 
@@ -88,6 +83,43 @@ test("an expired card stays the open card: answer answers it", async () => {
   const afterAnswer = project.tenport.storedEvents;
   const answered = afterAnswer.find((event) => event.type === "card.answered");
   expect(answered).toMatchObject({ card, answer: "a" });
+});
+
+test("ask waits for the answer on the event stream of the task, not in its task state", async () => {
+  project.tenport.requests().length = 0;
+
+  await tenbox(["ask", "T-1", "--question", "Which one?", "--timeout", "1"], taskWorktree);
+
+  const requests = project.tenport.requests();
+  const follows = requests.filter((request) => request.path === "/tasks/T-1/events");
+  expect(follows.map((request) => new URLSearchParams(request.query).get("follow"))).toEqual([
+    "true",
+  ]);
+  expect(requests.map((request) => request.path)).not.toContain("/tasks/T-1/state");
+});
+
+test("ask follows the stream again after the last event it read when the stream ends", async () => {
+  project.tenport.endStreams();
+  const asking = tenbox(["ask", "T-1", "--question", "Which one?"], taskWorktree);
+  const card = await waitForOpenedCard();
+  const position = project.tenport.storedEvents.length;
+  await Bun.sleep(CARD_WAIT_MS * 5);
+  writeTaskEvent(project.tenport, {
+    id: "019a0000-0000-7000-8000-00000000cccc",
+    type: "card.answered",
+    card,
+    answer: "a",
+  });
+
+  const ask = await asking;
+
+  expect(ask.json).toEqual({ ok: true, task: "T-1", card, answer: "a" });
+  const afters = project.tenport
+    .requests()
+    .filter((request) => request.path === "/tasks/T-1/events")
+    .map((request) => new URLSearchParams(request.query).get("after"));
+  expect(afters[0]).toBeNull();
+  expect(afters).toContain(String(position));
 });
 
 test("ask without a question is a usage error", async () => {

@@ -200,7 +200,7 @@ test("a report goes to the repositories Tenport knows", async () => {
   expect(known).toEqual([...REPORT_REPOSITORIES]);
 });
 
-const sentPullRequest: NewPullRequest = { ...task, description: "## Intent", ready: false };
+const sentPullRequest: NewPullRequest = { ...task, ready: false };
 
 test("every field of a pull request tenbox sends is one Tenport knows, and none it needs is missing", async () => {
   const api = await readApi();
