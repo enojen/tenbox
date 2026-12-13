@@ -123,11 +123,11 @@ interface TryScenarios {
   scenarios: string[];
 }
 
-type TryRecord = NoTry | TryScenarios;
+export type TryRecord = NoTry | TryScenarios;
 
 type TryWrittenBody = EventTask & TryRecord & { type: typeof TENPORT_EVENT.tryWritten };
 
-export interface TryRun {
+interface TryRun {
   sha: string;
   ok: boolean;
   errors: string[];
@@ -207,7 +207,7 @@ export interface NewWord {
   meaning: string;
 }
 
-export interface Finding {
+interface Finding {
   title: string;
   why: string;
   what: string;
@@ -989,9 +989,9 @@ function runtimeFailureOf(failed: FailedRuntime): RuntimeFailure {
   return { sha, reason };
 }
 
-export function tryScenarios(state: FoldedState): string[] {
-  const { tryRecord } = state;
-  return tryRecord !== null && "scenarios" in tryRecord ? tryRecord.scenarios : [];
+export function tryScenarios(state: TaskState): string[] {
+  const { try_record } = state;
+  return try_record !== null && "scenarios" in try_record ? try_record.scenarios : [];
 }
 
 export interface ScenarioOutcome {
@@ -1000,9 +1000,9 @@ export interface ScenarioOutcome {
   warnings: string[];
 }
 
-export function scenarioOutcome(state: FoldedState, sha: string): ScenarioOutcome {
+export function scenarioOutcome(state: TaskState, sha: string): ScenarioOutcome {
   const scenarios = tryScenarios(state);
-  const reports = state.scenarioReportsSinceGate.filter((report) => report.sha === sha);
+  const reports = state.scenario_reports_since_gate.filter((report) => report.sha === sha);
   const unreported: number[] = [];
   const errors: string[] = [];
   const warnings: string[] = [];
@@ -1172,7 +1172,9 @@ function tryFailureAtGate(state: FoldedState): TryFailure | null {
 const MAX_TRY_RUNS = 2;
 
 function needsTry(state: FoldedState, gateSha: string): boolean {
-  if (tryScenarios(state).length === 0) return false;
+  const { tryRecord } = state;
+  if (tryRecord === null || !("scenarios" in tryRecord)) return false;
+  if (tryRecord.scenarios.length === 0) return false;
   if (state.tryRuns.length >= MAX_TRY_RUNS) return false;
   return !state.tryRunsSinceGate.some((run) => run.sha === gateSha);
 }
@@ -1213,6 +1215,12 @@ const TryFailureSchema = z.union([
 
 export type TryFailure = z.infer<typeof TryFailureSchema>;
 
+const TryRunSchema = z.looseObject({
+  sha: z.string(),
+  ok: z.boolean(),
+  errors: z.array(z.string()),
+});
+
 const TaskStateSchema = z.looseObject({
   intent: z
     .looseObject({
@@ -1230,9 +1238,19 @@ const TaskStateSchema = z.looseObject({
       z.object({ none: z.boolean(), reason: z.string() }),
     ])
     .nullable(),
-  try_runs: z.array(
-    z.looseObject({ sha: z.string(), ok: z.boolean(), errors: z.array(z.string()) }),
+  try_runs: z.array(TryRunSchema),
+  try_runs_since_gate: z.array(TryRunSchema),
+  scenario_reports_since_gate: z.array(
+    z.looseObject({
+      sha: z.string(),
+      scenario: z.number(),
+      ok: z.boolean(),
+      errors: z.array(z.string()),
+      warnings: z.array(z.string()).exactOptional(),
+    }),
   ),
+  try_record_times_since_gate: z.array(z.string()),
+  recorded_scenarios_since_gate: z.array(z.number()),
   runtime_failures: z.array(RuntimeFailureSchema),
   reviews: z.array(
     z.looseObject({

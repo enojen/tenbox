@@ -6,9 +6,8 @@ import {
 import { usageError } from "../../domain/errors/usage.ts";
 import {
   type EventTask,
-  type FoldedState,
-  foldEvents,
   scenarioOutcome,
+  type TaskState,
   type TenportEventBody,
   tryCallMade,
   tryDbQueried,
@@ -33,7 +32,7 @@ import {
 import { events } from "../application/events.ts";
 import { type TryTarget, tries } from "../application/tries.ts";
 import { git } from "../infra/git.ts";
-import { startStepOfTask } from "./next.ts";
+import { getFoldedTask, startStepOfTask } from "./next.ts";
 import { getWorktreeTask, saveRecord, type WorktreeTask } from "./record.ts";
 import type {
   NextResult,
@@ -67,15 +66,14 @@ export function writeScenarios(input: ScenariosInput): Promise<RecordResult> {
 }
 
 interface GatedTask extends WorktreeTask {
-  state: FoldedState;
+  state: TaskState;
   target: TryTarget;
 }
 
 async function getGatedTask(id: TaskId): Promise<GatedTask> {
   const worktreeTask = await getWorktreeTask(id);
-  const { taskWorktree, task } = worktreeTask;
-  const logged = await events.list(task);
-  const state = foldEvents(logged);
+  const { taskWorktree } = worktreeTask;
+  const { state } = await getFoldedTask(worktreeTask);
   const sha = state.gates.at(-1);
   if (sha === undefined) {
     const head = await git.findCommit(taskWorktree, "HEAD");
@@ -102,7 +100,7 @@ interface TakenRecords {
 async function sendNewRecords(gated: GatedTask): Promise<TakenRecords> {
   const { task, target, state } = gated;
   const taken = await tries.takeRecords(target);
-  const fresh = newRecords(taken, state.tryRecordTimesSinceGate);
+  const fresh = newRecords(taken, state.try_record_times_since_gate);
   const logLines = await logLinesFor(target, taken);
   for (const record of fresh) {
     const body = recordEvent({ ...task, sha: target.sha, record, logLines });
@@ -175,7 +173,7 @@ export async function startScenario(input: ScenarioStartInput): Promise<Scenario
   return { ok: true, task: id, scenario };
 }
 
-function writtenScenarioText(state: FoldedState, scenario: number): string {
+function writtenScenarioText(state: TaskState, scenario: number): string {
   const scenarios = tryScenarios(state);
   const text = scenarios[scenario - 1];
   if (text === undefined)
@@ -183,8 +181,8 @@ function writtenScenarioText(state: FoldedState, scenario: number): string {
   return text;
 }
 
-function hasRecords(state: FoldedState, taken: SidecarRecord[], scenario: number): boolean {
-  if (state.recordedScenariosSinceGate.includes(scenario)) return true;
+function hasRecords(state: TaskState, taken: SidecarRecord[], scenario: number): boolean {
+  if (state.recorded_scenarios_since_gate.includes(scenario)) return true;
   return taken.some((record) => record.scenario === scenario);
 }
 
@@ -234,7 +232,7 @@ export async function finishTry(input: TryDoneInput): Promise<NextResult> {
   const { id, errors } = input;
   const gated = await getGatedTask(id);
   const { task, state, target } = gated;
-  const ran = state.tryRunsSinceGate.some((run) => run.sha === target.sha);
+  const ran = state.try_runs_since_gate.some((run) => run.sha === target.sha);
   if (!ran) {
     const outcome = scenarioOutcome(state, target.sha);
     if (outcome.unreported.length > 0) throw unreportedScenariosError(outcome.unreported);

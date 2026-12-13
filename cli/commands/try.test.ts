@@ -10,7 +10,7 @@ import { type FakeClaude, failureCodes, makeFakeClaude, tenbox } from "../test/c
 import { fakeDocker } from "../test/fakeTools.ts";
 import { writeTaskEvent } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
-import { foldedTaskOf } from "../test/tenport.ts";
+import { foldedTaskOf, foldedTryStateOf } from "../test/tenport.ts";
 
 let project: TempProject;
 let taskWorktree: string;
@@ -155,7 +155,7 @@ async function writeGatedState(): Promise<string> {
   const full = { id: FULL_ID, type: "check.finished", tier: "full", sha, ok: true, summary: "g" };
   writeTaskEvent(project.tenport, full);
   project.tenport.setFoldedTask((stored) =>
-    foldedTaskOf({ step: stepAfterTry(stored), sha, gaps: [], state: { gates: [sha] } }),
+    foldedTaskOf({ step: stepAfterTry(stored), sha, gaps: [], state: foldedTryStateOf(stored) }),
   );
   return sha;
 }
@@ -215,6 +215,47 @@ test("try show prints the scenarios and the address, also from a directory outsi
   } finally {
     await files.remove(outside);
   }
+});
+
+test("try show reads the scenarios and the gate from the task state of Tenport, not from its events", async () => {
+  await setup();
+  const sha = await git.run(["rev-parse", "HEAD"], taskWorktree);
+  project.tenport.setFoldedTask(
+    foldedTaskOf({ state: { gates: [sha], try_record: { scenarios: ["s1"] } } }),
+  );
+  fakeSidecar();
+  project.tenport.requests().length = 0;
+
+  const run = await tenbox(["try", "show", "T-1"], taskWorktree);
+
+  expect(run.json).toMatchObject({ ok: true, scenarios: ["s1"] });
+  const paths = project.tenport.requests().map((request) => request.path);
+  expect(paths).toContain("/tasks/T-1/state");
+  expect(paths).not.toContain("/tasks/T-1/events");
+});
+
+test("try done takes the scenario reports from the task state of Tenport", async () => {
+  await setup();
+  const sha = await git.run(["rev-parse", "HEAD"], taskWorktree);
+  const report = { sha, scenario: 1, ok: false, errors: ["GET /items gives 500"] };
+  project.tenport.setFoldedTask(
+    foldedTaskOf({
+      state: {
+        gates: [sha],
+        try_record: { scenarios: ["s1"] },
+        scenario_reports_since_gate: [report],
+      },
+    }),
+  );
+  fakeSidecar();
+  const claude = await makeFakeClaude(project.root);
+
+  await tenbox(["try", "done", "T-1"], taskWorktree, claude.env);
+
+  const finished = project.tenport.storedEvents.filter((event) => event.type === "try.finished");
+  expect(finished).toMatchObject([
+    { sha, ok: false, errors: ["scenario 1 (s1): GET /items gives 500"] },
+  ]);
 });
 
 test("try show and try done without a gate.passed are no-gate", async () => {
