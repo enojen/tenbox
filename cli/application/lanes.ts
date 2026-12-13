@@ -9,6 +9,8 @@ import {
 } from "../../domain/ids.ts";
 import {
   type AddedTask,
+  assertLaneOpen,
+  type ClosedLane,
   decisionMade,
   type EventLane,
   type EventPhase,
@@ -23,6 +25,7 @@ import {
   type LaneEventBody,
   type LaneSummary,
   laneCloneDir,
+  laneClosed,
   laneDir,
   laneOpened,
   laneProjects,
@@ -30,6 +33,7 @@ import {
   type MadeDecision,
   nextPhase,
   type OpenedLane,
+  openLanes,
   openPhase,
   type PlannedPhase,
   phaseFinished,
@@ -53,6 +57,7 @@ import { tenport } from "../infra/tenport.ts";
 
 export const lanes = {
   open,
+  close,
   get,
   list,
   ensureClones,
@@ -76,8 +81,18 @@ async function open(opened: OpenedLane): Promise<string> {
   return dir;
 }
 
-async function list(organization: string): Promise<LaneSummary[]> {
-  return await tenport.listLanes(organization);
+async function close(closed: ClosedLane): Promise<void> {
+  await send(laneClosed(closed));
+}
+
+interface LaneListing {
+  organization: string;
+  all: boolean;
+}
+
+async function list(listing: LaneListing): Promise<LaneSummary[]> {
+  const summaries = await tenport.listLanes(listing.organization);
+  return listing.all ? summaries : openLanes(summaries);
 }
 
 async function get(lane: EventLane): Promise<FoldedLane> {
@@ -95,6 +110,7 @@ interface LaneClones {
 
 async function ensureClones(lane: EventLane): Promise<LaneClones> {
   const [found, projects] = await Promise.all([tenport.getLane(lane), tenport.listProjects()]);
+  assertLaneOpen(found);
   const dir = laneDir(env().tenboxHome, lane);
   await files.mkdir(dir);
   const clones = await Promise.all(

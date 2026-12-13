@@ -28,3 +28,13 @@ export function noPhaseError(lane: string, phase: number): TenboxError {
 export function phaseFinishedError(lane: string, phase: number): TenboxError {
   return new TenboxError(`phase ${phase} of the lane ${lane} is finished`, "phase-finished");
 }
+
+export interface LaneClosure {
+  lane: string;
+  reason: string;
+}
+
+export function laneClosedError(closure: LaneClosure): TenboxError {
+  const { lane, reason } = closure;
+  return new TenboxError(`the lane ${lane} is closed: ${reason}`, "lane-closed");
+}

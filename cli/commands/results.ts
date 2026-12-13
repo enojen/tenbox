@@ -237,6 +237,13 @@ export interface LaneOpenResult {
   lane_dir: string;
 }
 
+export interface LaneCloseResult {
+  ok: true;
+  organization: string;
+  lane: string;
+  reason: string;
+}
+
 export interface LaneListResult {
   ok: true;
   organization: string;

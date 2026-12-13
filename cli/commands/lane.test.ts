@@ -994,3 +994,155 @@ describe("tenbox hook session-end in a lane dir", () => {
     expect(handoffEvents()).toHaveLength(1);
   });
 });
+
+describe("tenbox lane close", () => {
+  const closeLane = (...args: string[]) => tenbox(["lane", "close", LANE, ...args], cwd);
+
+  const skipPhaseOne = () => tenbox(["phase", "skip", LANE, "1", "--reason", "Not needed"], cwd);
+
+  const addTask = () =>
+    tenbox(
+      [
+        ...["task", "new", "--project", "demo", "--title", "t", "--description", "d"],
+        ...["--lane", LANE, "--phase", "1"],
+      ],
+      cwd,
+    );
+
+  const closedLane = async () => {
+    await openLane();
+    await planPhase("Events");
+    await addTask();
+    await skipPhaseOne();
+    await closeLane("--reason", "All the work is merged");
+  };
+
+  test("sends lane.closed with the organization, the lane and the reason", async () => {
+    await openLane();
+    const run = await closeLane("--reason", "All the work is merged");
+    expect(run.exitCode).toBe(0);
+    expect(run.json).toEqual({
+      ok: true,
+      organization: ORGANIZATION,
+      lane: LANE,
+      reason: "All the work is merged",
+    });
+    expect(tenport.lanes.events.at(-1)).toMatchObject({
+      type: "lane.closed",
+      organization: ORGANIZATION,
+      lane: LANE,
+      reason: "All the work is merged",
+    });
+  });
+
+  test("a refusal of Tenport is an http error with its reason, and the lane dir stays", async () => {
+    await openLane();
+    await planPhase("Events");
+    const run = await closeLane("--reason", "Done");
+    expect(run.exitCode).toBe(FAILURE_EXIT);
+    expect(run.json).toMatchObject({ ok: false, code: "http" });
+    expect(String(run.json.error)).toContain("a phase of the lane is planned or started");
+    const kept = await exists(laneDir);
+    expect(kept).toBe(true);
+  });
+
+  test("removes nothing on this computer: the lane dir and a file in it stay", async () => {
+    await openLane();
+    await files.write(path.join(laneDir, "notes.txt"), "x");
+    await closeLane("--reason", "Done");
+    const entries = await files.list(laneDir);
+    expect(entries).toEqual(["notes.txt"]);
+  });
+
+  test("without --reason it is a usage error and sends nothing", async () => {
+    await openLane();
+    const sent = tenport.events().length;
+    const run = await closeLane();
+    expect(run.exitCode).toBe(USAGE_EXIT);
+    expect(tenport.events()).toHaveLength(sent);
+  });
+
+  test("lane list leaves out a closed lane, and --all shows it with closed_at", async () => {
+    await closedLane();
+    await tenbox(["lane", "open", "second-lane", "--goal", "Second goal"], cwd);
+    const hidden = await tenbox(["lane", "list"], cwd);
+    const all = await tenbox(["lane", "list", "--all"], cwd);
+    expect(hidden.json).toMatchObject({ lanes: [{ lane: "second-lane" }] });
+    expect(hidden.json.lanes).toHaveLength(1);
+    expect(all.json.lanes).toHaveLength(2);
+    expect(all.json).toMatchObject({
+      lanes: [
+        { lane: LANE, closed_at: expect.any(String), close_reason: "All the work is merged" },
+        { lane: "second-lane", closed_at: null },
+      ],
+    });
+  });
+
+  test("lane show passes closed_at and close_reason through, and the SessionStart text says when and why", async () => {
+    await closedLane();
+    const run = await tenbox(["lane", "show", LANE], cwd);
+    const input = { session_id: "s-1", source: "startup", cwd: laneDir };
+    const output = await runSessionStartHook(JSON.stringify(input));
+    const context = output.hookSpecificOutput?.additionalContext ?? "";
+    const closedAt = String(run.json.closed_at);
+    expect(run.json).toMatchObject({ close_reason: "All the work is merged" });
+    expect(closedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    const goalLine = `Tenbox lane ${LANE}: Tenbox gets thin`;
+    const closedLine = `Closed on ${closedAt.slice(0, 10)}: All the work is merged`;
+    expect(context.split("\n").slice(0, 2)).toEqual([goalLine, closedLine]);
+  });
+
+  test("the SessionStart text of an open lane has no Closed line", async () => {
+    await openLane();
+    const input = { session_id: "s-1", source: "startup", cwd: laneDir };
+    const output = await runSessionStartHook(JSON.stringify(input));
+    expect(output.hookSpecificOutput?.additionalContext).not.toContain("Closed on");
+  });
+
+  test("the SessionEnd hook of a closed lane sends nothing", async () => {
+    await closedLane();
+    const sent = tenport.events().length;
+    const requests = tenport.requests().length;
+    const ended = await runSessionEndHook(
+      JSON.stringify({ session_id: "s-1", cwd: laneDir, reason: "other" }),
+    );
+    expect(ended).toEqual({});
+    expect(tenport.events()).toHaveLength(sent);
+    const newRequests = tenport.requests().slice(requests);
+    expect(newRequests.filter((one) => one.method === "POST")).toEqual([]);
+  });
+
+  describe("lane start", () => {
+    let claude: FakeClaude;
+    let savedPath: string | undefined;
+    let ghCalls: string[][];
+
+    beforeEach(async () => {
+      claude = await makeFakeClaude(project.root);
+      savedPath = process.env.PATH;
+      process.env.PATH = claude.env.PATH ?? "";
+      ghCalls = [];
+      fakeTool("gh", (args) => {
+        ghCalls.push(args);
+        return Promise.resolve({});
+      });
+    });
+
+    afterEach(() => {
+      process.env.PATH = savedPath ?? "";
+    });
+
+    test("refuses a closed lane with lane-closed before it clones or starts anything", async () => {
+      await closedLane();
+      const run = await tenbox(["lane", "start", LANE], cwd);
+      const calls = await claude.calls();
+      expect(run.exitCode).toBe(FAILURE_EXIT);
+      expect(run.json).toMatchObject({ ok: false, code: "lane-closed" });
+      expect(String(run.json.error)).toContain("All the work is merged");
+      expect(ghCalls).toEqual([]);
+      expect(calls).toEqual([]);
+      const entries = await files.list(laneDir);
+      expect(entries).toEqual([]);
+    });
+  });
+});
