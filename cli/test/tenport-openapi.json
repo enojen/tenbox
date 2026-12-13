@@ -171,6 +171,7 @@
       },
       "CardAnswered": {
         "additionalProperties": {},
+        "description": "The answer to a card. `card` is the `id` of the `card.opened` event that it answers, and `answer` is the answer.",
         "properties": {
           "project": {
             "type": "string"
@@ -195,6 +196,7 @@
       },
       "CardExpired": {
         "additionalProperties": {},
+        "description": "The end of the wait for the answer to a card, with no answer. `card` is the `id` of the `card.opened` event, and `seconds` is how long the worker waited.",
         "properties": {
           "project": {
             "type": "string"
@@ -219,6 +221,7 @@
       },
       "CardOpened": {
         "additionalProperties": {},
+        "description": "A question of the worker. It has `question` and `options`, and no `card` field of its own: the card is known by the `id` of this event, which `card.answered` and `card.expired` name in their `card` field.",
         "properties": {
           "project": {
             "type": "string"
@@ -389,6 +392,14 @@
         ],
         "type": "object"
       },
+      "DecisionLevel": {
+        "enum": [
+          "lane",
+          "phase",
+          "task"
+        ],
+        "type": "string"
+      },
       "DecisionMade": {
         "additionalProperties": {},
         "properties": {
@@ -412,6 +423,14 @@
           "task"
         ],
         "type": "object"
+      },
+      "DecisionSource": {
+        "enum": [
+          "lane.decision_made",
+          "decision.made",
+          "card.answered"
+        ],
+        "type": "string"
       },
       "DeletedTask": {
         "properties": {
@@ -724,6 +743,13 @@
       },
       "Lane": {
         "properties": {
+          "decisions": {
+            "description": "The decisions of the lane, its phases and its tasks in time order, from lane.decision_made, decision.made of a task of the lane and card.answered of a task of the lane",
+            "items": {
+              "$ref": "#/components/schemas/LaneDecision"
+            },
+            "type": "array"
+          },
           "goal": {
             "type": "string"
           },
@@ -751,7 +777,57 @@
           "id",
           "goal",
           "opened_at",
-          "phases"
+          "phases",
+          "decisions"
+        ],
+        "type": "object"
+      },
+      "LaneDecision": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "level": {
+            "$ref": "#/components/schemas/DecisionLevel"
+          },
+          "phase": {
+            "description": "The phase of a decision of level phase; none otherwise",
+            "example": 1,
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "project": {
+            "description": "The project of a decision of level task; none otherwise",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "$ref": "#/components/schemas/DecisionSource"
+          },
+          "task": {
+            "description": "The task of a decision of level task; none otherwise",
+            "example": "TEN-301",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "description": "The decision; for an answered card, `Question: ` and the question, a new line, `Answer: ` and the answer",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "text",
+          "level",
+          "source"
         ],
         "type": "object"
       },
@@ -765,6 +841,15 @@
           "organization": {
             "example": "o-k3x9qa",
             "type": "string"
+          },
+          "phase": {
+            "description": "The phase the decision is about; none for a decision of the whole lane",
+            "example": 1,
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "required": [
@@ -7170,6 +7255,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "follow",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -7184,10 +7277,10 @@
                 }
               }
             },
-            "description": "The events of the task in the order Tenport stored them: by position, 1, 2, 3 within the task. `after` takes a position and gives only the events stored after it. A Link header with rel=\"next\" gives the next page",
+            "description": "The events of the task in the order Tenport stored them: by position, 1, 2, 3 within the task. `after` takes a position and gives only the events stored after it. A Link header with rel=\"next\" gives the next page. With follow=true the answer is text/event-stream and stays open: each event of the task, the stored ones after `after` and then each new one, is an SSE event with the position as its id and the event as its data; a comment comes every 15 seconds while no event does",
             "headers": {
               "Link": {
-                "description": "The next page, when there is one",
+                "description": "The next page, when there is one; not with follow=true",
                 "schema": {
                   "type": "string"
                 }
@@ -7218,7 +7311,24 @@
             "description": "The user is not a member of the project, or a run token reads the events of another task or project"
           },
           "429": {
-            "$ref": "#/components/responses/TooManyRequests"
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The user sent too many requests (code too-many-requests), or with follow=true follows as many event lists as there may be (code too-many-event-streams)",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again",
+                "schema": {
+                  "format": "int32",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "503": {
             "$ref": "#/components/responses/Unavailable"
