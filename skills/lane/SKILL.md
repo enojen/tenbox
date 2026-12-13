@@ -34,6 +34,10 @@ questions. Ask the open questions before you work on what depends on them.
   --phase N`, with P the project name in Tenport. For a task that exists already, add it:
   `tenbox task add <id> --project P --lane $ARGUMENTS --phase N`. Write the title and the description so that
   a worker who knows nothing of this session can build the task.
+- When a task needs another task of the phase first, write the order with
+  `tenbox task after <id> --project P --on <project>/<task> --lane $ARGUMENTS`, never only in
+  the description; `--remove` takes the order away. `tenbox start` refuses a task that waits for a
+  task that is not closed, and the lane context shows the order as a tree.
 - A task is built in its task worktree. Ask the user who builds it: a worker session
   (`tenbox start <id>`, run in the lane clone of its project), or the user with you. Follow a
   task with `tenbox status <id>`. After the user merges its PR,

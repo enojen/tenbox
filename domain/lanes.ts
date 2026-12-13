@@ -11,6 +11,8 @@ const LANE_EVENT = {
   phaseFinished: "lane.phase_finished",
   phaseSkipped: "lane.phase_skipped",
   taskAdded: "lane.task_added",
+  taskAfterAdded: "lane.task_after_added",
+  taskAfterRemoved: "lane.task_after_removed",
   handoffWritten: "lane.handoff_written",
 } as const;
 
@@ -54,6 +56,21 @@ interface TaskAddedBody extends EventPhase {
   task: TaskId;
 }
 
+export interface TaskOrder extends EventLane {
+  project: ProjectId;
+  task: TaskId;
+  on_project: ProjectId;
+  on_task: TaskId;
+}
+
+interface TaskAfterAddedBody extends TaskOrder {
+  type: typeof LANE_EVENT.taskAfterAdded;
+}
+
+interface TaskAfterRemovedBody extends TaskOrder {
+  type: typeof LANE_EVENT.taskAfterRemoved;
+}
+
 const HandoffSchema = z.object({
   summary: z.string(),
   next: z.string(),
@@ -74,6 +91,8 @@ export type LaneEventBody =
   | PhaseFinishedBody
   | PhaseSkippedBody
   | TaskAddedBody
+  | TaskAfterAddedBody
+  | TaskAfterRemovedBody
   | HandoffWrittenBody;
 
 export type LaneEvent = LaneEventBody & { id: string; at: string };
@@ -120,6 +139,32 @@ export function taskAdded(added: AddedTask): LaneEventBody {
   return { type: LANE_EVENT.taskAdded, organization, lane, phase, project, task };
 }
 
+export function taskAfterAdded(order: TaskOrder): LaneEventBody {
+  const { organization, lane, project, task, on_project, on_task } = order;
+  return {
+    type: LANE_EVENT.taskAfterAdded,
+    organization,
+    lane,
+    project,
+    task,
+    on_project,
+    on_task,
+  };
+}
+
+export function taskAfterRemoved(order: TaskOrder): LaneEventBody {
+  const { organization, lane, project, task, on_project, on_task } = order;
+  return {
+    type: LANE_EVENT.taskAfterRemoved,
+    organization,
+    lane,
+    project,
+    task,
+    on_project,
+    on_task,
+  };
+}
+
 export function handoffWritten(written: WrittenHandoff): LaneEventBody {
   const { organization, lane, summary, next, traps, open_questions } = written;
   return {
@@ -158,12 +203,15 @@ const LaneTaskProgressSchema = z.enum([
   "closed",
 ]);
 
+const LaneTaskAfterSchema = z.looseObject({ project: z.string(), task: z.string() });
+
 const LaneTaskSchema = z.looseObject({
   project: z.string(),
   project_name: z.string(),
   task: z.string(),
   state: z.enum(LANE_TASK_STATE),
   progress: LaneTaskProgressSchema,
+  after: z.array(LaneTaskAfterSchema),
   title: z.string().nullable().exactOptional(),
   url: z.string().nullable().exactOptional(),
 });
@@ -224,6 +272,28 @@ export function openPhase(lane: Lane, phase: number): Phase {
   if (found === undefined) throw noPhaseError(lane.id, phase);
   if (found.state === PHASE_STATE.finished) throw phaseFinishedError(lane.id, phase);
   return found;
+}
+
+export interface TaskRef {
+  project: ProjectId;
+  task: TaskId;
+}
+
+export interface WaitedTask {
+  projectName: string;
+  task: string;
+}
+
+export function findWaitedTask(lane: Lane, ref: TaskRef): WaitedTask | null {
+  const tasks = lane.phases.flatMap((phase) => phase.tasks);
+  const waiting = tasks.find((one) => one.project === ref.project && one.task === ref.task);
+  if (waiting === undefined) return null;
+  const open = waiting.after.flatMap((after) => {
+    const found = tasks.find((one) => one.project === after.project && one.task === after.task);
+    return found === undefined || found.state === LANE_TASK_STATE.closed ? [] : [found];
+  });
+  const first = open[0];
+  return first === undefined ? null : { projectName: first.project_name, task: first.task };
 }
 
 export function laneProjects(lane: Lane, projects: TenportProject[]): TenportProject[] {

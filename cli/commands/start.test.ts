@@ -467,3 +467,61 @@ test("an origin that cannot be reached is one stderr line and the start goes on"
     logged.mockRestore();
   }
 });
+
+function putLaneOrder(waitedState: string): void {
+  const task = (id: string, after: { project: string; task: string }[], state: string) => ({
+    project: PROJECT_ID,
+    project_name: "demo",
+    task: id,
+    state,
+    progress: state === "started" ? "working" : state,
+    after,
+    title: null,
+    url: null,
+  });
+  project.tenport.lanes.lanes.push({
+    organization: "o-k3x9qa",
+    id: "thin-tenbox",
+    goal: "g",
+    opened_at: "2026-12-08T09:00:00Z",
+    phases: [
+      {
+        phase: 1,
+        name: "p",
+        done_when: "d",
+        state: "started",
+        evidence: null,
+        tasks: [
+          task("T-0", [], waitedState),
+          task("T-1", [{ project: PROJECT_ID, task: "T-0" }], "not_started"),
+        ],
+      },
+    ],
+  });
+}
+
+test("a task that waits for a task that is not closed is refused, and no worktree is made", async () => {
+  await setup(ID_MANIFEST);
+  putLaneOrder("started");
+  await expect(startTask(input())).rejects.toMatchObject({
+    code: "task-waiting",
+    message: "task T-1 waits for demo/T-0, which is not closed",
+  });
+  const made = await files.isDir(taskWorktree);
+  expect(made).toBe(false);
+  expect(project.tenport.storedEvents).toEqual([]);
+});
+
+test("--force starts a task that waits", async () => {
+  await setup(ID_MANIFEST);
+  putLaneOrder("started");
+  const r = await startTask(input({ force: true }));
+  expect(r).toMatchObject({ created: true, worktree: taskWorktree });
+});
+
+test("a task whose waited task is closed starts", async () => {
+  await setup(ID_MANIFEST);
+  putLaneOrder("closed");
+  const r = await startTask(input());
+  expect(r).toMatchObject({ created: true });
+});
