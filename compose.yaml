@@ -1,6 +1,6 @@
 services:
   tenport:
-    image: ghcr.io/enojen/tenport-try@sha256:4b73766a9ff0ef89e174b130a1d453a113d916664958ef1bfda1340a4876fdbf
+    image: ghcr.io/enojen/tenport-try:2c815271442f00707f10407eeb542ae4f38543d5@sha256:0b17506f050300a86ac1bdb4cd94e5bd9d4d7efce392996ed9e50d630f6412dd
     ports:
       - "18080:8080"
     environment:

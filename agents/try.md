@@ -40,6 +40,8 @@ the record.
   `TENPORT_URL` set to the sidecar proxy address and `TENPORT_TOKEN` set to the try token that
   the scenario or the Try guide names). You may run `git` and that CLI in that directory, besides
   `curl` and `jq`. Check the output, the exit code and the local files of each command.
+  Write no file outside your own directory: no `/tmp`, no `~/wt`. Set `TENBOX_WT_ROOT` and
+  `TENBOX_HOME` to directories inside it, as the Try guide says.
 - **The side effects**: when `/openapi.json` names paths only for Try (such as `/try/...`), use
   them to see what the project did outside itself.
 
