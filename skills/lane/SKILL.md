@@ -2,7 +2,7 @@
 name: lane
 description: Lead one Tenbox lane, a long piece of work in phases and tasks, from its lane session. Use when a session starts with /tenbox:lane <lane>, or when the user asks where a lane stands, to plan its phases or to add its tasks.
 argument-hint: <lane>
-allowed-tools: Bash(tenbox help *) Bash(tenbox lane show *) Bash(tenbox lane list *) Bash(tenbox lane decision *)
+allowed-tools: Bash(tenbox help *) Bash(tenbox lane show *) Bash(tenbox lane list *) Bash(tenbox lane decision *) Bash(tenbox lane close *) Bash(tenbox handoff *)
 ---
 
 # The lane session
@@ -54,7 +54,13 @@ questions. Ask the open questions before you work on what depends on them.
   task worktree the same is `tenbox record decision <id> --text T`. Read the decisions of the
   lane before you ask the user again.
 
-- When the user asks which lanes there are, run `tenbox lane list`. It prints every lane of the
+- When every phase of the lane is finished or skipped, ask the user whether to close the lane.
+  Tenport refuses every event of a closed lane, a handoff too. So when the user says yes, first
+  write the last handoff (`tenbox handoff`, see `/tenbox:handoff`), then run
+  `tenbox lane close $ARGUMENTS --reason R`, with the reason in plain words. It removes nothing on
+  this computer. `tenbox lane start` refuses a closed lane.
+- When the user asks which lanes there are, run `tenbox lane list`. It leaves out the closed
+  lanes; `tenbox lane list --all` shows them with their `closed_at`. It prints every lane of the
   organization with its goal, the time of its last event and its phases; the folders of the
   lane dir show only the lanes started on this computer.
 

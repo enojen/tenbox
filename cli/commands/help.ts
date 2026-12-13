@@ -245,24 +245,36 @@ show <lane>     reads GET /lanes/<lane> and the lane events; with --text it prin
                 its tasks as a tree, a task under the tasks it waits for
 decision <lane> sends lane.decision_made { text, phase }: a decision of the user about the lane,
                 or about one phase with --phase; Tenport refuses a phase that is not planned
-list            reads GET /lanes: every lane of the organization, with no lane argument
+close <lane>    sends lane.closed { organization, lane, reason }: the work of the lane is over;
+                Tenport refuses it while a phase is planned or started, and the error holds
+                its reason; it removes nothing on this computer (the lane dir and its clones
+                stay); Tenport refuses every later event of the lane, so write the last
+                handoff first
+list            reads GET /lanes: every lane of the organization, with no lane argument; it
+                leaves out a closed lane unless --all
 
 Flags:
   --goal G          the goal of the lane (open)
   --text            print the lane as plain text (show); with a value T, the decision text (decision)
   --phase N         the phase that the decision is about (decision); without it, the whole lane
+  --reason R        why the lane is closed (close)
+  --all             list the closed lanes too, each with its closed_at (list)
   --organization O  the organization of the lane; needed when you are in more than one
 
 Output: open { ok, organization, lane, goal, lane_dir }
+  close { ok, organization, lane, reason }
+  start refuses a closed lane with lane-closed, before it clones or starts anything.
   start { ok, organization, lane, lane_dir, clones, agent }: each clone is
   { project, repo, dir, state } with the state cloned or pulled; agent is { session, state }
   with the state started, exists or unavailable.
   decision { ok, organization, lane, text, phase }: phase only when given.
-  show { ok, organization, lane, goal, opened_at, phases, decisions, handoff }: each phase is
+  show { ok, organization, lane, goal, opened_at, closed_at, close_reason, phases, decisions, handoff }:
+  closed_at and close_reason are null while the lane is open; each phase is
   { phase, name, done_when, state, evidence, tasks }, each task { project, task, state };
   each decision is { at, text, level, phase, project, task } with the level lane, phase or task,
   oldest first; handoff is the last one, or null.
-  list { ok, organization, lanes }: each lane is { lane, goal, opened_at, last_event_at, phases },
+  list { ok, organization, lanes }: each lane is { lane, goal, opened_at, last_event_at, closed_at,
+  close_reason, phases },
   the newest opened first, each phase { phase, name, state }; no tasks and no handoff.
 
 Example:
@@ -271,7 +283,9 @@ Example:
   tenbox lane show thin-tenbox
   tenbox lane show thin-tenbox --text
   tenbox lane decision thin-tenbox --text "The order of phases is free" --phase 7
-  tenbox lane list`,
+  tenbox lane close thin-tenbox --reason "All the work is merged"
+  tenbox lane list
+  tenbox lane list --all`,
 
   phase: `Plans, starts, finishes or skips a phase of a lane. A phase is one part of a lane, in order.
 
@@ -455,7 +469,7 @@ session-start   writes the event session.started { session, source } from the se
                 the next step in hookSpecificOutput.additionalContext. When the task cannot
                 be read, the text says so and the hook goes on. In a lane dir it writes
                 nothing and prints the lane as tenbox lane show reads it: the goal, the last
-                handoff, then each phase with its tasks, then the decisions; when the lane cannot be read, one
+                handoff (a closed lane has a line "Closed on <date>: <reason>" under the goal), then each phase with its tasks, then the decisions; when the lane cannot be read, one
                 line says why. Elsewhere outside a task worktree (the cwd of the input) it
                 prints {} and writes nothing.
 session-end     writes the event session.stopped { session, reason } from the session_id and

@@ -6,6 +6,7 @@ import { sessions } from "../application/sessions.ts";
 import type { ClaudeStart } from "../infra/claude/background.ts";
 import { env } from "../infra/env.ts";
 import type {
+  LaneCloseResult,
   LaneDecisionResult,
   LaneListResult,
   LaneOpenResult,
@@ -30,6 +31,17 @@ export async function openLane(input: LaneOpenInput): Promise<LaneOpenResult> {
   return { ok: true, organization, lane, goal, lane_dir: dir };
 }
 
+export interface LaneCloseInput extends LaneInput {
+  reason: string;
+}
+
+export async function closeLane(input: LaneCloseInput): Promise<LaneCloseResult> {
+  const { lane, reason } = input;
+  const organization = await organizations.get(input.organization);
+  await lanes.close({ organization, lane, reason });
+  return { ok: true, organization, lane, reason };
+}
+
 export interface LaneDecisionInput extends LaneInput {
   text: string;
   phase: number | undefined;
@@ -43,9 +55,14 @@ export async function decideLane(input: LaneDecisionInput): Promise<LaneDecision
   return { ok: true, organization, lane, ...made };
 }
 
-export async function listLanes(organizationOption: string | null): Promise<LaneListResult> {
-  const organization = await organizations.get(organizationOption);
-  const found = await lanes.list(organization);
+export interface LaneListInput {
+  organization: string | null;
+  all: boolean;
+}
+
+export async function listLanes(input: LaneListInput): Promise<LaneListResult> {
+  const organization = await organizations.get(input.organization);
+  const found = await lanes.list({ organization, all: input.all });
   return { ok: true, organization, lanes: found };
 }
 

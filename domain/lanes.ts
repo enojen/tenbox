@@ -1,6 +1,11 @@
 import path from "node:path";
 import { z } from "zod";
-import { noPhaseError, phaseFinishedError, unknownLaneProjectError } from "./errors/lanes.ts";
+import {
+  laneClosedError,
+  noPhaseError,
+  phaseFinishedError,
+  unknownLaneProjectError,
+} from "./errors/lanes.ts";
 import { isLaneId, type LaneId, laneId, type ProjectId, type TaskId } from "./ids.ts";
 import type { TenportProject } from "./projects.ts";
 
@@ -15,6 +20,7 @@ const LANE_EVENT = {
   taskAfterRemoved: "lane.task_after_removed",
   handoffWritten: "lane.handoff_written",
   decisionMade: "lane.decision_made",
+  laneClosed: "lane.closed",
 } as const;
 
 export interface EventLane {
@@ -91,6 +97,11 @@ interface DecisionMadeBody extends EventLane {
   phase?: number;
 }
 
+interface LaneClosedBody extends EventLane {
+  type: typeof LANE_EVENT.laneClosed;
+  reason: string;
+}
+
 export type LaneEventBody =
   | LaneOpenedBody
   | PhasePlannedBody
@@ -101,7 +112,8 @@ export type LaneEventBody =
   | TaskAfterAddedBody
   | TaskAfterRemovedBody
   | HandoffWrittenBody
-  | DecisionMadeBody;
+  | DecisionMadeBody
+  | LaneClosedBody;
 
 export type LaneEvent = LaneEventBody & { id: string; at: string };
 
@@ -118,6 +130,13 @@ export type AddedTask = Omit<TaskAddedBody, "type">;
 export type WrittenHandoff = Omit<HandoffWrittenBody, "type">;
 
 export type MadeDecision = Omit<DecisionMadeBody, "type">;
+
+export type ClosedLane = Omit<LaneClosedBody, "type">;
+
+export function laneClosed(closed: ClosedLane): LaneEventBody {
+  const { organization, lane, reason } = closed;
+  return { type: LANE_EVENT.laneClosed, organization, lane, reason };
+}
 
 export function laneOpened(opened: OpenedLane): LaneEventBody {
   const { organization, lane, goal } = opened;
@@ -260,6 +279,8 @@ export const LaneSchema = z.looseObject({
   id: z.string(),
   goal: z.string(),
   opened_at: z.iso.datetime({ offset: true }),
+  closed_at: z.iso.datetime({ offset: true }).nullable().exactOptional(),
+  close_reason: z.string().nullable().exactOptional(),
   phases: z.array(PhaseSchema),
   decisions: z.array(LaneDecisionSchema),
 });
@@ -277,12 +298,27 @@ const LaneSummarySchema = z.looseObject({
   goal: z.string(),
   opened_at: z.iso.datetime({ offset: true }),
   last_event_at: z.iso.datetime({ offset: true }),
+  closed_at: z.iso.datetime({ offset: true }).nullable().exactOptional(),
+  close_reason: z.string().nullable().exactOptional(),
   phases: z.array(PhaseSummarySchema),
 });
 
 export const LaneSummariesSchema = z.array(LaneSummarySchema);
 
 export type LaneSummary = z.infer<typeof LaneSummarySchema>;
+
+export function openLanes(summaries: LaneSummary[]): LaneSummary[] {
+  return summaries.filter((summary) => !isClosed(summary));
+}
+
+function isClosed(lane: { closed_at?: string | null }): boolean {
+  return lane.closed_at !== undefined && lane.closed_at !== null;
+}
+
+export function assertLaneOpen(lane: Lane): void {
+  if (!isClosed(lane)) return;
+  throw laneClosedError({ lane: lane.id, reason: lane.close_reason ?? "" });
+}
 
 export type LaneTask = z.infer<typeof LaneTaskSchema>;
 
@@ -375,6 +411,7 @@ function eventsAfterLastHandoff(events: StoredLaneEvent[]): StoredLaneEvent[] {
 }
 
 export function endedSessionHandoff(events: StoredLaneEvent[]): Handoff | null {
+  if (events.some((event) => event.type === LANE_EVENT.laneClosed)) return null;
   const missed = eventsAfterLastHandoff(events);
   if (missed.length === 0) return null;
   const lines = missed.map((event) => `- ${eventText(event)}`);

@@ -28,6 +28,7 @@ export const WORKER_PROMPT_COMMAND = "/tenbox:tenbox";
 export const LANE_PROMPT_COMMAND = "/tenbox:lane";
 
 const LANE_SESSION_PREFIX = "lane-";
+const DATE_LENGTH = "2026-12-13".length;
 
 export function laneSessionName(lane: LaneId): string {
   return `${LANE_SESSION_PREFIX}${lane}`;
@@ -317,11 +318,17 @@ function gapStep(context: TaskContext, gap: GateGap): string {
 export function laneSessionContext(lane: FoldedLane): string {
   return [
     `Tenbox lane ${lane.id}: ${lane.goal}`,
+    ...closedLines(lane),
     ...handoffLines(lane.handoff),
     "Phases:",
     ...lane.phases.flatMap(phaseLines),
     ...decisionLines(lane.decisions),
   ].join("\n");
+}
+
+function closedLines(lane: FoldedLane): string[] {
+  if (lane.closed_at === undefined || lane.closed_at === null) return [];
+  return [`Closed on ${lane.closed_at.slice(0, DATE_LENGTH)}: ${lane.close_reason ?? ""}`];
 }
 
 function decisionLevel(decision: LaneDecision): string {

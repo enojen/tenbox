@@ -50,6 +50,8 @@ interface FakeLane {
   opened_at: string;
   phases: FakePhase[];
   decisions: FakeDecision[];
+  closed_at?: string;
+  close_reason?: string;
 }
 
 interface MyOrganization {
@@ -136,6 +138,7 @@ function applyLaneEvent(fake: FakeLanes, event: Record<string, unknown>): string
     (one) => one.organization === event.organization && one.id === event.lane,
   );
   if (lane === undefined) return "the organization has no such lane";
+  if (lane.closed_at !== undefined) return "the lane is closed";
   return applyToLane(lane, event);
 }
 
@@ -163,6 +166,17 @@ function applyToLane(lane: FakeLane, event: Record<string, unknown>): string | n
   if (event.type === "lane.task_after_added") return addAfter(lane, event);
   if (event.type === "lane.task_after_removed") return removeAfter(lane, event);
   if (event.type === "lane.decision_made") return addDecision(lane, event);
+  if (event.type === "lane.closed") return closeLane(lane, event);
+  return null;
+}
+
+function closeLane(lane: FakeLane, event: Record<string, unknown>): string | null {
+  const open = lane.phases.some(
+    (phase) => phase.state === PHASE_STATE.planned || phase.state === PHASE_STATE.started,
+  );
+  if (open) return "a phase of the lane is planned or started";
+  lane.closed_at = String(event.at);
+  lane.close_reason = String(event.reason);
   return null;
 }
 
@@ -285,6 +299,8 @@ function listLanes(fake: FakeLanes, request: LaneRequest): Response {
       goal: lane.goal,
       opened_at: lane.opened_at,
       last_event_at: lastEventAt(fake, lane),
+      closed_at: lane.closed_at ?? null,
+      close_reason: lane.close_reason ?? null,
       phases: lane.phases.map((one) => ({ phase: one.phase, name: one.name, state: one.state })),
     }));
   return Response.json(summaries);

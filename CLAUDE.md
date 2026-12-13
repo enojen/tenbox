@@ -18,10 +18,10 @@ is being built; read its "Log" first.
 What exists now: the commands `start` (worktree, task dir, setup, `claude --bg` with the Tenbox
 plugin, the agent `tenbox:worker` and the prompt `/tenbox:tenbox <id>`), `check`, `check-run`, `close` (the
 cleanup), `attach`, `record`, `proof`, `try write`, `try show`, `try logs`, `try scenario`, `try done`, `hook session-start`, `hook session-end`, `hook subagent-stop`, `hook stop`, `hook pre-tool-use`, `status`,
-`ask`, `answer`, `task show`, `task new`, `task after`, `lane open`, `lane start`, `lane show`, `phase plan|start|finish`, `handoff`, `pr`, `done`, `next`, `agent add`, `agent login` and `report`; the Tenport events
+`ask`, `answer`, `task show`, `task new`, `task after`, `lane open`, `lane start`, `lane show`, `lane close`, `phase plan|start|finish`, `handoff`, `pr`, `done`, `next`, `agent add`, `agent login` and `report`; the Tenport events
 `task.started`, `check.finished`, `task.closed`, `session.started`, `session.stopped`, `intent.written`,
 `decision.made`, `note.added`, `proof.recorded`, `try.written`, `try.finished`, the Try records (`try.call_made`, `try.db_queried`, `try.logs_read`, `try.scenario_finished`), `runtime.failed`, `card.opened`, `card.answered` and `review.finished`, sent to Tenport at once (Tenbox keeps no copy); the task state and the gate of Tenport (`GET /tasks/{task}/state`, `POST /tasks/{task}/gate`, which writes `gate.passed`); the lane events (`lane.opened`, `lane.phase_planned`,
-`lane.phase_started`, `lane.phase_finished`, `lane.task_added`, `lane.task_after_added`, `lane.task_after_removed`, `lane.handoff_written`), sent to
+`lane.phase_started`, `lane.phase_finished`, `lane.task_added`, `lane.task_after_added`, `lane.task_after_removed`, `lane.handoff_written`, `lane.closed`), sent to
 Tenport at once; reading the events of a task from Tenport;
 the Claude Code plugin (the repo root: `.claude-plugin/`, `skills/`, `agents/`, `hooks/`); and
 the login sync (`machines/login/`). The box image is not built here any more: it moves to

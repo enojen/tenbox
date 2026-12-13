@@ -40,6 +40,7 @@ import {
   runSubagentStopHook,
 } from "./commands/hook.ts";
 import {
+  closeLane,
   decideLane,
   listLanes,
   openLane,
@@ -104,7 +105,7 @@ const TRY_USAGE =
 const TASK_USAGE =
   "tenbox task show <id> | tenbox task new --project P --title T --description D --lane L --phase N [--organization O] | tenbox task add <id> --project P --lane L --phase N [--organization O] | tenbox task after <id> --project P --on <project>/<task> --lane L [--remove] [--organization O]";
 const LANE_USAGE =
-  "tenbox lane open <lane> --goal G | tenbox lane start <lane> | tenbox lane show <lane> [--text] | tenbox lane decision <lane> --text T [--phase N] | tenbox lane list; each takes [--organization O]";
+  "tenbox lane open <lane> --goal G | tenbox lane start <lane> | tenbox lane show <lane> [--text] | tenbox lane decision <lane> --text T [--phase N] | tenbox lane close <lane> --reason R | tenbox lane list [--all]; each takes [--organization O]";
 const PHASE_USAGE =
   "tenbox phase plan <lane> --name N --done-when D | tenbox phase start <lane> <phase> | tenbox phase finish <lane> <phase> --evidence E | tenbox phase skip <lane> <phase> --reason R; each takes [--organization O]";
 const HANDOFF_USAGE = "tenbox handoff --summary S --next N [--trap T]... [--question Q]...";
@@ -303,14 +304,25 @@ const COMMANDS: Record<CommandName, Command> = {
         phase: { type: "string" },
         organization: { type: "string" },
       },
+      close: { reason: { type: "string" }, organization: { type: "string" } },
+      list: { all: { type: "boolean", default: false }, organization: { type: "string" } },
     },
     run: (positionals, values) => {
       const [action, lane, ...rest] = positionals;
-      if (action === "list" && lane === undefined) return listLanes(organizationValue(values));
+      if (action === "list" && lane === undefined)
+        return listLanes({
+          organization: organizationValue(values),
+          all: flagValue(values, "all"),
+        });
       if (lane === undefined || rest.length > 0) throw usageError(`usage: ${LANE_USAGE}`);
       const input = { lane: laneId(lane), organization: organizationValue(values) };
       if (action === "show") return values.text === true ? showLaneText(input) : showLane(input);
       if (action === "start") return startLane(input);
+      if (action === "close")
+        return closeLane({
+          ...input,
+          reason: textValue({ values, name: "reason", usage: LANE_USAGE }),
+        });
       if (action === "decision") return decideLane({ ...input, ...decisionOf(values) });
       if (action !== "open") throw usageError(`usage: ${LANE_USAGE}`);
       return openLane({ ...input, goal: textValue({ values, name: "goal", usage: LANE_USAGE }) });
