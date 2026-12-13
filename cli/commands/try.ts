@@ -1,6 +1,7 @@
 import { noGateError } from "../../domain/errors/events.ts";
 import {
   scenarioWithoutRecordsError,
+  tryNeededError,
   unreportedScenariosError,
 } from "../../domain/errors/tries.ts";
 import { usageError } from "../../domain/errors/usage.ts";
@@ -22,6 +23,7 @@ import {
 import type { TaskId } from "../../domain/ids.ts";
 import {
   bodyText,
+  filesOfTryCode,
   errorsAndWarningsOfNoScenario,
   errorsAndWarningsOfScenario,
   fullScanWarnings,
@@ -59,7 +61,17 @@ export interface TryDoneInput {
   errors: string[];
 }
 
-export function writeNoTry(input: NoTryInput): Promise<RecordResult> {
+async function refuseNoTryOfCode(worktreeTask: WorktreeTask): Promise<void> {
+  const { taskWorktree, manifest } = worktreeTask;
+  const globs = manifest.try?.code;
+  if (globs === undefined) return;
+  const changed = await git.changedFiles(taskWorktree, manifest.base);
+  const matching = filesOfTryCode({ changed, globs });
+  if (matching.length > 0) throw tryNeededError(matching);
+}
+
+export async function writeNoTry(input: NoTryInput): Promise<RecordResult> {
+  await refuseNoTryOfCode(await getWorktreeTask(input.id));
   return saveRecord(input.id, (task) => tryWritten({ ...task, none: true, reason: input.reason }));
 }
 

@@ -185,6 +185,11 @@ empty temporary directory. compose.yaml may only have the service keys image, bu
 ports, healthcheck and depends_on, and a service must publish a host port; else it is
 compose-unsupported.
 
+When the manifest has try.code (a list of path globs of the files the running project is built
+from), --none is refused with try-needed, before anything is written, if the task changed a file
+that matches one of them (committed against the base, uncommitted or untracked); the error names
+the files. Write scenarios then.
+
 Example:
   tenbox try write TEN-301 --scenario "list the bookings" --scenario "cancel a booking"
   tenbox try write TEN-301 --none --reason "no HTTP change"

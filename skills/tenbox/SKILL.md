@@ -58,7 +58,7 @@ Else work in this order:
    `build`, `environment`, `ports`, `healthcheck`, `depends_on`, and a published host port);
    for the database check also `try.database` in `tenbox.yaml`. When the project has
    `docs/try.md`, read it before you write: it gives the keys and the Try paths. Else:
-   `tenbox try write <id> --none --reason R`. Never both.
+   `tenbox try write <id> --none --reason R`; it is refused with `try-needed` when the manifest has `try.code` and the task changes a file that matches it: then write scenarios. Never both.
    After a failed Try, go on in one of two ways: fix the code (a new commit, then `tenbox done <id>`),
    or fix the scenarios (`tenbox try write <id> --scenario S...`, then `tenbox next <id>` runs a
    new Try on the same sha).

@@ -18,9 +18,9 @@ let taskWorktree: string;
 const MANIFEST = 'project: demo\nchecks:\n  fast:\n    unit: "true"\n  full:\n    e2e: "true"\n';
 const COMPOSE = 'services:\n  api:\n    build: .\n    ports:\n      - "8080:3000"\n';
 
-async function setup(): Promise<void> {
+async function setup(manifest: string = MANIFEST): Promise<void> {
   project = await makeTempProject({
-    "tenbox.yaml": MANIFEST,
+    "tenbox.yaml": manifest,
     "compose.yaml": COMPOSE,
   });
   await tenbox(["start", "T-1", "--no-claude", "--no-setup"], project.mainDir);
@@ -1167,4 +1167,51 @@ test("try scenario asks no plan when the manifest has no try database", async ()
 
   expect(databaseQueries).toEqual([]);
   expect(run.json).toMatchObject({ event: { warnings: [] } });
+});
+
+const CODE_MANIFEST = `${MANIFEST}try:\n  code:\n    - "src/**"\n    - Cargo.toml\n`;
+
+async function commitFile(file: string): Promise<void> {
+  const target = path.join(taskWorktree, file);
+  await files.write(target, "changed\n");
+  await git.run(["add", "-A"], taskWorktree);
+  await git.run(["commit", "-m", `change ${file}`], taskWorktree);
+}
+
+const writeNone = () =>
+  tenbox(["try", "write", "T-1", "--none", "--reason", "a CLI"], taskWorktree);
+
+test("try write --none is refused with try-needed, naming the files, when a try.code file changed", async () => {
+  await setup(CODE_MANIFEST);
+  await commitFile("src/api/routes.rs");
+  await commitFile("docs/notes.md");
+  const run = await writeNone();
+  expect(run.exitCode).toBe(1);
+  expect(run.json).toMatchObject({ ok: false, code: "try-needed" });
+  expect(run.json.error).toContain("src/api/routes.rs");
+  expect(run.json.error).not.toContain("docs/notes.md");
+  expect(await eventTypes()).toEqual(["task.started"]);
+});
+
+test("try write --none is refused for an uncommitted try.code file", async () => {
+  await setup(CODE_MANIFEST);
+  await files.write(path.join(taskWorktree, "Cargo.toml"), "[package]\n");
+  const run = await writeNone();
+  expect(run.json).toMatchObject({ ok: false, code: "try-needed" });
+  expect(run.json.error).toContain("Cargo.toml");
+});
+
+test("try write --none is accepted when only a file outside try.code changed", async () => {
+  await setup(CODE_MANIFEST);
+  await commitFile("docs/notes.md");
+  await commitFile("tests/api.rs");
+  const run = await writeNone();
+  expect(run.json).toMatchObject({ ok: true });
+});
+
+test("try write --none is accepted when the manifest has no try.code", async () => {
+  await setup(`${MANIFEST}try: {}\n`);
+  await commitFile("src/api/routes.rs");
+  const run = await writeNone();
+  expect(run.json).toMatchObject({ ok: true });
 });

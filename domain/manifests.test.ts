@@ -126,3 +126,11 @@ describe("id", () => {
     }
   });
 });
+
+test("the manifest parses try.code, and a try with an empty glob is refused", () => {
+  const code = ["crates/*/src/**", "Cargo.toml"];
+  const m = mergeManifest([{ file: "tenbox.yaml", value: { try: { code } } }]);
+  expect(m.try?.code).toEqual(code);
+  const empty = { file: "tenbox.yaml", value: { try: { code: [""] } } };
+  expect(() => mergeManifest([empty])).toThrow();
+});
