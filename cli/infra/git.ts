@@ -76,6 +76,15 @@ async function find(args: string[], cwd: string, isNotFound: IsNotFound): Promis
 
 async function getAuthor(cwd: string): Promise<Author> {
   const args = ["var", "GIT_AUTHOR_IDENT"];
+  const result = await runRaw(args, cwd);
+  if (result.exitCode !== 0) return await getAuthorOfLastCommit(cwd);
+  const author = authorOfIdent(result.stdout.trim());
+  if (author === null) throw gitFailedError(args, "no author name and email");
+  return author;
+}
+
+async function getAuthorOfLastCommit(cwd: string): Promise<Author> {
+  const args = ["log", "-1", "--format=%an <%ae> 0 +0000"];
   const ident = await run(args, cwd);
   const author = authorOfIdent(ident);
   if (author === null) throw gitFailedError(args, "no author name and email");
