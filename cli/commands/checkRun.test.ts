@@ -49,7 +49,7 @@ function tryRecordOf(stored: Record<string, unknown>[]): Partial<TaskState> {
 }
 
 function stepAfter(stored: Record<string, unknown>[]): NextStep {
-  const full = stored.find((event) => event.type === "check.finished" && event.tier === "full");
+  const full = stored.findLast((event) => event.type === "check.finished" && event.tier === "full");
   if (full === undefined) return "check";
   if (full.ok !== true) return "worker";
   const scenarios = stored.some((event) => event.type === "try.written" && "scenarios" in event);
@@ -97,7 +97,7 @@ describe("tenbox check-run", () => {
     expect(run.json).toMatchObject({ ok: true, step: "pr-worker", agent: { state: "started" } });
     const finished = await finishedChecks();
     expect(finished).toMatchObject([
-      { tier: "full", sha, ok: true, summary: "all 1 check(s) pass" },
+      { tier: "full", sha, ok: true, summary: "the fake Tenport: all pass" },
     ]);
     const leftover = await cloneDirs();
     expect(leftover).toEqual([]);
@@ -113,13 +113,13 @@ describe("tenbox check-run", () => {
     expect(run.json).toMatchObject({ ok: true, step: "worker", agent: { state: "started" } });
     const finished = await finishedChecks();
     expect(finished).toMatchObject([
-      { tier: "full", sha, ok: false, summary: expect.stringContaining("e2e: failed with exit 3") },
+      { tier: "full", sha, ok: false, summary: "the fake Tenport: e2e" },
     ]);
     const leftover = await cloneDirs();
     expect(leftover).toEqual([]);
   });
 
-  test("a red full check writes the end of the output of each failed check, a green one none", async () => {
+  test("check-run sends the end of the output of the last run of each check", async () => {
     await setup({
       checks: {
         full: {
@@ -131,13 +131,20 @@ describe("tenbox check-run", () => {
 
     await checkRun();
 
-    const [red] = await finishedChecks();
-    const output = red !== undefined && "output" in red ? String(red.output) : "";
-    expect(output).toStartWith("check e2e: exit 3\n");
-    expect(output).toContain("boom");
-    expect(output).not.toContain("\n10\n");
-    expect(output).not.toContain("fine");
-    expect(output.split("\n").length).toBeLessThanOrEqual(202 * 2 + 2);
+    const finished = await finishedChecks();
+    expect(finished).toMatchObject([
+      {
+        checks: [
+          {
+            name: "e2e",
+            exit_code: 3,
+            rerun_exit_code: 3,
+            output: expect.stringMatching(/\n250\nboom\n$/),
+          },
+          { name: "fine", exit_code: 0, rerun_exit_code: null, output: "fine\n" },
+        ],
+      },
+    ]);
   });
 
   test("a green full check writes no output", async () => {
@@ -195,7 +202,7 @@ describe("tenbox check-run", () => {
       expect(finished).toMatchObject([{ tier: "full", sha, ok: true }]);
     });
 
-    test("check-run reads the scenarios from the task state of Tenport, not from its events", async () => {
+    test("check-run reads the scenarios from the task state of Tenport", async () => {
       await setup({ checks: { full: { unit: "true" } } });
       await writeScenarios();
       fakeDocker();
@@ -205,7 +212,6 @@ describe("tenbox check-run", () => {
 
       const paths = project.tenport.requests().map((request) => request.path);
       expect(paths).toContain("/tasks/T-1/state");
-      expect(paths).not.toContain("/tasks/T-1/events");
     });
 
     test("without scenarios or after a no Try record no image is built", async () => {
@@ -250,7 +256,7 @@ describe("tenbox check-run", () => {
       expect(calls).toEqual([]);
     });
 
-    test("a failed build makes the full check red with the reason in the summary", async () => {
+    test("a failed build sends a second, red full check with the reason in the summary", async () => {
       await setup({ checks: { full: { unit: "true" } } });
       await writeScenarios();
       fakeDocker(() => ({ exitCode: 1, stderr: "no such Dockerfile" }));
@@ -260,6 +266,7 @@ describe("tenbox check-run", () => {
       expect(run.json).toMatchObject({ ok: true, step: "worker" });
       const finished = await finishedChecks();
       expect(finished).toMatchObject([
+        { tier: "full", sha, ok: true },
         { tier: "full", sha, ok: false, summary: expect.stringContaining("no such Dockerfile") },
       ]);
       const leftover = await cloneDirs();
@@ -280,7 +287,7 @@ describe("tenbox check-run", () => {
       const finished = await finishedChecks();
       const stopped = "docker build failed: stopped after 45 minutes, its time limit";
       const summary = `${stopped}; the last lines:\n#13 476.3    Compiling kube v5.1.0`;
-      expect(finished).toMatchObject([{ ok: false, summary }]);
+      expect(finished).toMatchObject([{ ok: true }, { ok: false, summary }]);
     });
 
     test("a build that prints nothing for its silence limit makes the full check red and says so in the summary", async () => {
@@ -298,7 +305,7 @@ describe("tenbox check-run", () => {
       const finished = await finishedChecks();
       const stopped = "docker build failed: printed nothing for 10 minutes, its silence limit";
       const summary = `${stopped}; the last lines:\n#13 476.3    Compiling kube v5.1.0`;
-      expect(finished).toMatchObject([{ ok: false, summary }]);
+      expect(finished).toMatchObject([{ ok: true }, { ok: false, summary }]);
     });
   });
 

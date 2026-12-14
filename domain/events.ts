@@ -1,8 +1,13 @@
 import { z } from "zod";
-import { CHECK_TIER, CHECK_TIERS, type CheckTier } from "./checks.ts";
+import {
+  CHECK_TIER,
+  CHECK_TIERS,
+  type CheckOutcome,
+  type CheckTier,
+  type JudgedCheck,
+} from "./checks.ts";
 import { isProjectId, isSafeName, type ProjectId, projectId, type TaskId, taskId } from "./ids.ts";
 import { limitAnswer, limitItems, truncatedField } from "./tries.ts";
-import { jsons } from "./utils.ts";
 import type { WorktreeHead } from "./worktrees.ts";
 
 const TENPORT_EVENT = {
@@ -55,16 +60,19 @@ interface TaskClosedBody {
   task: TaskId;
 }
 
-interface CheckFinishedBody {
+interface CheckRunOf extends EventTask {
   type: typeof TENPORT_EVENT.checkFinished;
-  project: ProjectId;
-  task: TaskId;
   sha: string;
   tier: CheckTier;
-  ok: boolean;
-  summary: string;
-  output?: string;
 }
+
+interface RawCheckFinishedBody extends CheckRunOf {
+  checks: CheckOutcome[];
+}
+
+interface FailedCheckRunBody extends CheckRunOf, JudgedCheck {}
+
+type CheckFinishedBody = RawCheckFinishedBody | FailedCheckRunBody;
 
 export interface EventTask {
   project: ProjectId;
@@ -202,29 +210,11 @@ export interface ReviewItem {
   reason: string;
 }
 
-interface NewWord {
-  word: string;
-  meaning: string;
-}
-
-interface Finding {
-  title: string;
-  why: string;
-  what: string;
-  done: string;
-}
-
-export interface Review {
-  items: ReviewItem[];
-  new_words: NewWord[];
-  findings: Finding[];
-  text?: string;
+interface ReviewFinishedBody extends EventTask {
+  type: typeof TENPORT_EVENT.reviewFinished;
+  message: string;
   sha?: string;
   agent?: string;
-}
-
-interface ReviewFinishedBody extends EventTask, Review {
-  type: typeof TENPORT_EVENT.reviewFinished;
 }
 
 interface CardQuestion {
@@ -292,7 +282,7 @@ export type StartedTask = Omit<TaskStartedBody, "type">;
 
 export type ClosedTask = Omit<TaskClosedBody, "type">;
 
-export type FinishedCheck = Omit<CheckFinishedBody, "type">;
+export type FinishedCheck = Omit<RawCheckFinishedBody, "type"> | Omit<FailedCheckRunBody, "type">;
 
 export type StartedSession = Omit<SessionStartedBody, "type">;
 
@@ -372,9 +362,14 @@ export function taskClosed(closed: ClosedTask): TenportEventBody {
 }
 
 export function checkFinished(finished: FinishedCheck): TenportEventBody {
-  const { project, task, sha, tier, ok, summary, output } = finished;
-  const body = { type: TENPORT_EVENT.checkFinished, project, task, sha, tier, ok, summary };
-  return output === undefined ? body : { ...body, output };
+  return { type: TENPORT_EVENT.checkFinished, ...finished };
+}
+
+export function judgedCheckOf(logged: LoggedEvent[], id: string): JudgedCheck | null {
+  const found = logged.find((event) => event.id === id);
+  if (found === undefined || !isTenportEvent(found)) return null;
+  if (found.type !== TENPORT_EVENT.checkFinished || !("ok" in found)) return null;
+  return { ok: found.ok, summary: found.summary };
 }
 
 export function sessionStarted(started: StartedSession): TenportEventBody {
@@ -515,16 +510,7 @@ export function runtimeFailed(failed: FailedRuntime): TenportEventBody {
 }
 
 export function reviewFinished(finished: FinishedReview): TenportEventBody {
-  const { project, task } = finished;
-  return { type: TENPORT_EVENT.reviewFinished, project, task, ...reviewOf(finished) };
-}
-
-function reviewOf(review: Review): Review {
-  const { items, new_words, findings, text, sha, agent } = review;
-  const withText = text === undefined ? {} : { text };
-  const withSha = sha === undefined ? {} : { sha };
-  const withAgent = agent === undefined ? {} : { agent };
-  return { items, new_words, findings, ...withText, ...withSha, ...withAgent };
+  return { type: TENPORT_EVENT.reviewFinished, ...finished };
 }
 
 export function cardOpened(opened: OpenedCard): TenportEventBody {
@@ -542,43 +528,22 @@ export function cardExpired(expired: ExpiredCard): TenportEventBody {
   return { type: TENPORT_EVENT.cardExpired, project, task, card, seconds };
 }
 
-const ReviewItemSchema = z.object({
-  file: z.string(),
-  lines: z.string().exactOptional(),
-  reason: z.string(),
-});
-
-const NewWordSchema = z.object({ word: z.string(), meaning: z.string() });
-
-const FindingSchema = z.object({
-  title: z.string(),
-  why: z.string(),
-  what: z.string(),
-  done: z.string(),
-});
-
-const ReviewFields = {
-  items: z.array(ReviewItemSchema),
-  new_words: z.array(NewWordSchema),
-  findings: z.array(FindingSchema),
-};
-
-const ReviewBlockSchema = z.object(ReviewFields);
-
-const JSON_BLOCK = /```json[^\n]*\n([\s\S]*?)```/g;
-
-export function reviewOfMessage(message: string): Review {
-  const block = [...message.matchAll(JSON_BLOCK)].at(-1)?.[1];
-  const result = block === undefined ? null : jsons.check(ReviewBlockSchema, block);
-  if (result?.ok) return result.value;
-  return { items: [], new_words: [], findings: [], text: message };
-}
-
 export function reviewItemLine(item: ReviewItem): string {
   const { file, lines, reason } = item;
   const where = lines === undefined || lines === null ? file : `${file}:${lines}`;
   return `${where}: ${reason}`;
 }
+
+const CheckOutcomeSchema = z.object({
+  name: z.string(),
+  command: z.string(),
+  exit_code: z.number(),
+  rerun_exit_code: z.number().nullable(),
+  duration_ms: z.number(),
+  timed_out: z.boolean(),
+  log: z.string(),
+  output: z.string(),
+});
 
 const StampFields = { id: z.string(), at: z.iso.datetime() };
 
@@ -618,6 +583,7 @@ const SingleShapeEventSchema = z.discriminatedUnion("type", [
     ok: z.boolean(),
     summary: z.string(),
     output: z.string().exactOptional(),
+    checks: z.array(CheckOutcomeSchema).exactOptional(),
   }),
   z.object({
     ...TaskEventFields,
@@ -705,8 +671,7 @@ const SingleShapeEventSchema = z.discriminatedUnion("type", [
   z.object({
     ...TaskEventFields,
     type: z.literal(TENPORT_EVENT.reviewFinished),
-    ...ReviewFields,
-    text: z.string().exactOptional(),
+    message: z.string(),
     sha: z.string().exactOptional(),
     agent: z.string().exactOptional(),
   }),

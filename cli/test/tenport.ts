@@ -377,8 +377,30 @@ function answer(state: FakeState, planned: PlannedAnswer = { status: HTTP_OK }):
 function storeEvents(state: FakeState): Response {
   const sent = eventsOf(state.request);
   if (sent.some((event) => closesAClosedTask(state.storedEvents, event))) return eventRefused();
-  state.storedEvents.push(...sent);
+  state.storedEvents.push(...sent.map(judgedEvent));
   return Response.json({ stored: sent.length, skipped: 0 });
+}
+
+const RawCheckSchema = z.looseObject({
+  name: z.string(),
+  exit_code: z.number(),
+  rerun_exit_code: z.number().nullable(),
+});
+
+const RawCheckFinishedSchema = z.looseObject({
+  type: z.literal("check.finished"),
+  checks: z.array(RawCheckSchema),
+});
+
+function judgedEvent(event: Record<string, unknown>): Record<string, unknown> {
+  const raw = RawCheckFinishedSchema.safeParse(event);
+  if (!raw.success || "ok" in event) return event;
+  const failed = raw.data.checks.filter(
+    (check) => check.exit_code !== 0 && check.rerun_exit_code !== 0,
+  );
+  const names = failed.map((check) => check.name).join(", ");
+  const summary = failed.length === 0 ? "the fake Tenport: all pass" : `the fake Tenport: ${names}`;
+  return { ...event, ok: failed.length === 0, summary };
 }
 
 function closesAClosedTask(

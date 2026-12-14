@@ -2,11 +2,13 @@ import {
   type CheckOutcome,
   type CheckResult,
   type CheckTier,
-  hasFailed,
-  summarizeChecks,
+  type JudgedCheck,
+  printedCheck,
 } from "../../domain/checks.ts";
 import { noChecksError, noHeadError } from "../../domain/errors/checks.ts";
-import { checkFinished } from "../../domain/events.ts";
+import { manifestError } from "../../domain/errors/manifests.ts";
+import { unexpectedAnswerError } from "../../domain/errors/tools.ts";
+import { checkFinished, type EventTask, judgedCheckOf } from "../../domain/events.ts";
 import type { ProjectId, TaskId } from "../../domain/ids.ts";
 import { checkLogFile, checkLogsDir, taskDirLink } from "../../domain/taskDirs.ts";
 import { checks } from "../application/checks.ts";
@@ -46,18 +48,45 @@ export async function runChecks(input: CheckInput): Promise<CheckResult> {
 }
 
 async function runTier(run: TierRun): Promise<CheckResult> {
-  const result = await collectTier(run);
-  await saveCheckFinished(run, result);
-  return result;
+  const outcomes = await collectTier(run);
+  return await finishTier(run, outcomes);
 }
 
-export async function collectTier(run: TierRun): Promise<CheckResult> {
-  const results: CheckOutcome[] = [];
+export async function collectTier(run: TierRun): Promise<CheckOutcome[]> {
+  const outcomes: CheckOutcome[] = [];
   for (const [name, command] of Object.entries(run.commands)) {
     const checked = await runCheck(run, { name, command });
-    results.push(checked);
+    outcomes.push(checked);
   }
-  return buildResult(run, results);
+  return outcomes;
+}
+
+export async function finishTier(run: TierRun, outcomes: CheckOutcome[]): Promise<CheckResult> {
+  const task = eventTaskOf(run);
+  const finished = { ...task, sha: run.head, tier: run.tier, checks: outcomes };
+  const saved = await events.save(checkFinished(finished));
+  const judged = await getJudgedCheck(task, saved.id);
+  return {
+    ...judged,
+    task: run.id,
+    task_worktree: run.taskWorktree,
+    sha: run.head,
+    checks: outcomes.map(printedCheck),
+    tier: run.tier,
+  };
+}
+
+function eventTaskOf(run: TierRun): EventTask {
+  if (run.projectId === undefined)
+    throw manifestError(`tenbox.yaml has no id; run: tenbox start ${run.id}`);
+  return { project: run.projectId, task: run.id };
+}
+
+async function getJudgedCheck(task: EventTask, id: string): Promise<JudgedCheck> {
+  const logged = await events.list(task);
+  const judged = judgedCheckOf(logged, id);
+  if (judged === null) throw unexpectedAnswerError(`GET /tasks/${task.task}/events`);
+  return judged;
 }
 
 export async function prepareRun(input: CheckInput): Promise<TierRun> {
@@ -105,29 +134,8 @@ function runCheck(run: TierRun, check: NamedCheck): Promise<CheckOutcome> {
   return checks.run({ ...check, cwd, logBase: taskWorktree, timeoutMs, logFile });
 }
 
-function buildResult(run: TierRun, results: CheckOutcome[]): CheckResult {
-  return {
-    ok: !results.some(hasFailed),
-    task: run.id,
-    task_worktree: run.taskWorktree,
-    sha: run.head,
-    checks: results,
-    summary: summarizeChecks(results),
-    tier: run.tier,
-  };
-}
-
-export interface FinishedResult {
-  ok: boolean;
-  summary: string;
-  output?: string;
-}
-
-export async function saveCheckFinished(run: TierRun, result: FinishedResult): Promise<void> {
-  const { id, projectId, head, tier } = run;
-  if (projectId === undefined) return;
-  const { ok, summary, output } = result;
-  const finished = { project: projectId, task: id, sha: head, tier, ok, summary };
-  const body = checkFinished(output === undefined ? finished : { ...finished, output });
-  await events.save(body);
+export async function saveFailedCheckRun(run: TierRun, failed: JudgedCheck): Promise<void> {
+  const { head, tier } = run;
+  const { ok, summary } = failed;
+  await events.save(checkFinished({ ...eventTaskOf(run), sha: head, tier, ok, summary }));
 }

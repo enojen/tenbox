@@ -4,7 +4,6 @@ import {
   type EventTask,
   gatePassedInSession,
   reviewFinished,
-  reviewOfMessage,
   sessionStarted,
   sessionStopped,
 } from "../../domain/events.ts";
@@ -109,12 +108,11 @@ export async function runSubagentStopHook(text: string): Promise<NoHookOutput> {
   if (taskWorktree === null) return {};
   const task = await findEventTask(taskWorktree, taskId(path.basename(taskWorktree)));
   if (task === null) return {};
-  const report = await findReviewerReport(input);
-  const review = reviewOfMessage(report);
+  const message = await findReviewerReport(input);
   const sha = await git.findCommit(taskWorktree, "HEAD");
   const withSha = sha === null ? {} : { sha };
   const withAgent = input.agent_id === undefined ? {} : { agent: input.agent_id };
-  const body = reviewFinished({ ...task, ...review, ...withSha, ...withAgent });
+  const body = reviewFinished({ ...task, message, ...withSha, ...withAgent });
   await events.save(body);
   return {};
 }

@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import {
   loggedEventOf,
+  reviewFinished,
   reviewItemLine,
-  reviewOfMessage,
   runtimeFailed,
   sessionStopped,
   taskStarted,
@@ -63,47 +63,29 @@ const review = {
   id: "019a-review",
   type: "review.finished",
   ...task,
-  items: [],
-  new_words: [],
-  findings: [],
+  message: "two bugs",
 };
 const pullRequest = { ...stamp, id: "019a-pr", type: "pr.opened", ...task, number: 7 };
 
 test("a review.finished and a pr.opened from Tenport are read as known events", () => {
   const read = (event: object) => loggedEventOf({ ...event, position: 1 });
-  expect(read({ ...review, text: "two bugs" })).toEqual({
-    ...review,
-    text: "two bugs",
-  });
+  expect(read(review)).toEqual(review);
   expect(read(pullRequest)).toEqual(pullRequest);
-  expect(read({ ...review, items: undefined })).toBeUndefined();
-  expect(read({ ...review, items: [{ file: "a.ts" }] })).toBeUndefined();
+  expect(read({ ...review, message: undefined })).toBeUndefined();
   expect(read({ ...review, sha })).toEqual({ ...review, sha });
 });
 
 const item = { file: "a.ts", lines: "3-4", reason: "returns the old slot" };
-const word = { word: "slot", meaning: "a free time of a room" };
-const finding = { title: "t", why: "w", what: "x", done: "d" };
 
-test("the review of the reviewer's message is its last JSON block", () => {
-  const block = JSON.stringify({ items: [item], new_words: [word], findings: [finding] });
-  const message = `Two parts.\n\`\`\`json\n{"items":[]}\n\`\`\`\nThen:\n\`\`\`json\n${block}\n\`\`\``;
-  expect(reviewOfMessage(message)).toEqual({
-    items: [item],
-    new_words: [word],
-    findings: [finding],
+test("a review.finished sends the message of the reviewer as it is", () => {
+  const message = 'Two parts.\n```json\n{"items":[]}\n```';
+  expect(reviewFinished({ ...task, message, sha, agent: "a1" })).toEqual({
+    type: "review.finished",
+    ...task,
+    message,
+    sha,
+    agent: "a1",
   });
-});
-
-test("a message without a JSON block of the review shape is kept as the text of an empty review", () => {
-  const broken = '```json\n{"items":[{"file":"a.ts"}],"new_words":[],"findings":[]}\n```';
-  for (const message of ["Looks fine.", broken, "```json\nnot json\n```"])
-    expect(reviewOfMessage(message)).toEqual({
-      items: [],
-      new_words: [],
-      findings: [],
-      text: message,
-    });
 });
 
 test("a review item names its file, its lines when known, and the reason", () => {
