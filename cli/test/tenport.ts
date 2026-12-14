@@ -292,7 +292,7 @@ export function startFakeTenport(): FakeTenport {
   const answers: PlannedAnswer[] = [];
   const steps: (() => Promise<void>)[] = [];
   const folded: { fold: FoldOfEvents } = { fold: () => foldedTaskOf() };
-  const streams = { end: false, refusals: [] as number[] };
+  const streams: { end: boolean; refusals: number[] } = { end: false, refusals: [] };
   const server = Bun.serve({
     port: 0,
     async fetch(request, served) {

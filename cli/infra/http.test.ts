@@ -1,6 +1,5 @@
-import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
+import { createServer } from "node:http";
 import { z } from "zod";
 import { failedStatus, http, httpFailureMessage } from "./http.ts";
 
@@ -156,8 +155,9 @@ describe("http stream", () => {
   socketServer.listen(0);
   afterAll(() => socketServer.close());
   const streamApi = () => {
-    const { port } = socketServer.address() as AddressInfo;
-    return http.client({ url: `http://localhost:${port}`, token: "t" });
+    const address = socketServer.address();
+    if (address === null || typeof address === "string") throw new Error("not listening");
+    return http.client({ url: `http://localhost:${address.port}`, token: "t" });
   };
 
   async function read(path: string): Promise<string[]> {
@@ -169,9 +169,11 @@ describe("http stream", () => {
   }
 
   test("ends with the events it read when the connection breaks", async () => {
-    expect(await read("broken-stream")).toEqual(["one"]);
+    const read1 = await read("broken-stream");
+    expect(read1).toEqual(["one"]);
   });
   test("ends with no event when the server answers 502", async () => {
-    expect(await read("502")).toEqual([]);
+    const read2 = await read("502");
+    expect(read2).toEqual([]);
   });
 });
