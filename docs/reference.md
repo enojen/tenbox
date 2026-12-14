@@ -202,6 +202,14 @@ exist, the step is `try` and `tenbox next` (also at the end of the check run) do
    (the name of a compose service), that service is the running project in place of the first
    service with `build:`: it keeps its `image` as it is, it must publish a host port, and the check run does not
    start it as a backing service; a name that is not a service is `compose-unsupported`.
+   With `try.runtime: none` in the manifest (a project with no service to start, such as a
+   manifest or CLI project), `tenbox next` starts no runtime: no `compose.yaml` is read, no
+   `docker compose` runs, there is no try sidecar and the check run builds no image. `tenbox try
+   show` prints `address` and `sidecar` as `null`; `tenbox try scenario` and `tenbox try done` write
+   their events with no sidecar records, so a scenario with no record of its own is not
+   `scenario-without-records`; `tenbox try logs` prints no lines. The try agent runs read-only
+   commands of its own in the try directory against the task worktree, which the prompt names
+   in place of an address.
 2. It starts the try agent with `claude --bg`, in the empty directory
    `<TENBOX_HOME>/try/<project id>-<id>` (`~/.tenbox/try/`; a second `tenbox next` reuses it), with the agent `tenbox:try`, the session name `<session name>-try`, and a
    prompt with the task id and the address. Claude Code trusts the children of a trusted directory, so

@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtemp } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -1226,4 +1226,70 @@ test("try write --none is accepted when the manifest has no try.code", async () 
   await commitFile("src/api/routes.rs");
   const run = await writeNone();
   expect(run.json).toMatchObject({ ok: true });
+});
+
+describe("a project with try.runtime none", () => {
+  const NO_RUNTIME_MANIFEST = `${MANIFEST}try:\n  runtime: none\n`;
+
+  async function setupWithoutRuntime(): Promise<string[][]> {
+    project = await makeTempProject({ "tenbox.yaml": NO_RUNTIME_MANIFEST });
+    await tenbox(["start", "T-1", "--no-claude", "--no-setup"], project.mainDir);
+    taskWorktree = path.join(project.wtRoot, "demo", "T-1");
+    return fakeDocker();
+  }
+
+  test("next on the step try starts the try agent with the task worktree and runs no docker", async () => {
+    const calls = await setupWithoutRuntime();
+    await writeTryState();
+    const claude = await makeFakeClaude(project.root);
+
+    const run = await tenbox(["next", "T-1"], taskWorktree, claude.env);
+
+    expect(run.json).toMatchObject({ ok: true, step: "try", agent: { state: "started" } });
+    expect(calls).toEqual([]);
+    const [start] = await backgroundStarts(claude);
+    expect(start?.cwd).toBe(path.join(project.tenboxHome, "try", "k7f3qa-T-1"));
+    expect(start?.args).toContain("tenbox:try");
+    expect(start?.args.at(-1)).toContain(taskWorktree);
+    expect(start?.args.at(-1)).not.toContain("http");
+    expect(project.tenport.storedEvents.map((event) => event.type)).not.toContain("runtime.failed");
+  });
+
+  test("try show prints a null address and a null sidecar and runs no docker", async () => {
+    const calls = await setupWithoutRuntime();
+    await writeTryState();
+
+    const run = await tenbox(["try", "show", "T-1"], taskWorktree);
+
+    expect(run.json).toEqual({
+      ok: true,
+      task: "T-1",
+      worktree: taskWorktree,
+      scenarios: ["s1", "s2"],
+      address: null,
+      sidecar: null,
+      database: null,
+      guide: null,
+    });
+    expect(calls).toEqual([]);
+  });
+
+  test("try scenario and try done write the reports and try.finished with no sidecar and no docker", async () => {
+    const calls = await setupWithoutRuntime();
+    const sha = await writeGatedState();
+    const claude = await makeFakeClaude(project.root);
+
+    const start = await tenbox(["try", "scenario", "T-1", "1", "--start"], taskWorktree);
+    const first = await tenbox(["try", "scenario", "T-1", "1"], taskWorktree);
+    const second = await tenbox(["try", "scenario", "T-1", "2", "--error", "e"], taskWorktree);
+    const done = await tenbox(["try", "done", "T-1"], taskWorktree, claude.env);
+
+    expect([start.exitCode, first.exitCode, second.exitCode, done.exitCode]).toEqual([0, 0, 0, 0]);
+    const types = project.tenport.storedEvents.map((event) => event.type);
+    expect(types.filter((type) => type === "try.scenario_finished")).toHaveLength(2);
+    expect(project.tenport.storedEvents.filter((e) => e.type === "try.finished")).toMatchObject([
+      { sha, ok: false, errors: ["scenario 2 (s2): e"] },
+    ]);
+    expect(calls).toEqual([]);
+  });
 });

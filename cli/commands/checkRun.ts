@@ -2,7 +2,7 @@ import { CHECK_TIER, type CheckOutcome } from "../../domain/checks.ts";
 import { TenboxError } from "../../domain/errors/index.ts";
 import { hasTryScenarios } from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
-import { hasFullChecks } from "../../domain/manifests.ts";
+import { hasFullChecks, hasTryRuntime } from "../../domain/manifests.ts";
 import { durations } from "../../domain/utils.ts";
 import { backingServices } from "../application/backingServices.ts";
 import { projects } from "../application/projects.ts";
@@ -69,6 +69,7 @@ async function buildTryImage(run: TierRun): Promise<void> {
   const task = { project: manifest.id, task: run.id };
   const folded = await tenport.getTaskState({ ...task, fullChecks: hasFullChecks(manifest) });
   if (!hasTryScenarios(folded.state)) return;
+  if (!hasTryRuntime(manifest)) return;
   const hasBuildService = await tries.hasBuildService(run.cwd);
   if (!hasBuildService) return;
   await tries.buildImage({ cwd: run.cwd, project: project.name, sha: run.head });

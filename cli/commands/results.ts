@@ -203,8 +203,8 @@ export interface TryShowResult {
   task: string;
   worktree: string;
   scenarios: string[];
-  address: string;
-  sidecar: string;
+  address: string | null;
+  sidecar: string | null;
   database: TryDatabase | null;
   guide: string | null;
 }

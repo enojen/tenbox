@@ -151,7 +151,7 @@ async function startTry(input: StepInput): Promise<SessionStartInfo> {
     addDir: tryDir,
     agent: PLUGIN_AGENT.try,
     name: trySessionName(manifest.names, task.task),
-    prompt: tryPrompt({ task: task.task, address }),
+    prompt: tryPrompt({ task: task.task, address, taskWorktree }),
   };
   return await sessions.start({ target: { dir: tryDir }, start });
 }

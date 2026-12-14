@@ -14,7 +14,7 @@ import { errorMessage } from "../../domain/errors/index.ts";
 import { tryRecordsError, trySidecarError } from "../../domain/errors/tries.ts";
 import type { EventTask } from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
-import type { Manifest, TryDatabase } from "../../domain/manifests.ts";
+import { hasTryRuntime, type Manifest, type TryDatabase } from "../../domain/manifests.ts";
 import { taskDirLink, tryComposeFile, tryDir } from "../../domain/taskDirs.ts";
 import {
   explainQuery,
@@ -36,6 +36,7 @@ import { projects } from "./projects.ts";
 export const tries = {
   buildImage,
   hasBuildService,
+  hasRuntime,
   startRuntime,
   stopRuntime,
   findAddress,
@@ -77,7 +78,9 @@ export interface TryTarget {
   taskWorktree: string;
 }
 
-async function startRuntime(target: TryTarget): Promise<string> {
+async function startRuntime(target: TryTarget): Promise<string | null> {
+  const runtime = await hasRuntime(target);
+  if (!runtime) return null;
   const { id, sha, taskWorktree } = target;
   const { project } = await projects.get(taskWorktree);
   const compose = await readCompose(target);
@@ -97,6 +100,8 @@ async function startRuntime(target: TryTarget): Promise<string> {
 }
 
 async function stopRuntime(target: TryTarget): Promise<void> {
+  const runtime = await hasRuntime(target);
+  if (!runtime) return;
   const project = await composeProjectOf(target);
   await docker.composeDown(project);
 }
@@ -111,7 +116,9 @@ async function removeDir(task: EventTask): Promise<void> {
   await files.remove(tryDir(env().tenboxHome, task.project, task.task));
 }
 
-async function findAddress(target: TryTarget): Promise<string> {
+async function findAddress(target: TryTarget): Promise<string | null> {
+  const runtime = await hasRuntime(target);
+  if (!runtime) return null;
   const compose = await readCompose(target);
   const service = await findService(target);
   return composeAddress(compose, service);
@@ -134,6 +141,11 @@ async function findService(target: TryTarget): Promise<string | null> {
   return manifest.try?.service ?? null;
 }
 
+async function hasRuntime(target: TryTarget): Promise<boolean> {
+  const manifest = await manifestOf(target);
+  return hasTryRuntime(manifest);
+}
+
 async function manifestOf(target: TryTarget): Promise<Manifest> {
   const { project } = await projects.get(target.taskWorktree);
   return manifests.get(project.mainDir, target.taskWorktree);
@@ -143,7 +155,9 @@ function findGuide(target: TryTarget): Promise<string | null> {
   return git.findFileAt(target.taskWorktree, target.sha, GUIDE_FILE);
 }
 
-async function findSidecarAddress(target: TryTarget): Promise<string> {
+async function findSidecarAddress(target: TryTarget): Promise<string | null> {
+  const runtime = await hasRuntime(target);
+  if (!runtime) return null;
   const compose = await readCompose(target);
   const project = await composeProjectOf(target);
   const tryService = await findService(target);
@@ -154,6 +168,7 @@ async function findSidecarAddress(target: TryTarget): Promise<string> {
 
 async function takeRecords(target: TryTarget): Promise<SidecarRecord[]> {
   const address = await findSidecarAddress(target);
+  if (address === null) return [];
   const text = await readRecords(address);
   return withoutTenboxQueries(readSidecarRecords(text));
 }
@@ -161,6 +176,7 @@ async function takeRecords(target: TryTarget): Promise<SidecarRecord[]> {
 async function readQueryPlans(target: TryTarget, sqls: string[]): Promise<string[][]> {
   if (sqls.length === 0) return [];
   const address = await findSidecarAddress(target);
+  if (address === null) return [];
   const plans: string[][] = [];
   for (const sql of sqls) {
     const plan = await readQueryPlan(address, sql);
@@ -194,6 +210,7 @@ interface ScenarioStart {
 async function startScenario(start: ScenarioStart): Promise<void> {
   const { target, scenario } = start;
   const address = await findSidecarAddress(target);
+  if (address === null) return;
   const headers = { "Content-Type": "application/json" };
   const body = JSON.stringify({ scenario });
   const request = { url: `${address}/scenario`, method: "POST", headers, body };
@@ -204,6 +221,7 @@ async function startScenario(start: ScenarioStart): Promise<void> {
 
 async function findScenario(target: TryTarget): Promise<number | null> {
   const address = await findSidecarAddress(target);
+  if (address === null) return null;
   const request = { url: `${address}/scenario`, method: "GET", headers: {}, body: null };
   const answer = await callSidecar(request);
   return readStartedScenario(answer.text);
@@ -224,6 +242,8 @@ interface LogsQuery {
 
 async function readLogs(query: LogsQuery): Promise<string[]> {
   const { target, since } = query;
+  const runtime = await hasRuntime(target);
+  if (!runtime) return [];
   const project = await composeProjectOf(target);
   const text = await docker.composeLogs({ project, since });
   return text.split("\n").filter((line) => line.length > 0);

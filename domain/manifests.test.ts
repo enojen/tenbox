@@ -134,3 +134,10 @@ test("the manifest parses try.code, and a try with an empty glob is refused", ()
   const empty = { file: "tenbox.yaml", value: { try: { code: [""] } } };
   expect(() => mergeManifest([empty])).toThrow();
 });
+
+test("the manifest parses try.runtime none, and refuses another value", () => {
+  const none = { file: "tenbox.yaml", value: { try: { runtime: "none" } } };
+  expect(mergeManifest([none]).try?.runtime).toBe("none");
+  const other = { file: "tenbox.yaml", value: { try: { runtime: "compose" } } };
+  expect(() => mergeManifest([other])).toThrow();
+});

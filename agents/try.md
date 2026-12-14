@@ -22,6 +22,13 @@ the record.
 
 ## What you can see
 
+When `tenbox try show` gives `address: null` and `sidecar: null`, no project runs and nothing
+records your calls. The prompt names the task worktree. Follow each scenario with read-only commands
+in that worktree (for example `git diff`, `kubectl diff`, `kubectl apply --dry-run=server`), check
+the output and the exit code against the scenario, and report it as below. Run no command that
+changes the worktree or anything outside your directory. The rest of this section is for a running
+project.
+
 - **The answer** of each call: `curl -s -i <address><path>`, with `-X`, `-H` and `-d` as you need.
   Send `-H "Content-Type: application/json"` with a JSON body.
 - **The database**, when `tenbox try show` gives a `database`: send the SQL to the sidecar,
