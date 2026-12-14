@@ -250,13 +250,18 @@ test("a runtime.failed at the gate makes the next step name the reason and say t
 
 test("the try agent has a name and a prompt with the task id and the address", () => {
   expect(PLUGIN_AGENT.try).toBe("tenbox:try");
-  expect(tryPrompt({ task: id, address: "http://localhost:3000" })).toContain("TEN-1");
-  expect(tryPrompt({ task: id, address: "http://localhost:3000" })).toContain(
-    "http://localhost:3000",
-  );
-  expect(tryPrompt({ task: id, address: "http://localhost:3000" })).toContain(
-    "tenbox try show TEN-1",
-  );
+  expect(
+    tryPrompt({ task: id, address: "http://localhost:3000", taskWorktree: "/wt/demo/TEN-1" }),
+  ).toContain("TEN-1");
+  expect(
+    tryPrompt({ task: id, address: "http://localhost:3000", taskWorktree: "/wt/demo/TEN-1" }),
+  ).toContain("http://localhost:3000");
+  expect(
+    tryPrompt({ task: id, address: "http://localhost:3000", taskWorktree: "/wt/demo/TEN-1" }),
+  ).toContain("tenbox try show TEN-1");
+  const withoutRuntime = tryPrompt({ task: id, address: null, taskWorktree: "/wt/demo/TEN-1" });
+  expect(withoutRuntime).toContain("/wt/demo/TEN-1");
+  expect(withoutRuntime).not.toContain("http");
   expect(trySessionName(mergeManifest([]).names, id)).toBe("tenbox-TEN-1-try");
 });
 

@@ -71,6 +71,7 @@ const TrySchema = z
   .object({
     database: TryDatabaseSchema.optional(),
     service: z.string().min(1).optional(),
+    runtime: z.literal("none").optional(),
     code: z.array(z.string().min(1)).optional(),
   })
   .strict();
@@ -102,6 +103,10 @@ export type Names = z.infer<typeof NamesSchema>;
 
 export function hasFullChecks(manifest: Manifest): boolean {
   return Object.keys(manifest.checks.full).length > 0;
+}
+
+export function hasTryRuntime(manifest: Manifest): boolean {
+  return manifest.try?.runtime !== "none";
 }
 
 export interface ManifestLayer {

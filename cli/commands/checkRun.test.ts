@@ -246,6 +246,17 @@ describe("tenbox check-run", () => {
       expect(calls.filter((call) => call[0] === "build")).toEqual([]);
     });
 
+    test("no image is built when the manifest says try.runtime is none", async () => {
+      await setup({ try: { runtime: "none" }, checks: { full: { unit: "true" } } });
+      await writeScenarios();
+      const calls = fakeDocker();
+
+      const run = await checkRun();
+
+      expect(run.json).toMatchObject({ ok: true, step: "try" });
+      expect(calls.filter((call) => call[0] === "build")).toEqual([]);
+    });
+
     test("a red full tier builds no image", async () => {
       await setup({ checks: { full: { e2e: "exit 3" } } });
       await writeScenarios();

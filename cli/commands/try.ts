@@ -198,7 +198,13 @@ function writtenScenarioText(state: TaskState, scenario: number): string {
   return text;
 }
 
-function hasRecords(state: TaskState, taken: SidecarRecord[], scenario: number): boolean {
+function hasRecords(
+  runtime: boolean,
+  state: TaskState,
+  taken: SidecarRecord[],
+  scenario: number,
+): boolean {
+  if (!runtime) return true;
   if (state.recorded_scenarios_since_gate.includes(scenario)) return true;
   return taken.some((record) => record.scenario === scenario);
 }
@@ -209,7 +215,8 @@ export async function reportScenario(input: TryScenarioInput): Promise<RecordRes
   const { task, target, state } = gated;
   const text = writtenScenarioText(state, scenario);
   const { taken, logLines } = await sendNewRecords(gated);
-  if (!hasRecords(state, taken, scenario)) throw scenarioWithoutRecordsError(scenario);
+  const runtime = await tries.hasRuntime(target);
+  if (!hasRecords(runtime, state, taken, scenario)) throw scenarioWithoutRecordsError(scenario);
   const logs = errorsAndWarningsOfScenario(taken, logLines, scenario);
   const found = [...errors, ...logs.errors];
   const ok = found.length === 0;

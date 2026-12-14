@@ -170,7 +170,7 @@ null. A record (also try.logs_read) keeps at most 50 rows or lines
 and 64 KiB; a record that was cut has truncated: true. tenbox try logs still prints all of it.
 
 Output of write: { ok, task, event }.
-Output of show: { ok, task, worktree, scenarios, address, sidecar, database, guide }; address is http://localhost:<port> of
+Output of show: { ok, task, worktree, scenarios, address, sidecar, database, guide }; address (null with try.runtime: none) is http://localhost:<port> of
   the first host port that compose.yaml of the last gate.passed publishes; sidecar is the address
   of the try sidecar's own paths (docker compose port); database is the
   try.database of tenbox.yaml ({ service, path }, the path of a SQLite file) or null; guide is
@@ -186,6 +186,10 @@ network of the service that publishes the address) and then the try agent in an
 empty temporary directory. compose.yaml may only have the service keys image, build, environment,
 ports, healthcheck and depends_on, and a service must publish a host port; else it is
 compose-unsupported.
+
+When the manifest has try.runtime: none (a project with no service to start), tenbox next starts
+no runtime and no sidecar, the check run builds no image, show prints address and sidecar as null,
+and the try agent runs read-only commands against the task worktree that its prompt names.
 
 When the manifest has try.code (a list of path globs of the files the running project is built
 from), --none is refused with try-needed, before anything is written, if the task changed a file

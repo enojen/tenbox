@@ -44,11 +44,14 @@ export function trySessionName(names: Names, id: TaskId): string {
 
 export interface TryPromptInput {
   task: TaskId;
-  address: string;
+  address: string | null;
+  taskWorktree: string;
 }
 
 export function tryPrompt(input: TryPromptInput): string {
-  const { task, address } = input;
+  const { task, address, taskWorktree } = input;
+  if (address === null)
+    return `Try task ${task}: no project runs, its code is the task worktree ${taskWorktree}. Run \`tenbox try show ${task}\` first.`;
   return `Try the running project of task ${task} at ${address}. Run \`tenbox try show ${task}\` first.`;
 }
 

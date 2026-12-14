@@ -61,7 +61,9 @@ Else work in this order:
    CLI project (Tenbox itself) writes scenarios that run its commands: the try agent runs the
    CLI of the task worktree, and `git`, in a new local repo made with `git init`, against the
    running service, and checks the output, the exit code, the local files and the records of the
-   sidecar. Else:
+   sidecar. A project with no service to start (a manifest or CLI project with `try.runtime: none`
+   in `tenbox.yaml`) has no compose runtime and no sidecar: write scenarios of read-only commands
+   that the try agent runs against the task worktree, and it reports each one as usual. Else:
    `tenbox try write <id> --none --reason R`; it is refused with `try-needed` when the manifest has `try.code` and the task changes a file that matches it: then write scenarios. Never both.
    After a failed Try, go on in one of two ways: fix the code (a new commit, then `tenbox done <id>`),
    or fix the scenarios (`tenbox try write <id> --scenario S...`, then `tenbox next <id>` runs a
