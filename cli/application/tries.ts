@@ -117,6 +117,8 @@ async function removeDir(task: EventTask): Promise<void> {
 }
 
 async function findAddress(target: TryTarget): Promise<string | null> {
+  const { tryRuntime } = env();
+  if (tryRuntime !== null) return tryRuntime.address;
   const runtime = await hasRuntime(target);
   if (!runtime) return null;
   const compose = await readCompose(target);
@@ -156,6 +158,8 @@ function findGuide(target: TryTarget): Promise<string | null> {
 }
 
 async function findSidecarAddress(target: TryTarget): Promise<string | null> {
+  const { tryRuntime } = env();
+  if (tryRuntime !== null) return tryRuntime.sidecar;
   const runtime = await hasRuntime(target);
   if (!runtime) return null;
   const compose = await readCompose(target);
@@ -242,6 +246,7 @@ interface LogsQuery {
 
 async function readLogs(query: LogsQuery): Promise<string[]> {
   const { target, since } = query;
+  if (env().tryRuntime !== null) return [];
   const runtime = await hasRuntime(target);
   if (!runtime) return [];
   const project = await composeProjectOf(target);

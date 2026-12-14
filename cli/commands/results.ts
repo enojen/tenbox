@@ -173,6 +173,12 @@ export interface NextResult {
   run?: string;
 }
 
+export interface RuntimeRemovedResult {
+  ok: true;
+  task: string;
+  runtime: string;
+}
+
 export interface StatusResult {
   ok: true;
   task: string;

@@ -1,4 +1,5 @@
 import { noGateError } from "../../domain/errors/events.ts";
+import { manifestError } from "../../domain/errors/manifests.ts";
 import {
   scenarioWithoutRecordsError,
   tryNeededError,
@@ -21,6 +22,7 @@ import {
   tryWritten,
 } from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
+import { runtimeNameOf } from "../../domain/runs.ts";
 import {
   bodyText,
   errorsAndWarningsOfNoScenario,
@@ -33,7 +35,10 @@ import {
   type SidecarRecord,
 } from "../../domain/tries.ts";
 import { events } from "../application/events.ts";
+import { projects } from "../application/projects.ts";
+import { runs } from "../application/runs.ts";
 import { type TryTarget, tries } from "../application/tries.ts";
+import { env } from "../infra/env.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
 import { getFoldedTask, startStepOfTask } from "./next.ts";
@@ -41,6 +46,7 @@ import { getWorktreeTask, saveRecord, type WorktreeTask } from "./record.ts";
 import type {
   NextResult,
   RecordResult,
+  RuntimeRemovedResult,
   ScenarioStartResult,
   TryLogsResult,
   TryShowResult,
@@ -86,8 +92,16 @@ interface GatedTask extends WorktreeTask {
   target: TryTarget;
 }
 
+async function getTryTask(id: TaskId): Promise<WorktreeTask> {
+  const { tryRuntime, tryClone } = env();
+  if (tryRuntime === null) return await getWorktreeTask(id);
+  const { manifest } = await projects.get(tryClone);
+  if (manifest.id === undefined) throw manifestError("tenbox.yaml has no id");
+  return { taskWorktree: tryClone, task: { project: manifest.id, task: id }, manifest };
+}
+
 async function getGatedTask(id: TaskId): Promise<GatedTask> {
-  const worktreeTask = await getWorktreeTask(id);
+  const worktreeTask = await getTryTask(id);
   const { taskWorktree } = worktreeTask;
   const { state, step } = await getFoldedTask(worktreeTask);
   const sha = state.gates.at(-1);
@@ -252,7 +266,7 @@ async function recordWholeLog(gated: GatedTask): Promise<string[]> {
   return lines;
 }
 
-export async function finishTry(input: TryDoneInput): Promise<NextResult> {
+export async function finishTry(input: TryDoneInput): Promise<NextResult | RuntimeRemovedResult> {
   const { id, errors } = input;
   const gated = await getGatedTask(id);
   const { task, state, step, target } = gated;
@@ -269,6 +283,19 @@ export async function finishTry(input: TryDoneInput): Promise<NextResult> {
     const body = tryFinished(run);
     await events.save(body);
   }
+  const { tryRuntime } = env();
+  if (tryRuntime !== null) return await removeRuntime({ id, address: tryRuntime.address });
   await tries.stopRuntime(target);
   return await startStepOfTask(id);
+}
+
+interface RuntimeOfTask {
+  id: TaskId;
+  address: string;
+}
+
+async function removeRuntime(input: RuntimeOfTask): Promise<RuntimeRemovedResult> {
+  const runtime = runtimeNameOf(input.address);
+  await runs.remove(runtime);
+  return { ok: true, task: input.id, runtime };
 }

@@ -97,6 +97,15 @@ type Task = z.infer<typeof TaskSchema>;
 
 const RunSchema = z.looseObject({ name: z.string() });
 
+const RunStateSchema = z.looseObject({
+  phase: z.string(),
+  address: z.string().nullish(),
+  sidecar: z.string().nullish(),
+  reason: z.string().nullish(),
+});
+
+export type RunState = z.infer<typeof RunStateSchema>;
+
 interface NewTask {
   project: ProjectId;
   title: string;
@@ -128,6 +137,8 @@ export const tenport = {
   sendEvents,
   isEventRefusal,
   startRun,
+  getRun,
+  removeRun,
   openPullRequest,
   findPullRequest,
   getTask,
@@ -230,6 +241,14 @@ async function findPullRequest(task: EventTask): Promise<PullRequest | null> {
 async function startRun(run: NewRun): Promise<string> {
   const started = await api().post("runs", run, RunSchema);
   return started.name;
+}
+
+async function getRun(name: string): Promise<RunState> {
+  return await api().get(`runs/${encodeURIComponent(name)}`, RunStateSchema);
+}
+
+async function removeRun(name: string): Promise<void> {
+  await api().delete(`runs/${encodeURIComponent(name)}`);
 }
 
 async function getTask(task: EventTask): Promise<Task> {
