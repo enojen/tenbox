@@ -149,7 +149,7 @@ describe("http stream", () => {
       setTimeout(() => response.socket?.destroy(), 20);
       return;
     }
-    response.writeHead(Number(request.url?.slice(1)), { "retry-after": "1" });
+    response.writeHead(Number(request.url?.slice(1)));
     response.end("starting");
   });
   socketServer.listen(0);
@@ -171,6 +171,10 @@ describe("http stream", () => {
   test("ends with the events it read when the connection breaks", async () => {
     const read1 = await read("broken-stream");
     expect(read1).toEqual(["one"]);
+  });
+  test("ends with no event when the server answers 503 with no Retry-After", async () => {
+    const read503 = await read("503");
+    expect(read503).toEqual([]);
   });
   test("ends with no event when the server answers 502", async () => {
     const read2 = await read("502");
