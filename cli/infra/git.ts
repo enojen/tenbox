@@ -27,8 +27,6 @@ export const git = {
   pruneWorktrees,
   deleteBranch,
   hasChanges,
-  isMerged,
-  isAncestor,
   pull,
   pullCurrentBranch,
   remoteBranchExists,
@@ -141,13 +139,6 @@ async function deleteBranch(mainDir: string, branch: string): Promise<void> {
 async function hasChanges(dir: string): Promise<boolean> {
   const status = await run(["status", "--porcelain"], dir);
   return status !== "";
-}
-
-async function isMerged(dir: string, base: string, branch: string): Promise<boolean> {
-  const mergedTree = await find(["merge-tree", "--write-tree", base, branch], dir, exitedWithOne);
-  if (mergedTree === null) return false;
-  const baseTree = await run(["rev-parse", `${base}^{tree}`], dir);
-  return mergedTree.split("\n")[0] === baseTree;
 }
 
 async function isAncestor(dir: string, commit: string, ref: string): Promise<boolean> {

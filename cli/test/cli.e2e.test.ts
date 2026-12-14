@@ -2,41 +2,27 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { chmod } from "node:fs/promises";
 import path from "node:path";
 import { objects } from "../../domain/utils.ts";
+import { manifests } from "../application/manifests.ts";
 import { files } from "../infra/files.ts";
-import { GH_STATE } from "../infra/gh.ts";
 import { git } from "../infra/git.ts";
+import { PULL_REQUEST_STATE } from "../infra/tenport.ts";
 import { type Json, tenbox } from "./cli.ts";
-import { type FakeTool, fakeTool } from "./fakeTools.ts";
 import { exists } from "./helpers.ts";
 import { makeTempProject, type TempProject } from "./tempProject.ts";
 import { type FakeTenport, startFakeTenport, TENPORT_TOKEN } from "./tenport.ts";
 
 const BRANCH = "feat/T-1";
 
-interface WalkPullRequest {
-  state: string;
-  head: string | null;
-}
-
 let project: TempProject;
 let main: string;
 let origin: string;
 let taskWorktree: string;
-let pullRequest: WalkPullRequest | null = null;
 
 const originBranches = () => git.run(["branch", "--list"], origin);
 
 const unitCheck = (json: Json) => {
   const checks = Array.isArray(json.checks) ? json.checks : [];
   return checks.find((c) => objects.isRecord(c) && c.name === "unit");
-};
-
-const walkGh: FakeTool = (args) => {
-  const [group] = args;
-  if (group === "api") return { stdout: "1\n" };
-  if (pullRequest === null) return { exitCode: 1, stderr: "no pull requests found" };
-  const view = { state: pullRequest.state, headRefOid: pullRequest.head };
-  return { stdout: JSON.stringify(view) };
 };
 
 beforeAll(async () => {
@@ -96,8 +82,14 @@ describe("one task from start to close", () => {
     await git.run(["merge", "-q", "--squash", BRANCH], main);
     await git.run(["commit", "-q", "-m", "squash"], main);
     await git.run(["push", "-q", "origin", "main"], main);
-    pullRequest = { state: GH_STATE.merged, head };
-    fakeTool("gh", walkGh);
+    const id = await manifests.ensureId(main);
+    project.tenport.setPullRequest({
+      project: String(id),
+      task: "T-1",
+      draft: false,
+      state: PULL_REQUEST_STATE.merged,
+      head_sha: head,
+    });
     const r = await tenbox(["close", "T-1"], main);
     const worktreeExists = await exists(taskWorktree);
     const localBranches = await git.run(["branch", "--list", BRANCH], main);

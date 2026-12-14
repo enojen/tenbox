@@ -56,8 +56,8 @@ Example:
   close: `Cleans up a merged task: stops its session, removes the worktree and the branch.
 
 Flags:
-  --force   close a task with uncommitted changes, an unmerged branch or a merge commit
-            whose branch head is not in the base; never from inside the task worktree
+  --force   close a task with uncommitted changes, with no pull request in Tenport or with
+            one that is not merged at the branch head; never from inside the task worktree
 
 Output: { ok, task, project, forced, pull, session, worktree, branch, remote_branch }
   Sends the event task.closed to Tenport. The task dir stays.
