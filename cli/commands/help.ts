@@ -45,8 +45,10 @@ Flags:
   --timeout S     seconds per check, more than 0; default 600
 
 Output: { ok, task, task_worktree, sha, checks, summary, tier }
-  ok is false when a check failed in both runs; flaky is true when it passed on the rerun.
-  The exit code stays 0. Sends the event check.finished to Tenport.
+  Sends the event check.finished { sha, tier, checks } with the raw outcome of each check
+  (exit_code of the first run, rerun_exit_code, the end of the output); Tenport judges it, and
+  ok and summary are what Tenport wrote: ok is false when a check failed in both runs, the
+  summary names each failed and each flaky check. The exit code stays 0.
 
 Example:
   tenbox check TEN-301 --tier full`,
@@ -403,10 +405,11 @@ Example:
   "check-run": `Runs the full tier on a clean clone of one pushed sha. It clones the project at
 that sha into a new temporary directory (no untracked files, no node_modules of the task
 worktree), runs the manifest setup there, runs the full checks there as tenbox check does,
-writes the event check.finished { tier: full, sha, ok, summary, output }, removes the clone and then
-does what tenbox next does. When the full checks are green and the last try.written has
-scenarios, it first runs docker build -t <project>:<sha> . in the clone. A failure of the clone,
-of the setup or of the build writes a red check.finished with the reason in summary. A red check.finished also has output: the last 200 lines of each failed check under a line check <name>: exit <code>, at most 32 KB in all; a green one has none. tenbox done and tenbox next start it in the background for the
+writes the event check.finished { tier: full, sha, checks } as tenbox check does, removes the clone
+and then does what tenbox next does. When Tenport judges the full checks green and the last
+try.written has scenarios, it then runs docker build -t <project>:<sha> . in the clone. A failure
+of the clone, of the setup or of the build writes a red check.finished { ok: false, summary } with
+the reason in summary; after a failed build it follows the green one, and the last one counts. tenbox done and tenbox next start it in the background for the
 step check, with its output in <task dir>/check-run-<sha>.log.
 
 Flags:
@@ -481,11 +484,10 @@ session-end     writes the event session.stopped { session, reason } from the se
                 reason of the SessionEnd input. Outside a task worktree, and on its own
                 errors, it prints {} and writes nothing; it never fails the session.
 subagent-stop   for the subagent tenbox:reviewer (agent_type of the input): writes the event
-                review.finished { items, new_words, findings, sha, agent } (sha the HEAD, agent
-                the agent_id) from the last JSON block of the report: the message of the last
-                SubagentHandback call in agent_transcript_path, else the last text there, else
-                last_assistant_message. Without a block of that shape the lists are empty and
-                text holds the report. Prints {}. Another subagent, or a cwd outside a task
+                review.finished { message, sha, agent } (sha the HEAD, agent the agent_id),
+                message the report as it is: the message of the last SubagentHandback call in
+                agent_transcript_path, else the last text there, else last_assistant_message.
+                Tenport reads its last JSON block. Prints {}. Another subagent, or a cwd outside a task
                 worktree, writes nothing.
 stop            goes on with the chain when the worker that passed the gate ends its turn: it
                 does what tenbox next does, without counting its own session as running. It

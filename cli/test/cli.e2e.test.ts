@@ -84,8 +84,9 @@ describe("one task from start to close", () => {
     expect(unitCheck(r.json)).toMatchObject({
       command: "sh ./check.sh",
       exit_code: 0,
-      flaky: false,
+      rerun_exit_code: null,
     });
+    expect(unitCheck(r.json)).not.toHaveProperty("output");
     expect(project.tenport.storedEvents).toHaveLength(2);
   });
 

@@ -159,7 +159,7 @@ const eventTypes = async () => {
   return logged.map((event) => event.type);
 };
 
-test("subagent-stop of the reviewer writes review.finished from its last JSON block, at HEAD", async () => {
+test("subagent-stop of the reviewer writes review.finished with its message as it is, at HEAD", async () => {
   await setup();
   const head = await git.run(["rev-parse", "HEAD"], taskWorktree);
   const output = await runSubagentStopHook(stopInput(taskWorktree));
@@ -169,10 +169,10 @@ test("subagent-stop of the reviewer writes review.finished from its last JSON bl
     type: "review.finished",
     project: "k7f3qa",
     task: "T-1",
-    ...REVIEW,
+    message: REVIEW_MESSAGE,
     sha: head,
   });
-  expect(logged.at(-1)).not.toHaveProperty("text");
+  expect(logged.at(-1)).not.toHaveProperty("items");
 });
 
 test("subagent-stop of another subagent, or outside a task worktree, prints {} and writes nothing", async () => {
@@ -223,7 +223,7 @@ const sentReviews = async () => {
   return listed.filter((event) => event.type === "review.finished");
 };
 
-test("a reviewer that stops after its text and again after SubagentHandback sends its JSON report both times", async () => {
+test("a reviewer that stops after its text and again after SubagentHandback sends its report both times", async () => {
   await setup();
   const full = await files.read(TEXT_THEN_HANDBACK);
   const lines = (full ?? "").split("\n").slice(0, LINES_UP_TO_THE_TEXT);
@@ -236,29 +236,25 @@ test("a reviewer that stops after its text and again after SubagentHandback send
   );
   const reviews = await sentReviews();
   expect(reviews).toHaveLength(2);
-  for (const review of reviews) {
-    expect(review).toMatchObject({ items: [], new_words: [], findings: [], agent });
-    expect(review).not.toHaveProperty("text");
-  }
+  for (const review of reviews)
+    expect(review).toMatchObject({ message: expect.stringContaining('"items": []'), agent });
 });
 
-test("a background reviewer that only calls SubagentHandback gives its JSON report, without last_assistant_message", async () => {
+test("a background reviewer that only calls SubagentHandback gives its report, without last_assistant_message", async () => {
   await setup();
   const agent = "a522c012aa45229cf";
   await runSubagentStopHook(reviewerStopInput({ agent, transcript: HANDBACK_ONLY }));
   const reviews = await sentReviews();
   expect(reviews).toMatchObject([
     {
-      items: [{ file: "a.ts", reason: "a stays 1" }],
-      new_words: [],
-      findings: [],
+      message: expect.stringContaining("a stays 1"),
       sha: expect.any(String),
       agent,
     },
   ]);
 });
 
-test("a reviewer transcript without a JSON block sends its last text as the review", async () => {
+test("a reviewer transcript without a JSON block sends its last text as the message", async () => {
   await setup();
   const line = {
     type: "assistant",
@@ -270,18 +266,19 @@ test("a reviewer transcript without a JSON block sends its last text as the revi
   await runSubagentStopHook(reviewerStopInput({ agent, transcript }));
   const reviews = await sentReviews();
   expect(reviews).toHaveLength(2);
-  for (const review of reviews)
-    expect(review).toMatchObject({ items: [], text: "No bugs.", agent });
+  for (const review of reviews) expect(review).toMatchObject({ message: "No bugs.", agent });
 });
 
-test("a reviewer transcript that cannot be read gives the review of last_assistant_message", async () => {
+test("a reviewer transcript that cannot be read sends last_assistant_message", async () => {
   await setup();
   const transcript = path.join(project.root, "missing.jsonl");
   await runSubagentStopHook(
     reviewerStopInput({ agent: "a1", transcript, lastMessage: REVIEW_MESSAGE }),
   );
   const reviews = await sentReviews();
-  expect(reviews).toMatchObject([{ ...REVIEW, sha: expect.any(String), agent: "a1" }]);
+  expect(reviews).toMatchObject([
+    { message: REVIEW_MESSAGE, sha: expect.any(String), agent: "a1" },
+  ]);
 });
 
 const bashInput = (cwd: string, command: string) =>

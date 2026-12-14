@@ -1,5 +1,5 @@
 import path from "node:path";
-import type { CheckOutcome } from "../../domain/checks.ts";
+import { type CheckOutcome, outputEnd } from "../../domain/checks.ts";
 import { elapsedMs } from "../infra/clock.ts";
 import { files } from "../infra/files.ts";
 import { log } from "../infra/log.ts";
@@ -23,20 +23,19 @@ async function run(request: CheckRequest): Promise<CheckOutcome> {
   const first = await shell.run(command, { cwd, timeoutMs });
   const rerun = await rerunWhenFailed(request, first);
   const last = rerun ?? first;
-  const { exitCode } = last;
   const durationMs = elapsedMs(started);
-  const flaky = rerun !== null && exitCode === 0;
-  log(`tenbox check: ${name}: exit ${exitCode}, flaky ${flaky} (${durationMs} ms)`);
+  log(`tenbox check: ${name}: exit ${first.exitCode}, rerun ${rerun?.exitCode} (${durationMs} ms)`);
   const output = rerun ? `${first.output}\n--- rerun ---\n${rerun.output}` : first.output;
   await files.write(logFile, output);
   return {
     name,
     command,
-    exit_code: exitCode,
+    exit_code: first.exitCode,
+    rerun_exit_code: rerun?.exitCode ?? null,
     duration_ms: durationMs,
     timed_out: last.timedOut,
-    flaky,
     log: path.relative(logBase, logFile),
+    output: outputEnd(last.output),
   };
 }
 

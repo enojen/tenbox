@@ -50,12 +50,12 @@ describe("runChecks", () => {
   test("a green check runs once, passes, and writes the log", async () => {
     await setup({ unit: `${GREEN} echo all good` });
     const r = await runChecks(input());
-    expect([r.ok, r.summary]).toEqual([true, "all 1 check(s) pass"]);
+    expect([r.ok, r.summary]).toEqual([true, "the fake Tenport: all pass"]);
     expect(r.checks[0]).toMatchObject({
       name: "unit",
       command: `${GREEN} echo all good`,
       exit_code: 0,
-      flaky: false,
+      rerun_exit_code: null,
     });
     expect(r.task_worktree).toBe(taskWorktree);
     const count = await runCount();
@@ -68,11 +68,8 @@ describe("runChecks", () => {
   test("a check that fails in both runs fails, and the log holds both runs", async () => {
     await setup({ unit: ALWAYS });
     const r = await runChecks(input());
-    expect([r.ok, r.summary]).toEqual([
-      false,
-      "unit: failed with exit 1, log .tenbox/checks/unit.log",
-    ]);
-    expect(r.checks[0]).toMatchObject({ exit_code: 1, flaky: false });
+    expect([r.ok, r.summary]).toEqual([false, "the fake Tenport: unit"]);
+    expect(r.checks[0]).toMatchObject({ exit_code: 1, rerun_exit_code: 1 });
     const count = await runCount();
     expect(count).toBe(2);
     const logged = await files.read(path.join(taskWorktree, ".tenbox", "checks", "unit.log"));
@@ -83,10 +80,7 @@ describe("runChecks", () => {
     await setup({ unit: FLAKY_ONCE });
     const r = await runChecks(input());
     expect(r.ok).toBe(true);
-    expect(r.checks[0]).toMatchObject({ exit_code: 0, flaky: true });
-    expect(r.summary).toBe(
-      "all 1 check(s) pass\nunit: flaky, failed and then passed on the rerun, log .tenbox/checks/unit.log",
-    );
+    expect(r.checks[0]).toMatchObject({ exit_code: 1, rerun_exit_code: 0 });
   });
 
   test("a branch without a commit is no-head", async () => {
@@ -164,14 +158,27 @@ describe("tenbox check events", () => {
       task: "T-1",
       sha: head,
       tier: "fast",
-      ok: true,
-      summary: "all 1 check(s) pass",
+      checks: [
+        expect.objectContaining({ name: "unit", exit_code: 0, rerun_exit_code: null, output: "" }),
+      ],
     };
     const checkResult = await exists(path.join(taskWorktree, ".tenbox", "checks.json"));
     expect(project.tenport.events().filter((event) => event.type === "check.finished")).toEqual([
       expect.objectContaining(finished),
     ]);
+    expect(
+      project.tenport.events().find((event) => event.type === "check.finished"),
+    ).not.toHaveProperty("ok");
     expect(head).toMatch(SHA);
     expect(checkResult).toBe(false);
+  });
+
+  test("check sends the end of the output of the last run of each check", async () => {
+    await setup({ unit: `${FLAKY_ONCE.replace("echo boom", "echo first run")}; echo second run` });
+    await tenbox(["check", "T-1"], taskWorktree);
+    const sent = project.tenport.events().find((event) => event.type === "check.finished");
+    expect(sent).toMatchObject({
+      checks: [{ exit_code: 1, rerun_exit_code: 0, output: "second run\n" }],
+    });
   });
 });
