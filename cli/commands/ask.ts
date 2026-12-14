@@ -14,6 +14,8 @@ import { tenport } from "../infra/tenport.ts";
 import { getWorktreeTask } from "./record.ts";
 import type { AskResult } from "./results.ts";
 
+const RECONNECT_PAUSE_MS = 500;
+
 export interface AskInput {
   id: TaskId;
   question: string;
@@ -48,6 +50,7 @@ async function waitForAnswer(wait: AnswerWait): Promise<string | null> {
     if (answer !== null) return answer;
   }
   if (wait.signal.aborted) return null;
+  if (read.after === wait.after) await Bun.sleep(RECONNECT_PAUSE_MS);
   return await waitForAnswer({ ...wait, after: read.after });
 }
 

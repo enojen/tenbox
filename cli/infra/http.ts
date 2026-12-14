@@ -7,7 +7,7 @@ import ky, {
   type Options,
 } from "ky";
 import type { z } from "zod";
-import { errorMessage } from "../../domain/errors/index.ts";
+import { errorMessage, TenboxError } from "../../domain/errors/index.ts";
 import {
   tenportBusyError,
   unansweredError,
@@ -25,6 +25,7 @@ export const HTTP_STATUS = {
   noContent: 204,
   badRequest: 400,
   conflict: 409,
+  badGateway: 502,
   serviceUnavailable: 503,
 } as const;
 
@@ -111,15 +112,27 @@ async function* streamData(request: HttpRequest): AsyncGenerator<string> {
   try {
     yield* sseData(response.body);
   } catch (e) {
-    if (!request.options.signal?.aborted) throw e;
+    if (!endsStream(request, e)) throw e;
   }
+}
+
+function endsStream(request: HttpRequest, error: unknown): boolean {
+  return request.options.signal?.aborted === true || isInterruption(error);
+}
+
+function isInterruption(error: unknown): boolean {
+  if (error instanceof TenboxError) return false;
+  if (!isKyError(error)) return true;
+  if (isNetworkError(error) || isTimeoutError(error)) return true;
+  const status = failedStatus(error);
+  return status === HTTP_STATUS.badGateway || status === HTTP_STATUS.serviceUnavailable;
 }
 
 async function streamAnswer(request: HttpRequest): Promise<Response | null> {
   try {
     return await answer(request, BUSY_RETRIES);
   } catch (e) {
-    if (request.options.signal?.aborted) return null;
+    if (endsStream(request, e)) return null;
     throw e;
   }
 }

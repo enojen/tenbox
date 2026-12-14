@@ -53,6 +53,7 @@ export interface FakeTenport {
   answerNext(status: number, problem?: AnswerProblem): void;
   setFoldedTask(folded: FoldedTask | FoldOfEvents): void;
   endStreams(): void;
+  refuseNextFollow(status: number): void;
   beforeAnswer(step: () => Promise<void>): void;
   setPullRequest(pullRequest: FakePullRequest): void;
   use(): void;
@@ -291,7 +292,7 @@ export function startFakeTenport(): FakeTenport {
   const answers: PlannedAnswer[] = [];
   const steps: (() => Promise<void>)[] = [];
   const folded: { fold: FoldOfEvents } = { fold: () => foldedTaskOf() };
-  const streams = { end: false };
+  const streams: { end: boolean; refusals: number[] } = { end: false, refusals: [] };
   const server = Bun.serve({
     port: 0,
     async fetch(request, served) {
@@ -307,6 +308,8 @@ export function startFakeTenport(): FakeTenport {
       if (step !== undefined) await step();
       if (isFollow(received)) {
         served.timeout(request, 0);
+        const refusal = streams.refusals.shift();
+        if (refusal !== undefined) return new Response("starting", { status: refusal });
         return followEvents({ storedEvents, query, ends: streams.end, signal: request.signal });
       }
       const state = {
@@ -338,6 +341,7 @@ export function startFakeTenport(): FakeTenport {
     endStreams: () => {
       streams.end = true;
     },
+    refuseNextFollow: (status) => streams.refusals.push(status),
     beforeAnswer: (step) => steps.push(step),
     setPullRequest: (pullRequest) => {
       const others = pullRequests.filter((other) => !isPullRequestOf(other, pullRequest));
