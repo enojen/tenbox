@@ -507,6 +507,8 @@ function putLaneOrder(waitedState: string): void {
   project.tenport.lanes.lanes.push({
     organization: "o-k3x9qa",
     id: "thin-tenbox",
+    handoff: null,
+    projects: [],
     goal: "g",
     opened_at: "2026-12-08T09:00:00Z",
     decisions: [],
