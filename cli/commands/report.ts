@@ -1,11 +1,10 @@
 import path from "node:path";
 import { type ProjectId, type TaskId, taskId } from "../../domain/ids.ts";
 import {
-  parseReportDraftFlags,
-  parseReportDraftJson,
   type ReportDraft,
   type ReportOrigin,
   type ReportRepository,
+  readReportDraft,
 } from "../../domain/reports.ts";
 import { taskDirLink } from "../../domain/taskDirs.ts";
 import { projects } from "../application/projects.ts";
@@ -39,9 +38,9 @@ export async function fileReport(input: ReportInput): Promise<ReportResult> {
 }
 
 function draftOf(input: ReportDraftInput): ReportDraft {
-  if (input.json !== undefined) return parseReportDraftJson(input.json);
+  if (input.json !== undefined) return readReportDraft(input.json);
   const { title, why, what, done, evidence, labels } = input;
-  return parseReportDraftFlags({ title, why, what, done, evidence, labels });
+  return { title, why, what, done, evidence, labels };
 }
 
 async function findOrigin(): Promise<ReportOrigin> {
