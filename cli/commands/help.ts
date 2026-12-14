@@ -300,7 +300,7 @@ Example:
 
   phase: `Plans, starts, finishes or skips a phase of a lane. A phase is one part of a lane, in order.
 
-plan <lane>            adds the next phase: lane.phase_planned with the next number
+plan <lane>            adds the next phase: POST /lanes/{lane}/phases; Tenport gives the number
 start <lane> <phase>   lane.phase_started; Tenport refuses a phase that is not planned
 finish <lane> <phase>  lane.phase_finished; Tenport refuses a phase that is not started, or
                        one with a task that is not closed
