@@ -1,8 +1,7 @@
 import { z } from "zod";
-import { issueLines } from "./errors/index.ts";
 import { badReportError } from "./errors/reports.ts";
 import type { ProjectId, TaskId } from "./ids.ts";
-import { jsons } from "./utils.ts";
+import { jsons, objects } from "./utils.ts";
 
 export const REPORT_REPOSITORIES = ["tenbox", "tenyard"] as const;
 
@@ -10,18 +9,7 @@ export type ReportRepository = (typeof REPORT_REPOSITORIES)[number];
 
 export const DEFAULT_REPORT_REPOSITORY: ReportRepository = "tenbox";
 
-const TextSchema = z.string().regex(/\S/, "must not be empty");
-
-const ReportDraftSchema = z.object({
-  title: TextSchema,
-  why: TextSchema,
-  what: TextSchema,
-  done: TextSchema,
-  evidence: TextSchema,
-  labels: z.array(TextSchema).default([]),
-});
-
-export type ReportDraft = z.infer<typeof ReportDraftSchema>;
+export type ReportDraft = Record<string, unknown>;
 
 export interface ReportOrigin {
   task: TaskId | null;
@@ -38,14 +26,8 @@ export const ReportSchema = z.object({ id: z.string(), state: z.string() });
 
 export type Report = z.infer<typeof ReportSchema>;
 
-export function parseReportDraftFlags(flags: unknown): ReportDraft {
-  const parsed = ReportDraftSchema.safeParse(flags);
-  if (!parsed.success) throw badReportError(issueLines(parsed.error));
-  return parsed.data;
-}
-
-export function parseReportDraftJson(text: string): ReportDraft {
-  const result = jsons.check(ReportDraftSchema, text);
-  if (!result.ok) throw badReportError(result.issues);
-  return result.value;
+export function readReportDraft(text: string): ReportDraft {
+  const draft = jsons.parse(text);
+  if (!objects.isRecord(draft)) throw badReportError(["--json is not a JSON object"]);
+  return draft;
 }

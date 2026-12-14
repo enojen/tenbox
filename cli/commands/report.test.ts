@@ -5,6 +5,8 @@ import { makeTempProject, type TempProject } from "../test/tempProject.ts";
 import { type FakeTenport, REPORT_ID, startFakeTenport, TENPORT_TOKEN } from "../test/tenport.ts";
 
 const USAGE_EXIT = 2;
+const FAILURE_EXIT = 1;
+const HTTP_BAD_REQUEST = 400;
 const FULL_SHA = /^[0-9a-f]{40}$/;
 
 const text = {
@@ -101,22 +103,30 @@ test("--json is the draft instead of the flags", async () => {
   expect(reports()[0]?.body).toMatchObject({ ...text, labels: ["docs"] });
 });
 
-test("an empty evidence is refused before any request", async () => {
+test("a bad draft goes to Tenport as it is, and its 400 is the error", async () => {
   const withoutEvidence = draft.slice(0, -1);
+  const detail = "evidence cannot be empty";
+  tenport.answerNext(HTTP_BAD_REQUEST, { code: "bad-request", detail });
 
   const run = await tenbox(["report", ...withoutEvidence, " "], project.mainDir, env);
 
-  expect(run.exitCode).toBe(USAGE_EXIT);
-  expect(run.json).toMatchObject({
-    code: "usage",
-    error: "the report is not valid: evidence: must not be empty",
-  });
-  expect(tenport.requests()).toEqual([]);
+  expect(run.exitCode).toBe(FAILURE_EXIT);
+  expect(run.json).toMatchObject({ code: "http" });
+  expect(String(run.json.error)).toContain(detail);
+  expect(reports()[0]?.body).toMatchObject({ evidence: " " });
 });
 
-test("a missing section is refused before any request", async () => {
-  const run = await tenbox(["report", "--title", "T"], project.mainDir, env);
+test("a missing section is left out of the draft that goes to Tenport", async () => {
+  await tenbox(["report", "--title", "T"], project.mainDir, env);
+
+  expect(reports()[0]?.body).toMatchObject({ title: "T", labels: [] });
+  expect(reports()[0]?.body).not.toHaveProperty("why");
+});
+
+test("--json that is not a JSON object is refused before any request", async () => {
+  const run = await tenbox(["report", "--json", "[1]"], project.mainDir, env);
 
   expect(run.exitCode).toBe(USAGE_EXIT);
+  expect(run.json).toMatchObject({ code: "usage" });
   expect(tenport.requests()).toEqual([]);
 });

@@ -281,18 +281,25 @@ describe("tenbox task add", () => {
     expect(String(run.json.error)).toContain("the task is in a lane already");
   });
 
-  test("a finished phase, a missing phase and an unknown project send nothing", async () => {
+  test("a finished or a missing phase is refused with the reason of Tenport", async () => {
     await openLane();
     await planPhase("Events");
     await tenbox(["phase", "start", LANE, "1"], cwd);
     await tenbox(["phase", "finish", LANE, "1", "--evidence", "e"], cwd);
     const finished = await addTask("1");
     const missing = await addTask("4");
-    await planPhase("Next");
-    const args = ["task", "add", "T-7", "--project", "other", "--lane", LANE, "--phase", "2"];
+    expect(finished.json).toMatchObject({ ok: false, code: "http" });
+    expect(String(finished.json.error)).toContain("the phase is finished");
+    expect(missing.json).toMatchObject({ ok: false, code: "http" });
+    expect(String(missing.json.error)).toContain("the lane has no such phase");
+    expect(tenport.lanes.events.some((event) => event.type === "lane.task_added")).toBe(false);
+  });
+
+  test("an unknown project sends nothing", async () => {
+    await openLane();
+    await planPhase("Events");
+    const args = ["task", "add", "T-7", "--project", "other", "--lane", LANE, "--phase", "1"];
     const unknown = await tenbox(args, cwd);
-    expect(finished.json).toMatchObject({ ok: false, code: "phase-finished" });
-    expect(missing.json).toMatchObject({ ok: false, code: "no-phase" });
     expect(unknown.json).toMatchObject({ ok: false, code: "no-project" });
     expect(tenport.lanes.events.some((event) => event.type === "lane.task_added")).toBe(false);
   });

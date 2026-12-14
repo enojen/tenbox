@@ -186,8 +186,6 @@ interface ExistingTaskPlan extends EventPhase {
 
 async function addTask(plan: ExistingTaskPlan): Promise<AddedTask> {
   const { organization, lane, phase, projectName, task } = plan;
-  const found = await tenport.getLane(plan);
-  openPhase(found, phase);
   const projects = await tenport.listProjects();
   const project = projectIdOfName({ projects, organization, name: projectName });
   const added = { organization, lane, phase, project, task };
