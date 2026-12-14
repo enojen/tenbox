@@ -8,6 +8,7 @@ import { foldedCardsOf } from "../test/tenport.ts";
 const USAGE_EXIT = 2;
 const FAILURE_EXIT = 1;
 const CARD_WAIT_MS = 10;
+const MIN_PAUSED_MS = 900;
 
 let project: TempProject;
 let taskWorktree: string;
@@ -120,6 +121,25 @@ test("ask follows the stream again after the last event it read when the stream 
     .map((request) => new URLSearchParams(request.query).get("after"));
   expect(afters[0]).toBeNull();
   expect(afters).toContain(String(position));
+});
+
+test("ask follows the stream again after Tenport answered 502 while it starts, with a pause between tries", async () => {
+  project.tenport.refuseNextFollow(502);
+  project.tenport.refuseNextFollow(502);
+  const started = Date.now();
+  const asking = tenbox(["ask", "T-1", "--question", "Which one?"], taskWorktree);
+  const card = await waitForOpenedCard();
+  writeTaskEvent(project.tenport, {
+    id: "019a0000-0000-7000-8000-00000000dddd",
+    type: "card.answered",
+    card,
+    answer: "a",
+  });
+
+  const ask = await asking;
+
+  expect(ask.json).toEqual({ ok: true, task: "T-1", card, answer: "a" });
+  expect(Date.now() - started).toBeGreaterThanOrEqual(MIN_PAUSED_MS);
 });
 
 test("ask without a question is a usage error", async () => {

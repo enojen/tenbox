@@ -1,3 +1,5 @@
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import { z } from "zod";
 import { failedStatus, http, httpFailureMessage } from "./http.ts";
@@ -136,5 +138,40 @@ describe("http on a 503 with Retry-After", () => {
     busyAnswers.push("soon", "1");
     const status = await waiting.get("busy", AnswerSchema).catch(failedStatus);
     expect([status, waits]).toEqual([HTTP_SERVICE_UNAVAILABLE, []]);
+  });
+});
+
+describe("http stream", () => {
+  const events: string[] = [];
+  const socketServer = createServer((request, response) => {
+    if (request.url === "/broken-stream") {
+      response.writeHead(200, { "content-type": "text/event-stream" });
+      response.write("data: one\n\n");
+      setTimeout(() => response.socket?.destroy(), 20);
+      return;
+    }
+    response.writeHead(Number(request.url?.slice(1)), { "retry-after": "1" });
+    response.end("starting");
+  });
+  socketServer.listen(0);
+  afterAll(() => socketServer.close());
+  const streamApi = () => {
+    const { port } = socketServer.address() as AddressInfo;
+    return http.client({ url: `http://localhost:${port}`, token: "t" });
+  };
+
+  async function read(path: string): Promise<string[]> {
+    events.length = 0;
+    for await (const data of streamApi().stream(path, new AbortController().signal)) {
+      events.push(data);
+    }
+    return events;
+  }
+
+  test("ends with the events it read when the connection breaks", async () => {
+    expect(await read("broken-stream")).toEqual(["one"]);
+  });
+  test("ends with no event when the server answers 502", async () => {
+    expect(await read("502")).toEqual([]);
   });
 });
