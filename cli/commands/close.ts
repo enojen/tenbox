@@ -3,7 +3,7 @@ import { errorMessage, failedState } from "../../domain/errors/index.ts";
 import {
   dirtyBeforeCloseError,
   inTaskWorktreeError,
-  mergeCommitError,
+  noPullRequestError,
   unmergedError,
 } from "../../domain/errors/worktrees.ts";
 import { type EventTask, sessionStopped, taskClosed } from "../../domain/events.ts";
@@ -17,10 +17,9 @@ import { worktrees } from "../application/worktrees/index.ts";
 import { claudeTrust } from "../infra/claude/trust.ts";
 import { env } from "../infra/env.ts";
 import { files } from "../infra/files.ts";
-import { GH_STATE, gh, type PullRequestView } from "../infra/gh.ts";
 import { git } from "../infra/git.ts";
 import { log } from "../infra/log.ts";
-import { tenport } from "../infra/tenport.ts";
+import { PULL_REQUEST_STATE, type PullRequest, tenport } from "../infra/tenport.ts";
 import {
   type CloseResult,
   PULL_STATE,
@@ -37,9 +36,9 @@ export interface CloseInput {
 
 const STOPPED_BY_CLOSE = "close";
 
-const MERGE_SOURCE = { github: "github", git: "git", unmerged: "unmerged" } as const;
-
 interface CloseTarget {
+  id: TaskId;
+  projectId: ProjectId | undefined;
   mainDir: string;
   taskWorktree: string;
   branch: string;
@@ -54,11 +53,12 @@ export async function closeTask(input: CloseInput): Promise<CloseResult> {
   const branch = taskBranch(manifest.names, id);
   const projectId = manifest.id;
   const { base } = manifest;
-  const closeTarget = { mainDir: project.mainDir, taskWorktree, branch, base };
+  const closeTarget = { id, projectId, mainDir: project.mainDir, taskWorktree, branch, base };
   const hasLocalBranch = await git.branchExists(project.mainDir, branch);
-  const mergedOnGithub = await assertSafe(closeTarget, force);
-  const removeRemote = mergedOnGithub || (force && !hasLocalBranch);
-  const pull = await pullBase(closeTarget, mergedOnGithub);
+  await assertSafe(closeTarget, force);
+  const merged = !force;
+  const removeRemote = merged || !hasLocalBranch;
+  const pull = await pullBase(closeTarget, merged);
   const session = await stopSessions({ dir: taskWorktree });
   const trySession = await stopTrySessions(projectId, id);
   if (projectId !== undefined) await saveStopped({ project: projectId, task: id }, session.ids);
@@ -104,11 +104,11 @@ async function saveClosed(projectId: ProjectId, id: TaskId): Promise<void> {
   }
 }
 
-async function assertSafe(target: CloseTarget, force: boolean): Promise<boolean> {
+async function assertSafe(target: CloseTarget, force: boolean): Promise<void> {
   await assertOutsideWorktree(target.taskWorktree);
-  if (force) return false;
+  if (force) return;
   await assertClean(target);
-  return assertMerged(target);
+  await assertMerged(target);
 }
 
 async function assertOutsideWorktree(taskWorktree: string): Promise<void> {
@@ -129,81 +129,23 @@ async function assertClean(target: CloseTarget): Promise<void> {
   throw dirtyBeforeCloseError(target.taskWorktree);
 }
 
-async function assertMerged(target: CloseTarget): Promise<boolean> {
-  const merge = await findMerge(target);
-  if (merge.source === MERGE_SOURCE.unmerged) throw unmergedError(target.branch, target.base);
-  if (merge.source === MERGE_SOURCE.git) return false;
-  await assertNotMergeCommit(target, merge.sha);
-  return true;
-}
-
-async function assertNotMergeCommit(target: CloseTarget, sha: string | null) {
-  if (sha === null) return;
-  const parents = await gh.countParents(target.mainDir, sha);
-  if (parents <= 1) return;
-  const { mainDir, branch, base } = target;
-  const head = await git.findCommit(mainDir, `refs/heads/${branch}`);
-  const remote = `origin/${base}`;
-  const reason = await headNotInBase(mainDir, head, remote);
-  if (reason !== null) throw mergeCommitError({ branch, base: remote, reason });
-}
-
-async function headNotInBase(
-  mainDir: string,
-  head: string | null,
-  remote: string,
-): Promise<string | null> {
-  try {
-    await git.fetch(mainDir);
-  } catch (e) {
-    return `git fetch origin failed (${errorMessage(e)})`;
-  }
-  if (head === null) return `its branch head is not known, so it is not in ${remote}`;
-  const inBase = await git.isAncestor(mainDir, head, remote);
-  return inBase ? null : `its branch head is not in ${remote}`;
-}
-
-interface Merge {
-  source: (typeof MERGE_SOURCE)[keyof typeof MERGE_SOURCE];
-  sha: string | null;
-}
-
-const UNMERGED: Merge = { source: MERGE_SOURCE.unmerged, sha: null };
-const MERGED_IN_GIT: Merge = { source: MERGE_SOURCE.git, sha: null };
-
-async function findMerge(target: CloseTarget): Promise<Merge> {
-  const { mainDir, branch, base } = target;
+async function assertMerged(target: CloseTarget): Promise<void> {
+  const { mainDir, branch } = target;
+  const pullRequest = await findPullRequest(target);
+  if (pullRequest === null) throw noPullRequestError(target.id);
+  const { number, state } = pullRequest;
+  if (state !== PULL_REQUEST_STATE.merged)
+    throw unmergedError({ branch, reason: `its pull request #${number} is ${state}` });
   await fastForwardBranch(target);
   const head = await git.findCommit(mainDir, `refs/heads/${branch}`);
-  const pullRequest = await gh.findPullRequest(mainDir, branch);
-  if (head === null) return findMergeWithoutLocalBranch(target, pullRequest);
-  if (pullRequest !== null && gh.isMergedAt(pullRequest, head))
-    return githubMerge(pullRequest.mergeCommit?.oid);
-  if (pullRequest === null) {
-    const tested = await findTestMerge(target);
-    if (tested.source !== MERGE_SOURCE.unmerged) return tested;
-  }
-  const notInBase = await headNotInBase(mainDir, head, `origin/${base}`);
-  if (notInBase !== null) return UNMERGED;
-  if (pullRequest?.state === GH_STATE.merged) return githubMerge(pullRequest.mergeCommit?.oid);
-  return MERGED_IN_GIT;
+  if (head === null || head === pullRequest.head_sha) return;
+  throw unmergedError({ branch, reason: `its head is not the head of pull request #${number}` });
 }
 
-async function findMergeWithoutLocalBranch(
-  target: CloseTarget,
-  pullRequest: PullRequestView | null,
-): Promise<Merge> {
-  const { mainDir, branch, base } = target;
-  if (pullRequest?.state === GH_STATE.merged) return githubMerge(pullRequest.mergeCommit?.oid);
-  const onOrigin = await git.remoteBranchExists(mainDir, branch).catch(() => false);
-  if (!onOrigin) return MERGED_IN_GIT;
-  const remoteHead = await git.findCommit(mainDir, `refs/remotes/origin/${branch}`);
-  const notInBase = await headNotInBase(mainDir, remoteHead, `origin/${base}`);
-  return notInBase === null ? MERGED_IN_GIT : UNMERGED;
-}
-
-function githubMerge(sha: string | undefined): Merge {
-  return { source: MERGE_SOURCE.github, sha: sha ?? null };
+async function findPullRequest(target: CloseTarget): Promise<PullRequest | null> {
+  const { projectId, id } = target;
+  if (projectId === undefined) return null;
+  return await tenport.findPullRequest({ project: projectId, task: id });
 }
 
 async function fastForwardBranch(target: CloseTarget): Promise<void> {
@@ -216,15 +158,9 @@ async function fastForwardBranch(target: CloseTarget): Promise<void> {
   }
 }
 
-async function findTestMerge(target: CloseTarget): Promise<Merge> {
-  log("tenbox close: gh pr view failed, using the test merge");
-  const merged = await git.isMerged(target.mainDir, target.base, target.branch);
-  return merged ? MERGED_IN_GIT : UNMERGED;
-}
-
-async function pullBase(target: CloseTarget, mergedOnGithub: boolean): Promise<PullState> {
+async function pullBase(target: CloseTarget, merged: boolean): Promise<PullState> {
   const { mainDir, base } = target;
-  if (!mergedOnGithub) return PULL_STATE.skipped;
+  if (!merged) return PULL_STATE.skipped;
   try {
     const current = await git.findBranch(mainDir);
     if (current !== base) return PULL_STATE.skipped;

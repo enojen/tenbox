@@ -11,6 +11,7 @@ import {
 } from "../../domain/events.ts";
 import { RUN_KIND } from "../../domain/runs.ts";
 import { jsons, objects } from "../../domain/utils.ts";
+import { PULL_REQUEST_STATE } from "../infra/tenport.ts";
 import { answerLanes, type FakeLanes, newFakeLanes } from "./tenportLanes.ts";
 
 const HTTP_OK = 200;
@@ -53,6 +54,7 @@ export interface FakeTenport {
   setFoldedTask(folded: FoldedTask | FoldOfEvents): void;
   endStreams(): void;
   beforeAnswer(step: () => Promise<void>): void;
+  setPullRequest(pullRequest: FakePullRequest): void;
   use(): void;
   stop(): void;
 }
@@ -269,18 +271,22 @@ const NewPullRequestSchema = z.object({
   ready: z.boolean().optional(),
 });
 
-interface OpenPullRequest {
+interface FakePullRequest {
   project: string;
   task: string;
   draft: boolean;
+  state: PullRequestState;
+  head_sha: string | null;
 }
+
+type PullRequestState = (typeof PULL_REQUEST_STATE)[keyof typeof PULL_REQUEST_STATE];
 
 export function startFakeTenport(): FakeTenport {
   const requests: TenportRequest[] = [];
   const agents: Agent[] = [];
   const storedEvents: Record<string, unknown>[] = [];
   const busyTasks: string[] = [];
-  const pullRequests: OpenPullRequest[] = [];
+  const pullRequests: FakePullRequest[] = [];
   const lanes = newFakeLanes();
   const answers: PlannedAnswer[] = [];
   const steps: (() => Promise<void>)[] = [];
@@ -333,6 +339,10 @@ export function startFakeTenport(): FakeTenport {
       streams.end = true;
     },
     beforeAnswer: (step) => steps.push(step),
+    setPullRequest: (pullRequest) => {
+      const others = pullRequests.filter((other) => !isPullRequestOf(other, pullRequest));
+      pullRequests.splice(0, pullRequests.length, ...others, pullRequest);
+    },
     use: () => {
       process.env.TENPORT_URL = url;
       process.env.TENPORT_TOKEN = TENPORT_TOKEN;
@@ -351,7 +361,7 @@ interface FakeState {
   agents: Agent[];
   storedEvents: Record<string, unknown>[];
   busyTasks: string[];
-  pullRequests: OpenPullRequest[];
+  pullRequests: FakePullRequest[];
   lanes: FakeLanes;
   folded: FoldedTask;
 }
@@ -359,19 +369,24 @@ interface FakeState {
 function answer(state: FakeState, planned: PlannedAnswer = { status: HTTP_OK }): Response {
   const { status, problem } = planned;
   if (status !== HTTP_OK) return Response.json({ status, ...problem }, { status });
-  const { request, agents, pullRequests } = state;
+  const { request, agents } = state;
   const { method, path } = request;
   const laneAnswer = answerLanes(state.lanes, { ...request, query: state.query });
   if (laneAnswer !== null) return laneAnswer;
+  if (path === "/pull-requests") return answerPullRequests(state);
   if (path.startsWith("/tasks/")) return answerTasks(state);
   if (path === "/events") return storeEvents(state);
   if (method === "GET" && path === "/agents") return Response.json(agents);
   if (method === "POST" && path === "/agents") return addAgent(agents, request.body);
   if (method === "POST" && path === "/reports") return fileReport(request.body);
   if (method === "POST" && path === "/runs") return startRun(request.body, state.busyTasks);
-  if (method === "POST" && path === "/pull-requests")
-    return openPullRequest(pullRequests, request.body);
   return answerAgentLogin(request);
+}
+
+function answerPullRequests(state: FakeState): Response {
+  const { request, pullRequests } = state;
+  if (request.method === "POST") return openPullRequest(pullRequests, request.body);
+  return listPullRequests(pullRequests, state.query);
 }
 
 function storeEvents(state: FakeState): Response {
@@ -541,23 +556,35 @@ function fileReport(body: unknown): Response {
   return Response.json(report, { status: HTTP_CREATED });
 }
 
-function openPullRequest(pullRequests: OpenPullRequest[], body: unknown): Response {
+function openPullRequest(pullRequests: FakePullRequest[], body: unknown): Response {
   const { project, task, ready } = NewPullRequestSchema.parse(body);
-  const open = pullRequests.find(
-    (pullRequest) => pullRequest.project === project && pullRequest.task === task,
-  );
+  const open = pullRequests.find((pullRequest) => isPullRequestOf(pullRequest, { project, task }));
   const draft = ready !== true && (open?.draft ?? true);
-  const pullRequest = { project, task, draft };
+  const pullRequest = { project, task, draft, state: PULL_REQUEST_STATE.open, head_sha: null };
   if (open === undefined) pullRequests.push(pullRequest);
   else open.draft = draft;
-  const answered = {
-    ...pullRequest,
-    number: PULL_REQUEST_NUMBER,
-    url: PULL_REQUEST_URL,
-    state: "open",
-    merged: false,
-  };
+  const answered = answeredPullRequest(open ?? pullRequest);
   return Response.json(answered, { status: open === undefined ? HTTP_CREATED : HTTP_OK });
+}
+
+function listPullRequests(pullRequests: FakePullRequest[], query: string): Response {
+  const params = new URLSearchParams(query);
+  const task = { project: params.get("project") ?? "", task: params.get("task") ?? "" };
+  const listed = pullRequests.filter((pullRequest) => isPullRequestOf(pullRequest, task));
+  return Response.json(listed.map(answeredPullRequest));
+}
+
+function answeredPullRequest(pullRequest: FakePullRequest): Record<string, unknown> {
+  return { ...pullRequest, number: PULL_REQUEST_NUMBER, url: PULL_REQUEST_URL };
+}
+
+function isPullRequestOf(pullRequest: FakePullRequest, task: PullRequestTask): boolean {
+  return pullRequest.project === task.project && pullRequest.task === task.task;
+}
+
+interface PullRequestTask {
+  project: string;
+  task: string;
 }
 
 export const RUN_NAME = "task-t-1-1207-101500";

@@ -33,23 +33,22 @@ export function inTaskWorktreeError(taskWorktree: string): TenboxError {
   );
 }
 
-export function unmergedError(branch: string, base: string): TenboxError {
+export interface UnmergedInput {
+  branch: string;
+  reason: string;
+}
+
+export function unmergedError(input: UnmergedInput): TenboxError {
+  const { branch, reason } = input;
   return new TenboxError(
-    `${branch} has changes that are not on ${base}; merge it or pass --force`,
+    `${branch} is not merged: ${reason}; merge it or pass --force`,
     "unmerged",
   );
 }
 
-export interface MergeCommitInput {
-  branch: string;
-  base: string;
-  reason: string;
-}
-
-export function mergeCommitError(input: MergeCommitInput): TenboxError {
-  const { branch, base, reason } = input;
+export function noPullRequestError(task: string): TenboxError {
   return new TenboxError(
-    `${branch} was merged as a merge commit and ${reason}; push the work to ${base} or fix the fetch, then close again (--force skips every check)`,
-    "merge-commit",
+    `Tenport has no pull request of task ${task}; open it with tenbox pr or pass --force`,
+    "no-pull-request",
   );
 }

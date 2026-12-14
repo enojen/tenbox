@@ -69,13 +69,17 @@ export interface NewPullRequest extends EventTask {
   ready: boolean;
 }
 
+export const PULL_REQUEST_STATE = { open: "open", closed: "closed", merged: "merged" } as const;
+
 const PullRequestSchema = z.looseObject({
   number: z.number(),
   url: z.string(),
   draft: z.boolean(),
+  state: z.enum(PULL_REQUEST_STATE),
+  head_sha: z.string().nullable(),
 });
 
-type PullRequest = z.infer<typeof PullRequestSchema>;
+export type PullRequest = z.infer<typeof PullRequestSchema>;
 
 const CommentSchema = z.looseObject({ author: z.string(), date: z.string(), body: z.string() });
 
@@ -125,6 +129,7 @@ export const tenport = {
   isEventRefusal,
   startRun,
   openPullRequest,
+  findPullRequest,
   getTask,
   listTaskEvents,
   followTaskEvents,
@@ -214,6 +219,12 @@ function gateRefusalOf(error: unknown): Error | null {
 
 async function openPullRequest(pullRequest: NewPullRequest): Promise<HttpAnswer<PullRequest>> {
   return await api().postWithStatus("pull-requests", pullRequest, PullRequestSchema);
+}
+
+async function findPullRequest(task: EventTask): Promise<PullRequest | null> {
+  const query = new URLSearchParams({ project: task.project, task: task.task, limit: "1" });
+  const [newest] = await api().get(`pull-requests?${query}`, PullRequestSchema.array());
+  return newest ?? null;
 }
 
 async function startRun(run: NewRun): Promise<string> {

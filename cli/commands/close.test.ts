@@ -8,8 +8,8 @@ import { events } from "../application/events.ts";
 import { manifests } from "../application/manifests.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
+import { PULL_REQUEST_STATE } from "../infra/tenport.ts";
 import { type CliRun, makeFakeClaude, tenbox } from "../test/cli.ts";
-import { type FakeTool, fakeTool } from "../test/fakeTools.ts";
 import { exists, readJsonFile } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
 
@@ -18,13 +18,35 @@ const HTTP_SERVER_ERROR = 500;
 let project: TempProject;
 let taskWorktree: string;
 let kept: string;
+let origin: string;
+
+type PullRequestState = (typeof PULL_REQUEST_STATE)[keyof typeof PULL_REQUEST_STATE];
+
+async function pullRequestIs(state: PullRequestState, head: string | null): Promise<void> {
+  const id = await manifests.ensureId(project.mainDir);
+  project.tenport.setPullRequest({
+    project: String(id),
+    task: "T-1",
+    draft: false,
+    state,
+    head_sha: head,
+  });
+}
+
+async function mergedAtBranchHead(): Promise<string> {
+  const head = await git.run(["rev-parse", "feat/T-1"], project.mainDir);
+  await pullRequestIs(PULL_REQUEST_STATE.merged, head);
+  return head;
+}
 
 async function setup(): Promise<void> {
   project = await makeTempProject({ "tenbox.yaml": "project: demo\n", "a.txt": "a\n" });
+  origin = await project.addOrigin();
   taskWorktree = path.join(project.wtRoot, "demo", "T-1");
   await tenbox(["start", "T-1", "--no-claude"], project.mainDir);
   const id = await manifests.ensureId(project.mainDir);
   kept = taskDir(project.tenboxHome, id, taskId("T-1"));
+  await mergedAtBranchHead();
 }
 
 const closeT1 = (...flags: string[]) => tenbox(["close", "T-1", ...flags], project.mainDir);
@@ -51,8 +73,7 @@ afterEach(async () => {
 
 describe("tenbox close", () => {
   test("start and close send task.started and task.closed to Tenport", async () => {
-    project = await makeTempProject({ "tenbox.yaml": "project: demo\n", "a.txt": "a\n" });
-    await tenbox(["start", "T-1", "--no-claude"], project.mainDir);
+    await setup();
     await closeT1();
     const id = await manifests.ensureId(project.mainDir);
     const [started, closed] = project.tenport.events();
@@ -93,7 +114,7 @@ describe("tenbox close", () => {
       task: "T-1",
       project: "demo",
       forced: false,
-      pull: { base: "main", state: "skipped" },
+      pull: { base: "main", state: "pulled" },
       session: { state: "skipped" },
       try_session: { state: "skipped" },
       worktree: { path: taskWorktree, state: "removed" },
@@ -152,33 +173,15 @@ describe("tenbox close", () => {
     expect(untrackedRun.json.code).toBe("dirty-worktree");
   });
 
-  test("a commit that is not on main stops the close", async () => {
+  test("a commit after the head of the merged pull request stops the close", async () => {
     await setup();
     await commitOn(taskWorktree, "b.txt");
     const run = await closeT1();
     await expectUntouched(run);
+    expect(run.json).toMatchObject({ code: "unmerged" });
   });
 
-  test("a squash-merged branch closes without --force", async () => {
-    await setup();
-    await commitOn(taskWorktree, "b.txt");
-    await git.run(["merge", "--squash", "feat/T-1"], project.mainDir);
-    await git.run(["commit", "-q", "-m", "squash"], project.mainDir);
-    await commitOn(project.mainDir, "c.txt");
-    const run = await closeT1();
-    const branches = await branchList();
-    expect([run.exitCode, run.json.ok]).toEqual([0, true]);
-    expect(branches).toBe("");
-  });
-
-  describe("asks GitHub through gh", () => {
-    const FALLBACK_LINE = "tenbox close: gh pr view failed, using the test merge";
-
-    const ghSays = (state: string, head: string | null, parents = "1"): FakeTool => {
-      const view = { state, headRefOid: head, mergeCommit: { oid: "m1" } };
-      return (args) => ({ stdout: args[0] === "api" ? parents : JSON.stringify(view) });
-    };
-
+  describe("asks Tenport for the pull request of the task", () => {
     async function squashThenConflict(): Promise<string> {
       await files.write(path.join(taskWorktree, "a.txt"), "branch\n");
       await git.run(["commit", "-q", "-am", "branch"], taskWorktree);
@@ -190,100 +193,94 @@ describe("tenbox close", () => {
       return head;
     }
 
-    test("a MERGED PR with the branch head closes although main changed the same lines", async () => {
+    test("a merged pull request at the branch head closes although main changed the same lines", async () => {
       await setup();
       const head = await squashThenConflict();
-      fakeTool("gh", ghSays("MERGED", head));
+      await pullRequestIs(PULL_REQUEST_STATE.merged, head);
       const run = await closeT1();
       const worktreeExists = await exists(taskWorktree);
       const branches = await branchList();
       expect([run.exitCode, run.json.ok]).toEqual([0, true]);
-      expect(run.err).not.toContain(FALLBACK_LINE);
       expect(worktreeExists).toBe(false);
       expect(branches).toBe("");
     });
 
-    test("a commit after the PR head is refused", async () => {
+    test("a commit after the head of the pull request is refused with the reason", async () => {
       await setup();
       const head = await squashThenConflict();
       await commitOn(taskWorktree, "later.txt");
-      fakeTool("gh", ghSays("MERGED", head));
+      await pullRequestIs(PULL_REQUEST_STATE.merged, head);
       const run = await closeT1();
       await expectUntouched(run);
       expect(run.json).toMatchObject({ code: "unmerged" });
+      expect(String(run.json.error)).toContain("its head is not the head of pull request #12");
     });
 
-    test("an OPEN or CLOSED PR is refused, even when the test merge would pass", async () => {
+    test("an open or closed pull request is refused, even when its branch is in main", async () => {
       await setup();
       await commitOn(taskWorktree, "b.txt");
       await git.run(["merge", "--squash", "feat/T-1"], project.mainDir);
       await git.run(["commit", "-q", "-m", "squash"], project.mainDir);
       const head = await git.run(["rev-parse", "feat/T-1"], project.mainDir);
-      for (const state of ["OPEN", "CLOSED"]) {
-        fakeTool("gh", ghSays(state, head));
+      for (const state of [PULL_REQUEST_STATE.open, PULL_REQUEST_STATE.closed]) {
+        await pullRequestIs(state, head);
         const run = await closeT1();
         await expectUntouched(run);
         expect(run.json).toMatchObject({ code: "unmerged" });
+        expect(String(run.json.error)).toContain(`its pull request #12 is ${state}`);
       }
     });
 
-    test("a gh that fails uses the test merge and says so on stderr", async () => {
-      await setup();
-      await commitOn(taskWorktree, "b.txt");
-      fakeTool("gh", () => ({ exitCode: 1, stderr: "no pull requests found" }));
-      const refused = await closeT1();
-      await expectUntouched(refused);
-      expect(refused.err).toContain(FALLBACK_LINE);
-      await git.run(["merge", "--squash", "feat/T-1"], project.mainDir);
-      await git.run(["commit", "-q", "-m", "squash"], project.mainDir);
-      const closed = await closeT1();
-      expect([closed.exitCode, closed.json.ok]).toEqual([0, true]);
-    });
-
-    test("without gh in PATH the test merge decides and stderr says so", async () => {
-      await setup();
-      await commitOn(taskWorktree, "b.txt");
+    test("a task with no pull request in Tenport is refused with no-pull-request", async () => {
+      project = await makeTempProject({ "tenbox.yaml": "project: demo\n", "a.txt": "a\n" });
+      taskWorktree = path.join(project.wtRoot, "demo", "T-1");
+      await tenbox(["start", "T-1", "--no-claude"], project.mainDir);
       const run = await closeT1();
       await expectUntouched(run);
-      expect(run.err).toContain(FALLBACK_LINE);
+      expect(run.json).toMatchObject({ code: "no-pull-request" });
     });
 
-    test("--force does not call gh", async () => {
+    test("--force does not ask Tenport for the pull request", async () => {
       await setup();
       await commitOn(taskWorktree, "b.txt");
-      const calls: string[][] = [];
-      fakeTool("gh", (args) => {
-        calls.push(args);
-        return { exitCode: 1 };
-      });
       const run = await closeT1("--force");
+      const asked = project.tenport.requests().filter((sent) => sent.path === "/pull-requests");
       expect([run.exitCode, run.json.ok]).toEqual([0, true]);
-      expect(calls).toEqual([]);
+      expect(asked).toEqual([]);
     });
 
-    async function addOrigin(): Promise<string> {
-      const origin = await project.addOrigin();
+    test("asks Tenport with the project and the task", async () => {
+      await setup();
+      await closeT1();
+      const id = await manifests.ensureId(project.mainDir);
+      const asked = project.tenport.requests().find((sent) => sent.path === "/pull-requests");
+      expect(asked).toMatchObject({
+        method: "GET",
+        query: `?project=${id}&task=T-1&limit=1`,
+      });
+    });
+
+    async function pushBranch(): Promise<string> {
       await git.run(["push", "-q", "origin", "feat/T-1"], project.mainDir);
       return origin;
     }
 
-    async function advanceOrigin(origin: string): Promise<void> {
+    async function advanceOrigin(): Promise<void> {
       const other = path.join(project.root, "other");
       await git.run(["clone", "-q", origin, other], project.root);
       await commitOn(other, "upstream.txt");
       await git.run(["push", "-q", "origin", "main"], other);
     }
 
-    async function mergedOnGithub(parents = "1"): Promise<string> {
+    async function mergedInTenport(): Promise<string> {
       await commitOn(taskWorktree, "b.txt");
-      const head = await git.run(["rev-parse", "HEAD"], taskWorktree);
-      fakeTool("gh", ghSays("MERGED", head, parents));
-      return addOrigin();
+      await mergedAtBranchHead();
+      return pushBranch();
     }
 
-    const remoteHeads = (origin: string) => git.run(["branch", "--list"], origin);
+    const remoteHeads = () => git.run(["branch", "--list"], origin);
 
-    async function pushFromOtherClone(origin: string): Promise<string> {
+    async function pushFromOtherClone(): Promise<string> {
       const other = path.join(project.root, "other-branch");
       await git.run(["clone", "-q", "-b", "feat/T-1", origin, other], project.root);
       await commitOn(other, "remote.txt");
@@ -293,9 +290,9 @@ describe("tenbox close", () => {
 
     test("close fast-forwards a task branch pushed from another clone", async () => {
       await setup();
-      const origin = await addOrigin();
-      const head = await pushFromOtherClone(origin);
-      fakeTool("gh", ghSays("MERGED", head));
+      await pushBranch();
+      const head = await pushFromOtherClone();
+      await pullRequestIs(PULL_REQUEST_STATE.merged, head);
       const run = await closeT1();
       const worktreeIsDir = await files.isDir(taskWorktree);
       const branches = await branchList();
@@ -306,11 +303,11 @@ describe("tenbox close", () => {
 
     test("close keeps a branch that is ahead of origin", async () => {
       await setup();
-      const origin = await addOrigin();
+      await pushBranch();
       const originHead = await git.run(["rev-parse", "feat/T-1"], origin);
       await commitOn(taskWorktree, "local.txt");
       const localHead = await git.run(["rev-parse", "feat/T-1"], project.mainDir);
-      fakeTool("gh", ghSays("MERGED", originHead));
+      await pullRequestIs(PULL_REQUEST_STATE.merged, originHead);
       const run = await closeT1();
       await expectUntouched(run);
       const after = await git.run(["rev-parse", "feat/T-1"], project.mainDir);
@@ -320,103 +317,8 @@ describe("tenbox close", () => {
 
     test("close goes on when the remote branch is gone", async () => {
       await setup();
-      await project.addOrigin();
       const run = await closeT1();
       expect([run.exitCode, run.json.ok]).toEqual([0, true]);
-    });
-
-    test("a merge commit is refused and nothing changes", async () => {
-      await setup();
-      const origin = await mergedOnGithub("2");
-      const run = await closeT1();
-      await expectUntouched(run);
-      const heads = await remoteHeads(origin);
-      expect(run.json).toMatchObject({ code: "merge-commit" });
-      expect(heads).toContain("feat/T-1");
-    });
-
-    test("a merge commit whose head is in origin/main closes like a squash merge", async () => {
-      await setup();
-      const origin = await mergedOnGithub("2");
-      await git.run(["merge", "--no-ff", "-q", "-m", "merge", "feat/T-1"], project.mainDir);
-      await git.run(["push", "-q", "origin", "main"], project.mainDir);
-      const run = await closeT1();
-      const heads = await remoteHeads(origin);
-      expect(run.json).toMatchObject({ ok: true, remote_branch: { state: "deleted" } });
-      const worktreeIsDir = await files.isDir(taskWorktree);
-      expect(worktreeIsDir).toBe(false);
-      expect(heads).not.toContain("feat/T-1");
-    });
-
-    test("a merge commit whose head is not in origin/main is refused with the reason", async () => {
-      await setup();
-      await mergedOnGithub("2");
-      const run = await closeT1();
-      await expectUntouched(run);
-      expect(run.json).toMatchObject({ code: "merge-commit" });
-      expect(String(run.json.error)).toContain("not in origin/main");
-    });
-
-    test("a merge commit PR whose gh head differs from the branch head closes when the head is in origin/main", async () => {
-      await setup();
-      await commitOn(taskWorktree, "b.txt");
-      const origin = await addOrigin();
-      fakeTool("gh", ghSays("MERGED", "0".repeat(40), "2"));
-      await git.run(["merge", "--no-ff", "-q", "-m", "merge", "feat/T-1"], project.mainDir);
-      await git.run(["push", "-q", "origin", "main"], project.mainDir);
-      const run = await closeT1();
-      const heads = await remoteHeads(origin);
-      const worktreeIsDir = await files.isDir(taskWorktree);
-      expect(run.json).toMatchObject({
-        ok: true,
-        pull: { state: "pulled" },
-        remote_branch: { state: "deleted" },
-      });
-      expect(worktreeIsDir).toBe(false);
-      expect(heads).not.toContain("feat/T-1");
-    });
-
-    test("without a PR a head in origin/main closes although the test merge into local main fails", async () => {
-      await setup();
-      await files.write(path.join(taskWorktree, "a.txt"), "branch\n");
-      await git.run(["commit", "-q", "-am", "branch"], taskWorktree);
-      const origin = await addOrigin();
-      await git.run(["merge", "--no-ff", "-q", "-m", "merge", "feat/T-1"], project.mainDir);
-      await git.run(["push", "-q", "origin", "main"], project.mainDir);
-      await git.run(["reset", "-q", "--hard", "HEAD~1"], project.mainDir);
-      await files.write(path.join(project.mainDir, "a.txt"), "local\n");
-      await git.run(["commit", "-q", "-am", "local"], project.mainDir);
-      fakeTool("gh", () => ({ exitCode: 1 }));
-      const run = await closeT1();
-      const heads = await remoteHeads(origin);
-      expect(run.json).toMatchObject({
-        ok: true,
-        pull: { state: "skipped" },
-        remote_branch: { state: "skipped" },
-      });
-      expect(heads).toContain("feat/T-1");
-    });
-
-    test("a head not in origin/main is still refused as unmerged", async () => {
-      await setup();
-      await commitOn(taskWorktree, "b.txt");
-      const origin = await addOrigin();
-      fakeTool("gh", ghSays("MERGED", "0".repeat(40)));
-      const run = await closeT1();
-      await expectUntouched(run);
-      const heads = await remoteHeads(origin);
-      expect(run.json).toMatchObject({ code: "unmerged" });
-      expect(heads).toContain("feat/T-1");
-    });
-
-    test("a parent count that is not a number is the error gh and nothing changes", async () => {
-      await setup();
-      await commitOn(taskWorktree, "b.txt");
-      const head = await git.run(["rev-parse", "HEAD"], taskWorktree);
-      fakeTool("gh", ghSays("MERGED", head, "nope"));
-      const run = await closeT1();
-      await expectUntouched(run);
-      expect(run.json).toMatchObject({ code: "gh" });
     });
 
     test("a close from inside the task worktree is refused, also with --force", async () => {
@@ -428,14 +330,14 @@ describe("tenbox close", () => {
       }
     });
 
-    test("a MERGED PR pulls the base and deletes the remote branch", async () => {
+    test("a merged pull request pulls the base and deletes the remote branch", async () => {
       await setup();
-      const origin = await mergedOnGithub();
-      await advanceOrigin(origin);
+      await mergedInTenport();
+      await advanceOrigin();
       const run = await closeT1();
       const mainHead = await git.run(["rev-parse", "HEAD"], project.mainDir);
       const originMain = await git.run(["rev-parse", "main"], origin);
-      const heads = await remoteHeads(origin);
+      const heads = await remoteHeads();
       expect(run.json).toMatchObject({
         ok: true,
         pull: { base: "main", state: "pulled" },
@@ -445,22 +347,22 @@ describe("tenbox close", () => {
       expect(heads).not.toContain("feat/T-1");
     });
 
-    test("a task with no local branch and a MERGED PR deletes the remote branch", async () => {
+    test("a task with no local branch and a merged pull request deletes the remote branch", async () => {
       await setup();
-      const origin = await mergedOnGithub();
+      await mergedInTenport();
       await git.run(["worktree", "remove", "--force", taskWorktree], project.mainDir);
       await git.run(["branch", "-D", "feat/T-1"], project.mainDir);
       const run = await closeT1();
-      const heads = await remoteHeads(origin);
+      const heads = await remoteHeads();
       expect(run.json).toMatchObject({ ok: true, remote_branch: { state: "deleted" } });
       expect(heads).not.toContain("feat/T-1");
     });
 
-    async function closedOnGithubWithoutLocalBranch(): Promise<string> {
+    async function closedWithoutLocalBranch(): Promise<string> {
       await commitOn(taskWorktree, "b.txt");
       const head = await git.run(["rev-parse", "HEAD"], taskWorktree);
-      fakeTool("gh", ghSays("CLOSED", head));
-      const origin = await addOrigin();
+      await pullRequestIs(PULL_REQUEST_STATE.closed, head);
+      await pushBranch();
       await git.run(["worktree", "remove", "--force", taskWorktree], project.mainDir);
       await git.run(["branch", "-D", "feat/T-1"], project.mainDir);
       return origin;
@@ -468,9 +370,9 @@ describe("tenbox close", () => {
 
     test("a task with no local branch and an unmerged remote branch is refused", async () => {
       await setup();
-      const origin = await closedOnGithubWithoutLocalBranch();
+      await closedWithoutLocalBranch();
       const run = await closeT1();
-      const heads = await remoteHeads(origin);
+      const heads = await remoteHeads();
       expect([run.exitCode, run.json.ok]).toEqual([1, false]);
       expect(run.json).toMatchObject({ code: "unmerged" });
       expect(heads).toContain("feat/T-1");
@@ -478,9 +380,9 @@ describe("tenbox close", () => {
 
     test("--force on a task with no local branch deletes the unmerged remote branch", async () => {
       await setup();
-      const origin = await closedOnGithubWithoutLocalBranch();
+      await closedWithoutLocalBranch();
       const run = await closeT1("--force");
-      const heads = await remoteHeads(origin);
+      const heads = await remoteHeads();
       expect(run.json).toMatchObject({ ok: true, remote_branch: { state: "deleted" } });
       expect(heads).not.toContain("feat/T-1");
     });
@@ -488,16 +390,16 @@ describe("tenbox close", () => {
     test("--force on a task with a local branch keeps the remote branch", async () => {
       await setup();
       await commitOn(taskWorktree, "b.txt");
-      const origin = await addOrigin();
+      await pushBranch();
       const run = await closeT1("--force");
-      const heads = await remoteHeads(origin);
+      const heads = await remoteHeads();
       expect(run.json).toMatchObject({ ok: true, remote_branch: { state: "skipped" } });
       expect(heads).toContain("feat/T-1");
     });
 
     test("a remote branch that is already gone is skipped", async () => {
       await setup();
-      const origin = await mergedOnGithub();
+      await mergedInTenport();
       await git.run(["branch", "-D", "feat/T-1"], origin);
       const run = await closeT1();
       expect([run.exitCode, run.json.ok]).toEqual([0, true]);
@@ -506,8 +408,8 @@ describe("tenbox close", () => {
 
     test("a main checkout on another branch is not pulled", async () => {
       await setup();
-      const origin = await mergedOnGithub();
-      await advanceOrigin(origin);
+      await mergedInTenport();
+      await advanceOrigin();
       await git.run(["checkout", "-q", "-b", "other"], project.mainDir);
       const before = await git.run(["rev-parse", "HEAD"], project.mainDir);
       const run = await closeT1();
@@ -518,8 +420,8 @@ describe("tenbox close", () => {
 
     test("a pull that cannot fast-forward fails but the close goes on", async () => {
       await setup();
-      const origin = await mergedOnGithub();
-      await advanceOrigin(origin);
+      await mergedInTenport();
+      await advanceOrigin();
       await commitOn(project.mainDir, "local.txt");
       const run = await closeT1();
       const worktreeExists = await exists(taskWorktree);
@@ -532,9 +434,9 @@ describe("tenbox close", () => {
 
     test("--force neither pulls nor deletes the remote branch", async () => {
       await setup();
-      const origin = await mergedOnGithub();
+      await mergedInTenport();
       const forced = await closeT1("--force");
-      const heads = await remoteHeads(origin);
+      const heads = await remoteHeads();
       expect(forced.json).toMatchObject({
         pull: { state: "skipped" },
         remote_branch: { state: "skipped" },
@@ -600,7 +502,7 @@ describe("tenbox close", () => {
   test("a close fails when Tenport refuses task.closed for another reason", async () => {
     await setup();
     project.tenport.answerNext(HTTP_SERVER_ERROR);
-    const run = await closeT1();
+    const run = await closeT1("--force");
     expect([run.exitCode, run.json.ok]).toEqual([1, false]);
     expect(run.json.error).toContain("/events: HTTP 500");
   });
@@ -705,7 +607,7 @@ describe("tenbox close", () => {
     await setup();
     const manifestFile = path.join(project.mainDir, "tenbox.yaml");
     await files.write(manifestFile, "project: demo\n");
-    const run = await closeT1();
+    const run = await closeT1("--force");
     const manifestText = await files.read(manifestFile);
     expect([run.exitCode, run.json.ok]).toEqual([0, true]);
     expect(manifestText).toBe("project: demo\n");

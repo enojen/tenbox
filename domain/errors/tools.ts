@@ -16,10 +16,6 @@ export function noCommandError(command: string | undefined): TenboxError {
   return new TenboxError(`${command} not found in PATH`, NO_COMMAND_ERROR_CODE);
 }
 
-export function isNoCommandError(e: unknown): boolean {
-  return e instanceof TenboxError && e.code === NO_COMMAND_ERROR_CODE;
-}
-
 export function noDirError(dir: string): TenboxError {
   return new TenboxError(`directory ${dir} does not exist`, "no-dir");
 }
