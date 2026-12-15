@@ -10,6 +10,7 @@ const PHASE_NUMBER_OFFSET = 1;
 export const ORGANIZATION = "o-k3x9qa";
 const PROJECT_NAME = "demo";
 export const PROJECT_ID = "k7f3qa";
+const PROJECT_REPO = `enojen/${PROJECT_NAME}`;
 const LANE_OPENED_AT = "2026-12-08T09:00:00Z";
 const EVENT_TYPE_PREFIX = "lane.";
 
@@ -44,6 +45,12 @@ interface FakeDecision {
   source: string;
 }
 
+interface FakeLaneProject {
+  id: string;
+  name: string;
+  repo: string;
+}
+
 interface FakeLane {
   organization: string;
   id: string;
@@ -51,6 +58,8 @@ interface FakeLane {
   opened_at: string;
   phases: FakePhase[];
   decisions: FakeDecision[];
+  handoff: Record<string, unknown> | null;
+  projects: FakeLaneProject[];
   closed_at?: string;
   close_reason?: string;
 }
@@ -115,7 +124,7 @@ function me(fake: FakeLanes): unknown {
 }
 
 function projects(): unknown[] {
-  const repo = `enojen/${PROJECT_NAME}`;
+  const repo = PROJECT_REPO;
   return [{ id: PROJECT_ID, organization: ORGANIZATION, name: PROJECT_NAME, repo }];
 }
 
@@ -155,6 +164,8 @@ function openLane(fake: FakeLanes, event: Record<string, unknown>): string | nul
     opened_at: LANE_OPENED_AT,
     phases: [],
     decisions: [],
+    handoff: null,
+    projects: [],
   });
   return null;
 }
@@ -169,7 +180,14 @@ function applyToLane(lane: FakeLane, event: Record<string, unknown>): string | n
   if (event.type === "lane.task_after_added") return addAfter(lane, event);
   if (event.type === "lane.task_after_removed") return removeAfter(lane, event);
   if (event.type === "lane.decision_made") return addDecision(lane, event);
+  if (event.type === "lane.handoff_written") return writeHandoff(lane, event);
   if (event.type === "lane.closed") return closeLane(lane, event);
+  return null;
+}
+
+function writeHandoff(lane: FakeLane, event: Record<string, unknown>): string | null {
+  const { summary, next, traps, open_questions } = event;
+  lane.handoff = { summary, next, traps, open_questions };
   return null;
 }
 
@@ -263,6 +281,9 @@ function addTask(addition: TaskAddition): string | null {
     title: null,
     url: null,
   });
+  const listed = lane.projects.some((one) => one.id === event.project);
+  if (!listed)
+    lane.projects.push({ id: String(event.project), name: PROJECT_NAME, repo: PROJECT_REPO });
   return null;
 }
 

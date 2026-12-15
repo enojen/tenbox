@@ -1,13 +1,7 @@
 import path from "node:path";
 import { z } from "zod";
-import {
-  laneClosedError,
-  noPhaseError,
-  phaseFinishedError,
-  unknownLaneProjectError,
-} from "./errors/lanes.ts";
+import { laneClosedError, noPhaseError, phaseFinishedError } from "./errors/lanes.ts";
 import { isLaneId, type LaneId, laneId, type ProjectId, type TaskId } from "./ids.ts";
-import type { TenportProject } from "./projects.ts";
 
 const LANE_EVENT = {
   laneOpened: "lane.opened",
@@ -282,6 +276,10 @@ const LaneDecisionSchema = z.looseObject({
 
 export type LaneDecision = z.infer<typeof LaneDecisionSchema>;
 
+const LaneProjectSchema = z.looseObject({ id: z.string(), name: z.string(), repo: z.string() });
+
+export type LaneProject = z.infer<typeof LaneProjectSchema>;
+
 export const LaneSchema = z.looseObject({
   organization: z.string(),
   id: z.string(),
@@ -291,6 +289,8 @@ export const LaneSchema = z.looseObject({
   close_reason: z.string().nullable().exactOptional(),
   phases: z.array(PhaseSchema),
   decisions: z.array(LaneDecisionSchema),
+  handoff: HandoffSchema.nullable(),
+  projects: z.array(LaneProjectSchema),
 });
 
 export type Lane = z.infer<typeof LaneSchema>;
@@ -332,10 +332,6 @@ export type LaneTask = z.infer<typeof LaneTaskSchema>;
 
 export type Phase = z.infer<typeof PhaseSchema>;
 
-export interface FoldedLane extends Lane {
-  handoff: Handoff | null;
-}
-
 export function openPhase(lane: Lane, phase: number): Phase {
   const found = lane.phases.find((one) => one.phase === phase);
   if (found === undefined) throw noPhaseError(lane.id, phase);
@@ -365,35 +361,11 @@ export function findWaitedTask(lane: Lane, ref: TaskRef): WaitedTask | null {
   return first === undefined ? null : { projectName: first.project_name, task: first.task };
 }
 
-export function laneProjects(lane: Lane, projects: TenportProject[]): TenportProject[] {
-  const ids = new Set(lane.phases.flatMap((phase) => phase.tasks.map((task) => task.project)));
-  return [...ids].map((id) => {
-    const found = projects.find((project) => project.id === id);
-    if (found === undefined) throw unknownLaneProjectError(id);
-    return found;
-  });
-}
-
 const StoredLaneEventSchema = z.looseObject({ position: z.number(), type: z.string() });
 
 export const StoredLaneEventsSchema = z.array(StoredLaneEventSchema);
 
 export type StoredLaneEvent = z.infer<typeof StoredLaneEventSchema>;
-
-const HandoffWrittenSchema = HandoffSchema.extend({
-  type: z.literal(LANE_EVENT.handoffWritten),
-});
-
-export function lastHandoff(events: StoredLaneEvent[]): Handoff | null {
-  const handoffs = events.flatMap((event) => {
-    const parsed = HandoffWrittenSchema.safeParse(event);
-    return parsed.success ? [parsed.data] : [];
-  });
-  const last = handoffs.at(-1);
-  if (last === undefined) return null;
-  const { summary, next, traps, open_questions } = last;
-  return { summary, next, traps, open_questions };
-}
 
 const SESSION_ENDED_SUMMARY = "Written by Tenbox: the session ended with no handoff.";
 const SESSION_ENDED_NEXT = "Read the events above and ask the user";

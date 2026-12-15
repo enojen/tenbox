@@ -71,6 +71,8 @@ describe("tenbox lane open", () => {
     tenport.lanes.lanes.push({
       organization: ORGANIZATION,
       decisions: [],
+      handoff: null,
+      projects: [],
       id: LANE,
       goal: "taken",
       opened_at: "2026-12-08T09:00:00Z",
@@ -542,7 +544,17 @@ describe("tenbox lane show", () => {
         },
       ],
       handoff: { summary: "second", next: "n", traps: [], open_questions: [] },
+      projects: [],
     });
+  });
+
+  test("prints the handoff that Tenport gives in the lane, not one folded from the events", async () => {
+    await openLane();
+    const handoff = { summary: "from Tenport", next: "n", traps: ["t"], open_questions: [] };
+    const lane = tenport.lanes.lanes.find((one) => one.id === LANE);
+    if (lane !== undefined) lane.handoff = handoff;
+    const run = await tenbox(["lane", "show", LANE], cwd);
+    expect(run.json).toMatchObject({ ok: true, handoff });
   });
 
   test("passes the project name, the title and the url of each task through", async () => {
@@ -707,24 +719,16 @@ describe("tenbox lane start", () => {
     expect(calls.filter((call) => call.args[0] === "--bg")).toHaveLength(1);
   });
 
-  test("a lane task in a project that Tenport does not list is no-project, and nothing starts", async () => {
+  test("clones each project that Tenport names in the lane, also one with no task", async () => {
     const lane = tenport.lanes.lanes.find((one) => one.id === LANE);
-    lane?.phases[0]?.tasks.push({
-      project: "zz9zz9",
-      project_name: "ghost",
-      task: "T-9",
-      state: "not_started",
-      progress: "not_started",
-      after: [],
-      title: null,
-      url: null,
-    });
+    lane?.projects.push({ id: "m3m3m3", name: "other", repo: "enojen/other" });
     const run = await startLane();
-    const calls = await claude.calls();
-    expect(run.exitCode).toBe(FAILURE_EXIT);
-    expect(run.json).toMatchObject({ ok: false, code: "no-project" });
-    expect(String(run.json.error)).toContain("zz9zz9");
-    expect(calls).toEqual([]);
+    const otherDir = path.join(laneDir, "other");
+    expect(run.json).toMatchObject({
+      ok: true,
+      clones: [{ project: PROJECT_ID }, { project: "m3m3m3", repo: "enojen/other", dir: otherDir }],
+    });
+    expect(ghCalls).toHaveLength(2);
   });
 });
 
@@ -911,6 +915,8 @@ describe("tenbox lane list", () => {
     tenport.lanes.lanes.push({
       organization: ORGANIZATION,
       decisions: [],
+      handoff: null,
+      projects: [],
       id: LANE,
       goal: "Tenbox gets thin",
       opened_at: "2026-12-08T09:00:00Z",

@@ -7,13 +7,7 @@ import type {
   OpenCard,
   TenportEvent,
 } from "../../domain/events.ts";
-import type {
-  FoldedLane,
-  Handoff,
-  LaneClone,
-  LaneSummary,
-  PhaseState,
-} from "../../domain/lanes.ts";
+import type { Handoff, Lane, LaneClone, LaneSummary, PhaseState } from "../../domain/lanes.ts";
 import type { TryDatabase } from "../../domain/manifests.ts";
 import { objects } from "../../domain/utils.ts";
 import type { SessionStartInfo, SessionStopState } from "../application/sessions.ts";
@@ -268,7 +262,7 @@ export function isPlainTextOutput(value: unknown): value is PlainTextOutput {
   return objects.isRecord(value) && typeof value.text === "string" && !("ok" in value);
 }
 
-export interface LaneShowResult extends Omit<FoldedLane, "id"> {
+export interface LaneShowResult extends Omit<Lane, "id"> {
   ok: true;
   lane: string;
 }

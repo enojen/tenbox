@@ -279,11 +279,12 @@ Output: open { ok, organization, lane, goal, lane_dir }
   { project, repo, dir, state } with the state cloned or pulled; agent is { session, state }
   with the state started, exists or unavailable.
   decision { ok, organization, lane, text, phase }: phase only when given.
-  show { ok, organization, lane, goal, opened_at, closed_at, close_reason, phases, decisions, handoff }:
+  show { ok, organization, lane, goal, opened_at, closed_at, close_reason, phases, decisions, handoff, projects }:
   closed_at and close_reason are null while the lane is open; each phase is
   { phase, name, done_when, state, evidence, tasks }, each task { project, task, state };
   each decision is { at, text, level, phase, project, task } with the level lane, phase or task,
-  oldest first; handoff is the last one, or null.
+  oldest first; handoff is the last one, or null; projects is the list of { id, name, repo } of
+  the projects of the lane's tasks.
   list { ok, organization, lanes }: each lane is { lane, goal, opened_at, last_event_at, closed_at,
   close_reason, phases },
   the newest opened first, each phase { phase, name, state }; no tasks and no handoff.
