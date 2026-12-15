@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { TRY_SIDECAR } from "../../domain/compose.ts";
 import type { NextStep } from "../../domain/events.ts";
-import type { TaskId } from "../../domain/ids.ts";
+import { taskId } from "../../domain/ids.ts";
 import { tries } from "../application/tries.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
@@ -1355,7 +1355,7 @@ describe("a project with try.runtime none", () => {
     const sha = await writeGatedState();
     const savedHome = process.env.TENBOX_HOME;
     process.env.TENBOX_HOME = project.tenboxHome;
-    const target = { id: "T-1" as TaskId, sha, taskWorktree };
+    const target = { id: taskId("T-1"), sha, taskWorktree };
 
     const run = await tries.runCommand({ target, command: ["sleep", "30"], timeoutMs: 300 });
 

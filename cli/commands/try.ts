@@ -24,7 +24,6 @@ import {
 } from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
 import { runtimeNameOf } from "../../domain/runs.ts";
-import { durations } from "../../domain/utils.ts";
 import {
   bodyText,
   errorsAndWarningsOfNoScenario,
@@ -36,6 +35,7 @@ import {
   SIDECAR_RECORD_KIND,
   type SidecarRecord,
 } from "../../domain/tries.ts";
+import { durations } from "../../domain/utils.ts";
 import { events } from "../application/events.ts";
 import { projects } from "../application/projects.ts";
 import { runs } from "../application/runs.ts";
