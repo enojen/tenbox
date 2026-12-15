@@ -10,8 +10,8 @@ import {
   tryImage,
 } from "../../domain/compose.ts";
 import { composeUnsupportedError } from "../../domain/errors/docker.ts";
-import { manifestError } from "../../domain/errors/manifests.ts";
 import { errorMessage } from "../../domain/errors/index.ts";
+import { manifestError } from "../../domain/errors/manifests.ts";
 import { tryRecordsError, trySidecarError } from "../../domain/errors/tries.ts";
 import type { EventTask } from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
@@ -29,9 +29,9 @@ import { elapsedMs } from "../infra/clock.ts";
 import { docker } from "../infra/docker.ts";
 import { env } from "../infra/env.ts";
 import { files } from "../infra/files.ts";
-import { processes } from "../infra/processes.ts";
 import { git } from "../infra/git.ts";
 import { HTTP_STATUS, http, type PlainAnswer, type PlainRequest } from "../infra/http.ts";
+import { processes } from "../infra/processes.ts";
 import { composes } from "./composes.ts";
 import { manifests } from "./manifests.ts";
 import { projects } from "./projects.ts";
@@ -218,7 +218,11 @@ interface ScenarioStart {
 async function startScenario(start: ScenarioStart): Promise<void> {
   const { target, scenario } = start;
   const address = await findSidecarAddress(target);
-  if (address === null) return await files.writeJson(await scenarioFileOf(target), { scenario });
+  if (address === null) {
+    const file = await scenarioFileOf(target);
+    await files.writeJson(file, { scenario });
+    return;
+  }
   const headers = { "Content-Type": "application/json" };
   const body = JSON.stringify({ scenario });
   const request = { url: `${address}/scenario`, method: "POST", headers, body };
@@ -247,17 +251,18 @@ async function scenarioFileOf(target: TryTarget): Promise<string> {
 }
 
 async function findLocalScenario(target: TryTarget): Promise<number | null> {
-  const text = await files.read(await scenarioFileOf(target));
+  const file = await scenarioFileOf(target);
+  const text = await files.read(file);
   if (text === null) return null;
   return readStartedScenario(text);
 }
 
-export interface CommandInput {
+interface CommandInput {
   target: TryTarget;
   command: string[];
 }
 
-export interface CommandRun {
+interface CommandRun {
   exitCode: number;
   output: string;
   startedAt: string;
@@ -268,7 +273,8 @@ export interface CommandRun {
 async function runCommand(input: CommandInput): Promise<CommandRun> {
   const { target, command } = input;
   const scenario = await findScenario(target);
-  const cwd = await ensureDir(await taskOf(target));
+  const task = await taskOf(target);
+  const cwd = await ensureDir(task);
   const startedAt = new Date().toISOString();
   const started = performance.now();
   const result = await processes.run(command, { cwd });
