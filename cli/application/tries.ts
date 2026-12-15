@@ -10,12 +10,13 @@ import {
   tryImage,
 } from "../../domain/compose.ts";
 import { composeUnsupportedError } from "../../domain/errors/docker.ts";
+import { manifestError } from "../../domain/errors/manifests.ts";
 import { errorMessage } from "../../domain/errors/index.ts";
 import { tryRecordsError, trySidecarError } from "../../domain/errors/tries.ts";
 import type { EventTask } from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
 import { hasTryRuntime, type Manifest, type TryDatabase } from "../../domain/manifests.ts";
-import { taskDirLink, tryComposeFile, tryDir } from "../../domain/taskDirs.ts";
+import { taskDirLink, tryComposeFile, tryDir, tryScenarioFile } from "../../domain/taskDirs.ts";
 import {
   explainQuery,
   planDetailsOf,
@@ -24,9 +25,11 @@ import {
   type SidecarRecord,
   withoutTenboxQueries,
 } from "../../domain/tries.ts";
+import { elapsedMs } from "../infra/clock.ts";
 import { docker } from "../infra/docker.ts";
 import { env } from "../infra/env.ts";
 import { files } from "../infra/files.ts";
+import { processes } from "../infra/processes.ts";
 import { git } from "../infra/git.ts";
 import { HTTP_STATUS, http, type PlainAnswer, type PlainRequest } from "../infra/http.ts";
 import { composes } from "./composes.ts";
@@ -47,6 +50,7 @@ export const tries = {
   readQueryPlans,
   startScenario,
   findScenario,
+  runCommand,
   readLogs,
   ensureDir,
   removeDir,
@@ -214,7 +218,7 @@ interface ScenarioStart {
 async function startScenario(start: ScenarioStart): Promise<void> {
   const { target, scenario } = start;
   const address = await findSidecarAddress(target);
-  if (address === null) return;
+  if (address === null) return await files.writeJson(await scenarioFileOf(target), { scenario });
   const headers = { "Content-Type": "application/json" };
   const body = JSON.stringify({ scenario });
   const request = { url: `${address}/scenario`, method: "POST", headers, body };
@@ -225,10 +229,52 @@ async function startScenario(start: ScenarioStart): Promise<void> {
 
 async function findScenario(target: TryTarget): Promise<number | null> {
   const address = await findSidecarAddress(target);
-  if (address === null) return null;
+  if (address === null) return await findLocalScenario(target);
   const request = { url: `${address}/scenario`, method: "GET", headers: {}, body: null };
   const answer = await callSidecar(request);
   return readStartedScenario(answer.text);
+}
+
+async function taskOf(target: TryTarget): Promise<EventTask> {
+  const manifest = await manifestOf(target);
+  if (manifest.id === undefined) throw manifestError("tenbox.yaml has no id");
+  return { project: manifest.id, task: target.id };
+}
+
+async function scenarioFileOf(target: TryTarget): Promise<string> {
+  const { project, task } = await taskOf(target);
+  return tryScenarioFile(tryDir(env().tenboxHome, project, task));
+}
+
+async function findLocalScenario(target: TryTarget): Promise<number | null> {
+  const text = await files.read(await scenarioFileOf(target));
+  if (text === null) return null;
+  return readStartedScenario(text);
+}
+
+export interface CommandInput {
+  target: TryTarget;
+  command: string[];
+}
+
+export interface CommandRun {
+  exitCode: number;
+  output: string;
+  startedAt: string;
+  durationMs: number;
+  scenario: number | null;
+}
+
+async function runCommand(input: CommandInput): Promise<CommandRun> {
+  const { target, command } = input;
+  const scenario = await findScenario(target);
+  const cwd = await ensureDir(await taskOf(target));
+  const startedAt = new Date().toISOString();
+  const started = performance.now();
+  const result = await processes.run(command, { cwd });
+  const durationMs = elapsedMs(started);
+  const output = result.stdout + result.stderr;
+  return { exitCode: result.exitCode, output, startedAt, durationMs, scenario };
 }
 
 async function callSidecar(request: PlainRequest): Promise<PlainAnswer> {

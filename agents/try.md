@@ -24,9 +24,13 @@ the record.
 
 When `tenbox try show` gives `address: null` and `sidecar: null`, no project runs and nothing
 records your calls. The prompt names the task worktree. Follow each scenario with read-only commands
-in that worktree (for example `git diff`, `kubectl diff`, `kubectl apply --dry-run=server`), check
-the output and the exit code against the scenario, and report it as below. Run no command that
-changes the worktree or anything outside your directory. The rest of this section is for a running
+in that worktree (for example `git diff`, `kubectl diff`, `kubectl apply --dry-run=server`). Run
+each command with `tenbox try run <id> -- <command>...`: it runs the command in your directory,
+prints `{ ok, task, exit_code, output }`, exits with the exit code of the command and records the
+command for the scenario you started. A command that you run any other way is not recorded, and a
+scenario with no recorded command is refused with `scenario-without-records`. Check the output and
+the exit code against the scenario, and report it as below. Run no command that changes the
+worktree or anything outside your directory. The rest of this section is for a running
 project.
 
 - **The answer** of each call: `curl -s -i <address><path>`, with `-X`, `-H` and `-d` as you need.

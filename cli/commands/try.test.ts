@@ -1292,4 +1292,59 @@ describe("a project with try.runtime none", () => {
     ]);
     expect(calls).toEqual([]);
   });
+
+  test("try run runs the command in the try directory and records it for the started scenario", async () => {
+    await setupWithoutRuntime();
+    const sha = await writeGatedState();
+    await tenbox(["try", "scenario", "T-1", "2", "--start"], taskWorktree);
+
+    const run = await tenbox(["try", "run", "T-1", "--", "pwd"], taskWorktree);
+
+    const dir = path.join(project.tenboxHome, "try", "k7f3qa-T-1");
+    expect(run.exitCode).toBe(0);
+    expect(run.json).toMatchObject({ ok: true, task: "T-1", exit_code: 0, output: `${dir}\n` });
+    expect(project.tenport.storedEvents.filter((e) => e.type === "try.command_run")).toMatchObject([
+      { sha, command: ["pwd"], exit_code: 0, output: [dir], scenario: 2 },
+    ]);
+  });
+
+  test("try run exits with the code of the command and records it with its error output", async () => {
+    await setupWithoutRuntime();
+    await writeGatedState();
+
+    const run = await tenbox(
+      ["try", "run", "T-1", "--", "sh", "-c", "echo out; echo bad >&2; exit 3"],
+      taskWorktree,
+    );
+
+    expect(run.exitCode).toBe(3);
+    expect(run.json).toMatchObject({ exit_code: 3 });
+    const [event] = project.tenport.storedEvents.filter((e) => e.type === "try.command_run");
+    expect(event).toMatchObject({ exit_code: 3, scenario: null });
+    expect(event?.output).toEqual(expect.arrayContaining(["out", "bad"]));
+    expect(typeof event?.started_at).toBe("string");
+    expect(typeof event?.duration_ms).toBe("number");
+  });
+
+  test("try run cuts the output of the record to 50 lines and marks it truncated", async () => {
+    await setupWithoutRuntime();
+    await writeGatedState();
+
+    await tenbox(["try", "run", "T-1", "--", "seq", "1", "80"], taskWorktree);
+
+    const [event] = project.tenport.storedEvents.filter((e) => e.type === "try.command_run");
+    expect(event?.output).toHaveLength(50);
+    expect(event?.truncated).toBe(true);
+  });
+
+  test("try run without a command is a usage error and records nothing", async () => {
+    await setupWithoutRuntime();
+    await writeGatedState();
+
+    const codes = await failureCodes([["try", "run", "T-1"]], taskWorktree);
+
+    expect(codes).toEqual([[2, "usage"]]);
+    const types = project.tenport.storedEvents.map((event) => event.type);
+    expect(types).not.toContain("try.command_run");
+  });
 });

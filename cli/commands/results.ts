@@ -215,6 +215,13 @@ export interface ScenarioStartResult {
   scenario: number;
 }
 
+export interface TryRunResult {
+  ok: true;
+  task: string;
+  exit_code: number;
+  output: string;
+}
+
 export interface TryLogsResult {
   ok: true;
   task: string;
@@ -262,6 +269,10 @@ export interface LaneStartResult {
 
 export interface PlainTextOutput {
   text: string;
+}
+
+export function isTryRunResult(value: unknown): value is TryRunResult {
+  return objects.isRecord(value) && typeof value.exit_code === "number";
 }
 
 export function isPlainTextOutput(value: unknown): value is PlainTextOutput {

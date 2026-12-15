@@ -219,6 +219,7 @@ function foldTryEvent(state: TryState, event: StoredTryEvent): TryState {
     case "try.scenario_finished":
       return withScenarioReport(state, event);
     case "try.call_made":
+    case "try.command_run":
     case "try.db_queried":
       return withRecordedScenario(withRecordTime(state, event.started_at), event.scenario);
     case "try.logs_read":
