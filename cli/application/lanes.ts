@@ -16,20 +16,19 @@ import {
   type EventPhase,
   endedSessionHandoff,
   type FinishedPhase,
-  type FoldedLane,
   findWaitedTask,
   handoffWritten,
   LANE_CLONE_STATE,
+  type Lane,
   type LaneClone,
   type LaneEvent,
   type LaneEventBody,
+  type LaneProject,
   type LaneSummary,
   laneCloneDir,
   laneClosed,
   laneDir,
   laneOpened,
-  laneProjects,
-  lastHandoff,
   type MadeDecision,
   nextPhase,
   type OpenedLane,
@@ -48,7 +47,7 @@ import {
   type WaitedTask,
   type WrittenHandoff,
 } from "../../domain/lanes.ts";
-import { projectIdOfName, type TenportProject } from "../../domain/projects.ts";
+import { projectIdOfName } from "../../domain/projects.ts";
 import { env } from "../infra/env.ts";
 import { files } from "../infra/files.ts";
 import { gh } from "../infra/gh.ts";
@@ -95,12 +94,8 @@ async function list(listing: LaneListing): Promise<LaneSummary[]> {
   return listing.all ? summaries : openLanes(summaries);
 }
 
-async function get(lane: EventLane): Promise<FoldedLane> {
-  const [found, events] = await Promise.all([
-    tenport.getLane(lane),
-    tenport.listLaneEvents({ lane, after: null }),
-  ]);
-  return { ...found, handoff: lastHandoff(events) };
+async function get(lane: EventLane): Promise<Lane> {
+  return await tenport.getLane(lane);
 }
 
 interface LaneClones {
@@ -109,17 +104,15 @@ interface LaneClones {
 }
 
 async function ensureClones(lane: EventLane): Promise<LaneClones> {
-  const [found, projects] = await Promise.all([tenport.getLane(lane), tenport.listProjects()]);
+  const found = await tenport.getLane(lane);
   assertLaneOpen(found);
   const dir = laneDir(env().tenboxHome, lane);
   await files.mkdir(dir);
-  const clones = await Promise.all(
-    laneProjects(found, projects).map((project) => ensureClone(dir, project)),
-  );
+  const clones = await Promise.all(found.projects.map((project) => ensureClone(dir, project)));
   return { dir, clones };
 }
 
-async function ensureClone(dir: string, project: TenportProject): Promise<LaneClone> {
+async function ensureClone(dir: string, project: LaneProject): Promise<LaneClone> {
   const { repo } = project;
   const clone = laneCloneDir(dir, project.name);
   const base = { project: projectId(project.id), repo, dir: clone };
