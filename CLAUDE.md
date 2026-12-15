@@ -39,7 +39,8 @@ reads the task from Tenport (`GET /tasks/{task}`), for `tenbox task show` and th
 - Must run on macOS and Linux from the first commit: `os.homedir()` and `path.join`, no
   GNU-only or BSD-only shell flags; each hook in `hooks/hooks.json` only calls
   `tenbox hook <name>`. Spawn only `git`,
-  `gh`, `docker`, `claude` and tenbox itself (`process.execPath`).
+  `gh`, `docker`, `claude` and tenbox itself (`process.execPath`); the one exception is
+  `tenbox try run`, which spawns the command of the try agent.
 - Every CLI command prints JSON on stdout; human text goes to stderr. The one exception is `tenbox lane show --text`, which prints plain text.
 - The repo root is a Claude Code plugin named `tenbox`: `.claude-plugin/plugin.json` (no
   version), `.claude-plugin/marketplace.json`, the roles in `agents/` (Markdown with

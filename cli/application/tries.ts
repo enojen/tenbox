@@ -260,6 +260,7 @@ async function findLocalScenario(target: TryTarget): Promise<number | null> {
 interface CommandInput {
   target: TryTarget;
   command: string[];
+  timeoutMs: number;
 }
 
 interface CommandRun {
@@ -271,16 +272,20 @@ interface CommandRun {
 }
 
 async function runCommand(input: CommandInput): Promise<CommandRun> {
-  const { target, command } = input;
+  const { target, command, timeoutMs } = input;
   const scenario = await findScenario(target);
   const task = await taskOf(target);
   const cwd = await ensureDir(task);
   const startedAt = new Date().toISOString();
   const started = performance.now();
-  const result = await processes.run(command, { cwd });
+  const result = await processes.run(command, { cwd, timeoutMs });
   const durationMs = elapsedMs(started);
   const output = result.stdout + result.stderr;
-  return { exitCode: result.exitCode, output, startedAt, durationMs, scenario };
+  if (!result.timedOut)
+    return { exitCode: result.exitCode, output, startedAt, durationMs, scenario };
+  const limitLine = `tenbox try run: the command hit the time limit of ${timeoutMs} ms and was stopped\n`;
+  const exitCode = result.exitCode || 1;
+  return { exitCode, output: output + limitLine, startedAt, durationMs, scenario };
 }
 
 async function callSidecar(request: PlainRequest): Promise<PlainAnswer> {

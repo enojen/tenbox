@@ -24,6 +24,7 @@ import {
 } from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
 import { runtimeNameOf } from "../../domain/runs.ts";
+import { durations } from "../../domain/utils.ts";
 import {
   bodyText,
   errorsAndWarningsOfNoScenario,
@@ -198,10 +199,13 @@ export interface TryRunInput {
   command: string[];
 }
 
+const TRY_COMMAND_TIMEOUT_MINUTES = 10;
+const TRY_COMMAND_TIMEOUT_MS = TRY_COMMAND_TIMEOUT_MINUTES * durations.MS_PER_MINUTE;
+
 export async function runTryCommand(input: TryRunInput): Promise<TryRunResult> {
   const { id, command } = input;
   const { task, target } = await getGatedTask(id);
-  const run = await tries.runCommand({ target, command });
+  const run = await tries.runCommand({ target, command, timeoutMs: TRY_COMMAND_TIMEOUT_MS });
   const exit_code = run.exitCode;
   const output = run.output.split("\n").filter((line) => line.length > 0);
   const started_at = run.startedAt;

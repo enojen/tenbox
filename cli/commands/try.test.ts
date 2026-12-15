@@ -4,6 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import { TRY_SIDECAR } from "../../domain/compose.ts";
 import type { NextStep } from "../../domain/events.ts";
+import type { TaskId } from "../../domain/ids.ts";
+import { tries } from "../application/tries.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
 import { type FakeClaude, failureCodes, makeFakeClaude, tenbox } from "../test/cli.ts";
@@ -1346,6 +1348,21 @@ describe("a project with try.runtime none", () => {
 
     const logs = project.tenport.storedEvents.filter((e) => e.type === "try.logs_read");
     expect(logs).toMatchObject([{ scenario: 2, lines: [] }]);
+  });
+
+  test("a command that runs past the time limit is stopped with a nonzero exit code and says so", async () => {
+    await setupWithoutRuntime();
+    const sha = await writeGatedState();
+    const savedHome = process.env.TENBOX_HOME;
+    process.env.TENBOX_HOME = project.tenboxHome;
+    const target = { id: "T-1" as TaskId, sha, taskWorktree };
+
+    const run = await tries.runCommand({ target, command: ["sleep", "30"], timeoutMs: 300 });
+
+    if (savedHome === undefined) delete process.env.TENBOX_HOME;
+    else process.env.TENBOX_HOME = savedHome;
+    expect(run.exitCode).not.toBe(0);
+    expect(run.output).toContain("hit the time limit of 300 ms");
   });
 
   test("try run without a command is a usage error and records nothing", async () => {
