@@ -30,13 +30,12 @@ import {
   laneDir,
   laneOpened,
   type MadeDecision,
-  nextPhase,
+  type NewPhase,
   type OpenedLane,
   openLanes,
   openPhase,
   type PlannedPhase,
   phaseFinished,
-  phasePlanned,
   phaseSkipped,
   phaseStarted,
   type SkippedPhase,
@@ -125,17 +124,8 @@ async function ensureClone(dir: string, project: LaneProject): Promise<LaneClone
   return { ...base, state: LANE_CLONE_STATE.cloned };
 }
 
-interface PhasePlan extends EventLane {
-  name: string;
-  done_when: string;
-}
-
-async function planPhase(plan: PhasePlan): Promise<PlannedPhase> {
-  const { organization, lane, name, done_when } = plan;
-  const found = await tenport.getLane(plan);
-  const planned = { organization, lane, phase: nextPhase(found), name, done_when };
-  await send(phasePlanned(planned));
-  return planned;
+async function planPhase(plan: NewPhase): Promise<PlannedPhase> {
+  return await tenport.planPhase(plan);
 }
 
 async function startPhase(started: EventPhase): Promise<void> {

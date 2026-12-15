@@ -25,7 +25,6 @@ import {
   LaneSchema,
   laneOpened,
   phaseFinished,
-  phasePlanned,
   phaseStarted,
   taskAdded,
 } from "../../domain/lanes.ts";
@@ -127,7 +126,6 @@ const sentTaskEvents: TenportEventBody[] = [
 const lane = { organization: "o-k3x9qa", lane: laneId("thin-tenbox") };
 const sentLaneEvents: LaneEventBody[] = [
   laneOpened({ ...lane, goal: "g" }),
-  phasePlanned({ ...lane, phase: 1, name: "n", done_when: "d" }),
   phaseStarted({ ...lane, phase: 1 }),
   phaseFinished({ ...lane, phase: 1, evidence: "e" }),
   taskAdded({ ...lane, ...task, phase: 1 }),

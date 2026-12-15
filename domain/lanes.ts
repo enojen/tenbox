@@ -113,7 +113,20 @@ export type LaneEvent = LaneEventBody & { id: string; at: string };
 
 export type OpenedLane = Omit<LaneOpenedBody, "type">;
 
-export type PlannedPhase = Omit<PhasePlannedBody, "type">;
+export interface NewPhase extends EventLane {
+  name: string;
+  done_when: string;
+}
+
+export const PlannedPhaseSchema = z.looseObject({
+  organization: z.string(),
+  lane: z.string().transform(laneId),
+  phase: z.number(),
+  name: z.string(),
+  done_when: z.string(),
+});
+
+export type PlannedPhase = z.infer<typeof PlannedPhaseSchema>;
 
 export type FinishedPhase = Omit<PhaseFinishedBody, "type">;
 
@@ -135,11 +148,6 @@ export function laneClosed(closed: ClosedLane): LaneEventBody {
 export function laneOpened(opened: OpenedLane): LaneEventBody {
   const { organization, lane, goal } = opened;
   return { type: LANE_EVENT.laneOpened, organization, lane, goal };
-}
-
-export function phasePlanned(planned: PlannedPhase): LaneEventBody {
-  const { organization, lane, phase, name, done_when } = planned;
-  return { type: LANE_EVENT.phasePlanned, organization, lane, phase, name, done_when };
 }
 
 export function phaseStarted(started: EventPhase): LaneEventBody {
@@ -323,11 +331,6 @@ export function assertLaneOpen(lane: Lane): void {
 export type LaneTask = z.infer<typeof LaneTaskSchema>;
 
 export type Phase = z.infer<typeof PhaseSchema>;
-
-export function nextPhase(lane: Lane): number {
-  const last = lane.phases.at(-1);
-  return last === undefined ? 1 : last.phase + 1;
-}
 
 export function openPhase(lane: Lane, phase: number): Phase {
   const found = lane.phases.find((one) => one.phase === phase);

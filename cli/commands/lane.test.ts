@@ -129,6 +129,18 @@ describe("tenbox phase", () => {
     expect(second.json).toMatchObject({ ok: true, phase: 2 });
   });
 
+  test("plan asks Tenport to plan the phase and prints the number Tenport gives", async () => {
+    await openLane();
+    const run = await planPhase("Events");
+    expect(tenport.lanes.plannedPhases).toEqual([
+      {
+        path: `/lanes/${LANE}/phases`,
+        body: { organization: ORGANIZATION, name: "Events", done_when: "Events is done" },
+      },
+    ]);
+    expect(run.json).toMatchObject({ ok: true, phase: 1 });
+  });
+
   test("start and finish move a phase", async () => {
     await openLane();
     await planPhase("Events");

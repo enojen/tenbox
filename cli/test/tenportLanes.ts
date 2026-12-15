@@ -5,6 +5,7 @@ const HTTP_OK = 200;
 const HTTP_CREATED = 201;
 const HTTP_NOT_FOUND = 404;
 const HTTP_CONFLICT = 409;
+const PHASE_NUMBER_OFFSET = 1;
 
 export const ORGANIZATION = "o-k3x9qa";
 const PROJECT_NAME = "demo";
@@ -74,6 +75,7 @@ export interface FakeLanes {
   lanes: FakeLane[];
   events: Record<string, unknown>[];
   createdTasks: number;
+  plannedPhases: { path: string; body: Record<string, unknown> }[];
 }
 
 export function newFakeLanes(): FakeLanes {
@@ -82,6 +84,7 @@ export function newFakeLanes(): FakeLanes {
     lanes: [],
     events: [],
     createdTasks: 0,
+    plannedPhases: [],
   };
 }
 
@@ -109,6 +112,7 @@ export function answerLanes(fake: FakeLanes, request: LaneRequest): Response | n
   if (method === "GET" && path === "/me") return Response.json(me(fake));
   if (method === "GET" && path === "/projects") return Response.json(projects());
   if (method === "POST" && path === "/tasks") return createTask(fake);
+  if (method === "POST" && path.endsWith("/phases")) return planPhaseRequest(fake, request);
   if (isLaneEventsRequest(request)) return recordLaneEvents(fake, request.body);
   if (method === "GET" && path === "/lanes") return listLanes(fake, request);
   if (method === "GET" && path.startsWith("/lanes/")) return readLane(fake, request);
@@ -168,7 +172,6 @@ function openLane(fake: FakeLanes, event: Record<string, unknown>): string | nul
 
 function applyToLane(lane: FakeLane, event: Record<string, unknown>): string | null {
   const phase = lane.phases.find((one) => one.phase === event.phase);
-  if (event.type === "lane.phase_planned") return planPhase(lane, event);
   if (event.type === "lane.phase_started")
     return movePhase(phase, PHASE_STATE.planned, PHASE_STATE.started);
   if (event.type === "lane.phase_finished") return finishPhase(phase, event);
@@ -212,17 +215,27 @@ function addDecision(lane: FakeLane, event: Record<string, unknown>): string | n
   return null;
 }
 
-function planPhase(lane: FakeLane, event: Record<string, unknown>): string | null {
-  if (event.phase !== lane.phases.length + 1) return "the phase is not the next number of the lane";
+function planPhaseRequest(fake: FakeLanes, request: LaneRequest): Response {
+  const body = objects.isRecord(request.body) ? request.body : {};
+  const lane = fake.lanes.find(
+    (one) => one.organization === body.organization && request.path === `/lanes/${one.id}/phases`,
+  );
+  if (lane === undefined)
+    return Response.json({ detail: "no such lane" }, { status: HTTP_NOT_FOUND });
+  if (lane.closed_at !== undefined)
+    return Response.json({ detail: "the lane is closed" }, { status: HTTP_CONFLICT });
+  const phase = lane.phases.length + PHASE_NUMBER_OFFSET;
   lane.phases.push({
-    phase: Number(event.phase),
-    name: String(event.name),
-    done_when: String(event.done_when),
+    phase,
+    name: String(body.name),
+    done_when: String(body.done_when),
     state: PHASE_STATE.planned,
     evidence: null,
     tasks: [],
   });
-  return null;
+  fake.plannedPhases.push({ path: request.path, body });
+  fake.events.push({ type: "lane.phase_planned", ...body, lane: lane.id, phase });
+  return Response.json({ ...body, lane: lane.id, phase }, { status: HTTP_CREATED });
 }
 
 function movePhase(phase: FakePhase | undefined, from: string, to: string): string | null {
