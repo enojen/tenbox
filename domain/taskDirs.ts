@@ -35,3 +35,7 @@ export function checkRunLogFile(dir: string, sha: string): string {
 export function tryDir(tenboxHome: string, projectId: ProjectId, id: TaskId): string {
   return path.join(tenboxHome, "try", `${projectId}-${id}`);
 }
+
+export function tryScenarioFile(dir: string): string {
+  return path.join(dir, "scenario.json");
+}

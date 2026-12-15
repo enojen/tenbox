@@ -23,6 +23,7 @@ const TENPORT_EVENT = {
   tryWritten: "try.written",
   tryFinished: "try.finished",
   tryCallMade: "try.call_made",
+  tryCommandRun: "try.command_run",
   tryDbQueried: "try.db_queried",
   tryLogsRead: "try.logs_read",
   tryScenarioFinished: "try.scenario_finished",
@@ -168,6 +169,13 @@ interface TryCallMadeBody extends TryRecordFields, SidecarRecordFields {
   logs?: string[];
 }
 
+interface TryCommandRunBody extends TryRecordFields, SidecarRecordFields {
+  type: typeof TENPORT_EVENT.tryCommandRun;
+  command: string[];
+  exit_code: number;
+  output: string[];
+}
+
 interface TryDbQueriedBody extends TryRecordFields, SidecarRecordFields {
   type: typeof TENPORT_EVENT.tryDbQueried;
   sql: string;
@@ -261,6 +269,7 @@ export type TenportEventBody =
   | TryFinishedBody
   | TryCallMadeBody
   | TryDbQueriedBody
+  | TryCommandRunBody
   | TryLogsReadBody
   | TryScenarioFinishedBody
   | RuntimeFailedBody
@@ -314,6 +323,16 @@ export interface MadeTryCall extends EventTask {
 interface RequestOfCall {
   request_id: string;
   logs: string[];
+}
+
+export interface RanTryCommand extends EventTask {
+  sha: string;
+  command: string[];
+  exit_code: number;
+  output: string[];
+  started_at: string;
+  duration_ms: number;
+  scenario: number | null;
 }
 
 export interface QueriedTryDb extends EventTask {
@@ -451,6 +470,21 @@ function requestFields(request: RequestOfCall | undefined): RequestFields {
   return {
     fields: { request_id: request.request_id, logs: logs.value },
     truncated: logs.truncated,
+  };
+}
+
+export function tryCommandRun(ran: RanTryCommand): TenportEventBody {
+  const { project, task, sha, command, exit_code, started_at, duration_ms, scenario } = ran;
+  const output = limitItems(ran.output);
+  const type = TENPORT_EVENT.tryCommandRun;
+  const fields = { project, task, sha, command, exit_code, output: output.value };
+  return {
+    type,
+    ...fields,
+    started_at,
+    duration_ms,
+    scenario,
+    ...truncatedField(output.truncated),
   };
 }
 
@@ -638,6 +672,13 @@ const SingleShapeEventSchema = z.discriminatedUnion("type", [
     answer: z.unknown(),
     request_id: z.string().exactOptional(),
     logs: z.array(z.string()).exactOptional(),
+  }),
+  z.object({
+    ...TryRecordSchemaFields,
+    type: z.literal(TENPORT_EVENT.tryCommandRun),
+    command: z.array(z.string()),
+    exit_code: z.number(),
+    output: z.array(z.string()),
   }),
   z.object({
     ...TryRecordSchemaFields,

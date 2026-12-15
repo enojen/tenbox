@@ -145,9 +145,15 @@ show <id>       Prints what the try agent needs; it needs a gate.passed (else no
 logs <id>       [--since T]: the log lines of the running project (docker compose logs);
                 --since takes what docker takes, such as 2m or a timestamp. Writes
                 try.logs_read { sha, since, lines, scenario }, scenario the started one.
+run <id> -- <command>...
+                runs the command in the try directory, prints { ok, task, exit_code, output }
+                and exits with its exit code. Writes try.command_run { sha, command,
+                exit_code, output, started_at, duration_ms, scenario }. The record of a Try
+                with no service to start, where no sidecar records the try agent.
 scenario <id> <number> --start
                 starts the scenario on the try sidecar (POST <sidecar>/scenario): every
-                call, query and log read after it belongs to it. Writes no event.
+                call, query and log read after it belongs to it. With no sidecar it keeps the
+                number in the try directory. Writes no event.
 scenario <id> <number>
                 [--error E]...: the report of one scenario, 1 for the first. First sends
                 the new records of the try sidecar, then writes try.scenario_finished
@@ -189,7 +195,8 @@ compose-unsupported.
 
 When the manifest has try.runtime: none (a project with no service to start), tenbox next starts
 no runtime and no sidecar, the check run builds no image, show prints address and sidecar as null,
-and the try agent runs read-only commands against the task worktree that its prompt names.
+and the try agent runs each command of a scenario with tenbox try run, against the task
+worktree that its prompt names.
 
 When the manifest has try.code (a list of path globs of the files the running project is built
 from), --none is refused with try-needed, before anything is written, if the task changed a file
@@ -200,6 +207,7 @@ Example:
   tenbox try write TEN-301 --scenario "list the bookings" --scenario "cancel a booking"
   tenbox try write TEN-301 --none --reason "no HTTP change"
   tenbox try scenario TEN-301 2 --start
+  tenbox try run TEN-301 -- git -C <worktree> diff --stat
   tenbox try scenario TEN-301 2 --error "DELETE /bookings/1 answered 500"`,
 
   task: `Reads a task from the tracker of the project, opens a new one in a phase of a lane, or

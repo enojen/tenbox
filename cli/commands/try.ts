@@ -14,6 +14,7 @@ import {
   type TaskState,
   type TenportEventBody,
   tryCallMade,
+  tryCommandRun,
   tryDbQueried,
   tryFinished,
   tryLogsRead,
@@ -49,6 +50,7 @@ import type {
   RuntimeRemovedResult,
   ScenarioStartResult,
   TryLogsResult,
+  TryRunResult,
   TryShowResult,
 } from "./results.ts";
 
@@ -189,6 +191,25 @@ export interface TryScenarioInput {
   id: TaskId;
   scenario: number;
   errors: string[];
+}
+
+export interface TryRunInput {
+  id: TaskId;
+  command: string[];
+}
+
+export async function runTryCommand(input: TryRunInput): Promise<TryRunResult> {
+  const { id, command } = input;
+  const { task, target } = await getGatedTask(id);
+  const run = await tries.runCommand({ target, command });
+  const exit_code = run.exitCode;
+  const output = run.output.split("\n").filter((line) => line.length > 0);
+  const started_at = run.startedAt;
+  const duration_ms = run.durationMs;
+  const scenario = run.scenario;
+  const record = { ...task, sha: target.sha, command, exit_code, output };
+  await events.save(tryCommandRun({ ...record, started_at, duration_ms, scenario }));
+  return { ok: true, task: id, exit_code, output: run.output };
 }
 
 export interface ScenarioStartInput {

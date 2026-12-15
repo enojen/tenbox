@@ -65,8 +65,9 @@ import type {
   TaskAddResult,
   TaskAfterResult,
   TaskNewResult,
+  TryRunResult,
 } from "./commands/results.ts";
-import { isPlainTextOutput } from "./commands/results.ts";
+import { isPlainTextOutput, isTryRunResult } from "./commands/results.ts";
 import { startTask } from "./commands/start.ts";
 import { startClusterTask } from "./commands/startCluster.ts";
 import { showStatus } from "./commands/status.ts";
@@ -74,6 +75,7 @@ import { addTask, newTask, orderTask, showTask } from "./commands/task.ts";
 import {
   finishTry,
   reportScenario,
+  runTryCommand,
   showTry,
   showTryLogs,
   startScenario,
@@ -102,7 +104,7 @@ const RECORD_USAGE =
   "tenbox record intent <id> --goal G [--behaviour B]... [--new-file P]... | tenbox record decision <id> --text T | tenbox record note <id> --text T";
 const PROOF_USAGE = "tenbox proof <id> --behaviour B --file F --test T --failure X";
 const TRY_USAGE =
-  "tenbox try write <id> --scenario S [--scenario S]... | tenbox try write <id> --none --reason R | tenbox try show <id> | tenbox try logs <id> [--since T] | tenbox try scenario <id> <number> --start | tenbox try scenario <id> <number> [--error E]... | tenbox try done <id> [--error E]...";
+  "tenbox try write <id> --scenario S [--scenario S]... | tenbox try write <id> --none --reason R | tenbox try show <id> | tenbox try logs <id> [--since T] | tenbox try scenario <id> <number> --start | tenbox try scenario <id> <number> [--error E]... | tenbox try run <id> -- <command>... | tenbox try done <id> [--error E]...";
 const TASK_USAGE =
   "tenbox task show <id> | tenbox task new --project P --title T --description D --lane L --phase N [--organization O] | tenbox task add <id> --project P --lane L --phase N [--organization O] | tenbox task after <id> --project P --on <project>/<task> --lane L [--remove] [--organization O]";
 const LANE_USAGE =
@@ -259,6 +261,7 @@ const COMMANDS: Record<CommandName, Command> = {
       const [action, id, ...rest] = positionals;
       if (id === undefined) throw usageError(`usage: ${TRY_USAGE}`);
       if (action === "scenario") return runTryScenario(taskId(id), rest, values);
+      if (action === "run") return runTryRun(taskId(id), rest);
       if (rest.length > 0) throw usageError(`usage: ${TRY_USAGE}`);
       if (action === "write") return runTryWrite(taskId(id), values);
       if (action === "show") return showTry(taskId(id));
@@ -456,6 +459,12 @@ function runTryScenario(
   return startScenario({ id, scenario });
 }
 
+function runTryRun(id: TaskId, command: string[]): Promise<TryRunResult> {
+  if (command.length === 0)
+    throw usageError(`try run takes a command after --; usage: ${TRY_USAGE}`);
+  return runTryCommand({ id, command });
+}
+
 function runTryDone(id: TaskId, values: Values): Promise<NextResult | RuntimeRemovedResult> {
   return finishTry({ id, errors: textListValue({ values, name: "error", usage: TRY_USAGE }) });
 }
@@ -564,21 +573,22 @@ function recordOfKind(kind: RecordKind, id: TaskId, values: Values): Promise<Rec
   });
 }
 
-async function main(argv: string[]): Promise<void> {
+async function main(argv: string[]): Promise<number> {
   const [name, ...rest] = argv;
   if (name === "help" && rest[0] !== undefined) {
     printCommandHelp(rest[0]);
-    return;
+    return SUCCESS_EXIT_CODE;
   }
   if (!name || name === "help" || name === "--help") {
     printHelp();
-    return;
+    return SUCCESS_EXIT_CODE;
   }
   assertCommandName(name);
   const command = COMMANDS[name];
   const parsed = parseCommandArgs(command, rest);
   const result = await command.run(parsed.positionals, parsed.values);
   emit(result);
+  return isTryRunResult(result) ? result.exit_code : SUCCESS_EXIT_CODE;
 }
 
 function assertCommandName(name: string): asserts name is CommandName {
@@ -659,8 +669,7 @@ function exitOnStop(): void {
 
 export async function runCli(argv: string[]): Promise<number> {
   try {
-    await main(argv);
-    return SUCCESS_EXIT_CODE;
+    return await main(argv);
   } catch (e) {
     return reportFailure(e);
   }
