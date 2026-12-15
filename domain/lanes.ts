@@ -1,11 +1,6 @@
 import path from "node:path";
 import { z } from "zod";
-import {
-  laneClosedError,
-  noPhaseError,
-  phaseFinishedError,
-  unknownLaneProjectError,
-} from "./errors/lanes.ts";
+import { laneClosedError, unknownLaneProjectError } from "./errors/lanes.ts";
 import { isLaneId, type LaneId, laneId, type ProjectId, type TaskId } from "./ids.ts";
 import type { TenportProject } from "./projects.ts";
 
@@ -168,32 +163,6 @@ export function taskAdded(added: AddedTask): LaneEventBody {
   return { type: LANE_EVENT.taskAdded, organization, lane, phase, project, task };
 }
 
-export function taskAfterAdded(order: TaskOrder): LaneEventBody {
-  const { organization, lane, project, task, on_project, on_task } = order;
-  return {
-    type: LANE_EVENT.taskAfterAdded,
-    organization,
-    lane,
-    project,
-    task,
-    on_project,
-    on_task,
-  };
-}
-
-export function taskAfterRemoved(order: TaskOrder): LaneEventBody {
-  const { organization, lane, project, task, on_project, on_task } = order;
-  return {
-    type: LANE_EVENT.taskAfterRemoved,
-    organization,
-    lane,
-    project,
-    task,
-    on_project,
-    on_task,
-  };
-}
-
 export function handoffWritten(written: WrittenHandoff): LaneEventBody {
   const { organization, lane, summary, next, traps, open_questions } = written;
   return {
@@ -331,13 +300,6 @@ export interface FoldedLane extends Lane {
 export function nextPhase(lane: Lane): number {
   const last = lane.phases.at(-1);
   return last === undefined ? 1 : last.phase + 1;
-}
-
-export function openPhase(lane: Lane, phase: number): Phase {
-  const found = lane.phases.find((one) => one.phase === phase);
-  if (found === undefined) throw noPhaseError(lane.id, phase);
-  if (found.state === PHASE_STATE.finished) throw phaseFinishedError(lane.id, phase);
-  return found;
 }
 
 export interface TaskRef {

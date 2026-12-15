@@ -212,11 +212,16 @@ describe("tenbox task new", () => {
       phase: 1,
       url: "https://github.com/enojen/demo/issues/1",
     });
-    const created = tenport.requests().find((request) => request.path === "/tasks");
+    const sent = tenport.requests().filter((request) => request.method === "POST");
+    const created = sent.find((request) => request.path === `/lanes/${LANE}/tasks`);
     expect(created?.body).toEqual({
+      organization: ORGANIZATION,
+      phase: 1,
+      project_name: "demo",
       title: "Cancel a booking",
       description: "A cancelled booking frees its slot.",
     });
+    expect(tenport.requests().some((request) => request.path === "/projects")).toBe(false);
     expect(tenport.lanes.events.at(-1)).toMatchObject({
       type: "lane.task_added",
       lane: LANE,
@@ -232,14 +237,16 @@ describe("tenbox task new", () => {
     await tenbox(["phase", "start", LANE, "1"], cwd);
     await tenbox(["phase", "finish", LANE, "1", "--evidence", "e"], cwd);
     const run = await newTask("1");
-    expect(run.json).toMatchObject({ ok: false, code: "phase-finished" });
+    expect(run.json).toMatchObject({ ok: false, code: "http" });
+    expect(String(run.json.error)).toContain("the phase is finished");
     expect(tenport.lanes.createdTasks).toBe(0);
   });
 
   test("a phase the lane does not have opens no task", async () => {
     await openLane();
     const run = await newTask("4");
-    expect(run.json).toMatchObject({ ok: false, code: "no-phase" });
+    expect(run.json).toMatchObject({ ok: false, code: "http" });
+    expect(String(run.json.error)).toContain("the lane has no such phase");
     expect(tenport.lanes.createdTasks).toBe(0);
   });
 
@@ -248,7 +255,8 @@ describe("tenbox task new", () => {
     await planPhase("Events");
     const args = ["task", "new", "--project", "other", "--title", "t", "--description", "d"];
     const run = await tenbox([...args, "--lane", LANE, "--phase", "1"], cwd);
-    expect(run.json).toMatchObject({ ok: false, code: "no-project" });
+    expect(run.json).toMatchObject({ ok: false, code: "http" });
+    expect(String(run.json.error)).toContain("no project named other");
     expect(tenport.lanes.createdTasks).toBe(0);
   });
 });
@@ -263,6 +271,14 @@ describe("tenbox task add", () => {
     const run = await addTask("1");
     expect(run.json).toEqual({ ok: true, task: "T-7", project: PROJECT_ID, lane: LANE, phase: 1 });
     expect(tenport.lanes.createdTasks).toBe(0);
+    const sent = tenport.requests().find((request) => request.path === `/lanes/${LANE}/tasks`);
+    expect(sent?.body).toEqual({
+      organization: ORGANIZATION,
+      phase: 1,
+      project_name: "demo",
+      task: "T-7",
+    });
+    expect(tenport.requests().some((request) => request.path === "/projects")).toBe(false);
     expect(tenport.lanes.events.at(-1)).toMatchObject({
       type: "lane.task_added",
       lane: LANE,
@@ -300,7 +316,8 @@ describe("tenbox task add", () => {
     await planPhase("Events");
     const args = ["task", "add", "T-7", "--project", "other", "--lane", LANE, "--phase", "1"];
     const unknown = await tenbox(args, cwd);
-    expect(unknown.json).toMatchObject({ ok: false, code: "no-project" });
+    expect(unknown.json).toMatchObject({ ok: false, code: "http" });
+    expect(String(unknown.json.error)).toContain("no project named other");
     expect(tenport.lanes.events.some((event) => event.type === "lane.task_added")).toBe(false);
   });
 });
@@ -331,6 +348,18 @@ describe("tenbox task after", () => {
       on_task: "T-1",
       removed: false,
     });
+    const sent = tenport
+      .requests()
+      .find((request) => request.path === `/lanes/${LANE}/task-orders`);
+    expect(sent?.body).toEqual({
+      organization: ORGANIZATION,
+      project_name: "demo",
+      task: "T-2",
+      on_project_name: "demo",
+      on_task: "T-1",
+      removed: false,
+    });
+    expect(tenport.requests().some((request) => request.path === "/projects")).toBe(false);
     expect(tenport.lanes.events.at(-1)).toMatchObject({
       type: "lane.task_after_added",
       organization: ORGANIZATION,
@@ -380,8 +409,9 @@ describe("tenbox task after", () => {
       ["task", "after", "T-2", "--project", "demo", "--on", "T-1", "--lane", LANE],
       cwd,
     );
-    expect(unknown.json).toMatchObject({ ok: false, code: "no-project" });
-    expect(unknownOn.json).toMatchObject({ ok: false, code: "no-project" });
+    expect(unknown.json).toMatchObject({ ok: false, code: "http" });
+    expect(unknownOn.json).toMatchObject({ ok: false, code: "http" });
+    expect(String(unknownOn.json.error)).toContain("no project named other");
     expect(malformed.exitCode).toBe(USAGE_EXIT);
     expect(laneEventTypes().filter((type) => String(type).includes("after"))).toEqual([]);
   });

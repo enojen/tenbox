@@ -3,7 +3,9 @@ import { objects } from "../../domain/utils.ts";
 
 const HTTP_OK = 200;
 const HTTP_CREATED = 201;
+const HTTP_BAD_REQUEST = 400;
 const HTTP_NOT_FOUND = 404;
+const LANE_PATH_PARTS = 4;
 const HTTP_CONFLICT = 409;
 
 export const ORGANIZATION = "o-k3x9qa";
@@ -99,11 +101,79 @@ export function answerLanes(fake: FakeLanes, request: LaneRequest): Response | n
   const { method, path } = request;
   if (method === "GET" && path === "/me") return Response.json(me(fake));
   if (method === "GET" && path === "/projects") return Response.json(projects());
-  if (method === "POST" && path === "/tasks") return createTask(fake);
+  if (method === "POST" && isLanePath(path, "tasks")) return addLaneTask(fake, request);
+  if (method === "POST" && isLanePath(path, "task-orders")) return orderLaneTask(fake, request);
   if (isLaneEventsRequest(request)) return recordLaneEvents(fake, request.body);
   if (method === "GET" && path === "/lanes") return listLanes(fake, request);
   if (method === "GET" && path.startsWith("/lanes/")) return readLane(fake, request);
   return null;
+}
+
+function isLanePath(path: string, rest: string): boolean {
+  const parts = path.split("/");
+  return parts.length === LANE_PATH_PARTS && parts[1] === "lanes" && parts[3] === rest;
+}
+
+function problem(status: number, detail: string): Response {
+  const body = { type: "about:blank", title: "", status, detail, code: "problem" };
+  return Response.json(body, { status });
+}
+
+interface NamedLaneRequest {
+  lane: FakeLane;
+  body: Record<string, unknown>;
+}
+
+function findNamedLane(fake: FakeLanes, request: LaneRequest): NamedLaneRequest | Response {
+  const body = objects.isRecord(request.body) ? request.body : {};
+  const id = request.path.split("/")[2];
+  const lane = fake.lanes.find((one) => one.id === id && one.organization === body.organization);
+  if (lane === undefined) return new Response(null, { status: HTTP_NOT_FOUND });
+  const names = [body.project_name, body.on_project_name].filter((name) => name !== undefined);
+  const unknown = names.find((name) => name !== PROJECT_NAME);
+  if (unknown !== undefined)
+    return problem(HTTP_BAD_REQUEST, `no project named ${String(unknown)}`);
+  return { lane, body };
+}
+
+function addLaneTask(fake: FakeLanes, request: LaneRequest): Response {
+  const found = findNamedLane(fake, request);
+  if (found instanceof Response) return found;
+  const { lane, body } = found;
+  const hasTitle = typeof body.title === "string";
+  if (hasTitle === (typeof body.task === "string"))
+    return problem(HTTP_BAD_REQUEST, "give a task, or a title and a description");
+  const phase = lane.phases.find((one) => one.phase === body.phase);
+  const created = hasTitle ? nextTrackerTask(fake) : null;
+  const task = created?.id ?? String(body.task);
+  const event = { type: "lane.task_added", organization: body.organization, lane: lane.id };
+  const added = { ...event, phase: body.phase, project: PROJECT_ID, task };
+  const refusal = addTask({ lane, phase, event: added });
+  if (refusal !== null) return problem(HTTP_CONFLICT, refusal);
+  if (created !== null) fake.createdTasks += 1;
+  fake.events.push(added);
+  const answer = { project: PROJECT_ID, task, url: created?.url ?? null, phase: body.phase };
+  return Response.json(answer, { status: HTTP_CREATED });
+}
+
+function orderLaneTask(fake: FakeLanes, request: LaneRequest): Response {
+  const found = findNamedLane(fake, request);
+  if (found instanceof Response) return found;
+  const { lane, body } = found;
+  const removed = body.removed === true;
+  const order = {
+    organization: body.organization,
+    lane: lane.id,
+    project: PROJECT_ID,
+    task: body.task,
+    on_project: PROJECT_ID,
+    on_task: body.on_task,
+  };
+  const refusal = removed ? removeAfter(lane, order) : addAfter(lane, order);
+  if (refusal !== null) return problem(HTTP_CONFLICT, refusal);
+  const type = removed ? "lane.task_after_removed" : "lane.task_after_added";
+  fake.events.push({ type, ...order });
+  return Response.json({ ...order, removed }, { status: HTTP_OK });
 }
 
 function me(fake: FakeLanes): unknown {
@@ -115,11 +185,9 @@ function projects(): unknown[] {
   return [{ id: PROJECT_ID, organization: ORGANIZATION, name: PROJECT_NAME, repo }];
 }
 
-function createTask(fake: FakeLanes): Response {
-  fake.createdTasks += 1;
-  const id = `T-${fake.createdTasks}`;
-  const url = `https://github.com/enojen/${PROJECT_NAME}/issues/${fake.createdTasks}`;
-  return Response.json({ id, url }, { status: HTTP_CREATED });
+function nextTrackerTask(fake: FakeLanes): { id: string; url: string } {
+  const number = fake.createdTasks + 1;
+  return { id: `T-${number}`, url: `https://github.com/enojen/${PROJECT_NAME}/issues/${number}` };
 }
 
 function recordLaneEvents(fake: FakeLanes, body: unknown): Response {
@@ -319,12 +387,5 @@ function laneEvents(fake: FakeLanes, lane: FakeLane): unknown[] {
 }
 
 function conflict(detail: string): Response {
-  const problem = {
-    type: "about:blank",
-    title: "",
-    status: HTTP_CONFLICT,
-    detail,
-    code: "conflict",
-  };
-  return Response.json(problem, { status: HTTP_CONFLICT });
+  return problem(HTTP_CONFLICT, detail);
 }

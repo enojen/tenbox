@@ -173,7 +173,7 @@ cli/        tenbox CLI, entry cli/main.ts; cli/args.ts reads the command line
     lanes  organizations
   infra/        the outside world: files, git, gh, shell, processes, env, log, clock, nodeErrors,
                 http, tenport (POST /events, GET /tasks/{task}, the agents, POST /reports,
-                POST /pull-requests, GET /me, GET /projects, POST /tasks, the lanes);
+                POST /pull-requests, GET /me, GET /projects, the lanes);
                 docker (build, compose up and down), claude/ (background sessions, credentials)
   test/         tempProject.ts, cli.ts (runs the CLI in the test process, inProcess.ts), hermetic.ts (no real claude, gh or docker in PATH), fakeTools.ts (a tool such as gh answered in the test process), the end-to-end test and the
                 layers test
