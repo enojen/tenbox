@@ -1337,6 +1337,17 @@ describe("a project with try.runtime none", () => {
     expect(event?.truncated).toBe(true);
   });
 
+  test("try logs writes try.logs_read with the scenario that try scenario --start kept", async () => {
+    await setupWithoutRuntime();
+    await writeGatedState();
+    await tenbox(["try", "scenario", "T-1", "2", "--start"], taskWorktree);
+
+    await tenbox(["try", "logs", "T-1"], taskWorktree);
+
+    const logs = project.tenport.storedEvents.filter((e) => e.type === "try.logs_read");
+    expect(logs).toMatchObject([{ scenario: 2, lines: [] }]);
+  });
+
   test("try run without a command is a usage error and records nothing", async () => {
     await setupWithoutRuntime();
     await writeGatedState();
