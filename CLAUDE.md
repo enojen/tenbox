@@ -1,10 +1,10 @@
 # CLAUDE.md
 
 Tenbox: a small CLI on top of Claude Code for one tracker task: it opens the task worktree and
-a background session, runs the checks, opens the PR and cleans up. Read
+a background session, runs the checks, asks Tenport to open the PR and cleans up. Read
 `docs/reference.md` first: it describes what is built today, and every statement in it must be true
 of the code. Where code and reference disagree, fix one of them in the same change.
-`docs/design.md` is the target design for later phases; it is not today's behaviour, so
+`docs/design.md` is an earlier target design; it is not today's behaviour, so
 never change it to match the code. When a task builds a piece of it, describe that piece in
 `docs/reference.md`.
 
@@ -18,10 +18,10 @@ is being built; read its "Log" first.
 What exists now: the commands `start` (worktree, task dir, setup, `claude --bg` with the Tenbox
 plugin, the agent `tenbox:worker` and the prompt `/tenbox:tenbox <id>`), `check`, `check-run`, `close` (the
 cleanup), `attach`, `record`, `proof`, `try write`, `try show`, `try logs`, `try scenario`, `try done`, `hook session-start`, `hook session-end`, `hook subagent-stop`, `hook stop`, `hook pre-tool-use`, `status`,
-`ask`, `answer`, `task show`, `task new`, `task after`, `lane open`, `lane start`, `lane show`, `lane close`, `phase plan|start|finish`, `handoff`, `pr`, `done`, `next`, `agent add`, `agent login` and `report`; the Tenport events
+`ask`, `answer`, `task show`, `task new`, `task add`, `task after`, `lane open`, `lane start`, `lane show`, `lane list`, `lane decision`, `lane close`, `phase plan|start|finish|skip`, `handoff`, `pr`, `done`, `next`, `agent add`, `agent login`, `report` and `help`; the Tenport events
 `task.started`, `check.finished`, `task.closed`, `session.started`, `session.stopped`, `intent.written`,
-`decision.made`, `note.added`, `proof.recorded`, `try.written`, `try.finished`, the Try records (`try.call_made`, `try.db_queried`, `try.logs_read`, `try.scenario_finished`), `runtime.failed`, `card.opened`, `card.answered` and `review.finished`, sent to Tenport at once (Tenbox keeps no copy); the task state and the gate of Tenport (`GET /tasks/{task}/state`, `POST /tasks/{task}/gate`, which writes `gate.passed`); the lane events (`lane.opened`, `lane.phase_planned`,
-`lane.phase_started`, `lane.phase_finished`, `lane.task_added`, `lane.task_after_added`, `lane.task_after_removed`, `lane.handoff_written`, `lane.closed`), sent to
+`decision.made`, `note.added`, `proof.recorded`, `try.written`, `try.finished`, the Try records (`try.call_made`, `try.db_queried`, `try.logs_read`, `try.scenario_finished`), `runtime.failed`, `card.opened`, `card.answered`, `card.expired` and `review.finished`, sent to Tenport at once (Tenbox keeps no copy); the task state and the gate of Tenport (`GET /tasks/{task}/state`, `POST /tasks/{task}/gate`, which writes `gate.passed`); the lane events (`lane.opened`, `lane.phase_planned`,
+`lane.phase_started`, `lane.phase_finished`, `lane.phase_skipped`, `lane.task_added`, `lane.task_after_added`, `lane.task_after_removed`, `lane.handoff_written`, `lane.decision_made`, `lane.closed`), sent to
 Tenport at once; reading the events of a task from Tenport;
 the Claude Code plugin (the repo root: `.claude-plugin/`, `skills/`, `agents/`, `hooks/`); and
 the login sync (`machines/login/`). The box image is not built here any more: it moves to
@@ -46,7 +46,7 @@ reads the task from Tenport (`GET /tasks/{task}`), for `tenbox task show` and th
   frontmatter; plugin agents ignore `permissionMode`, `hooks` and `mcpServers`), the skills
   `skills/tenbox/SKILL.md`, `skills/lane/SKILL.md` and `skills/handoff/SKILL.md`, and
   `hooks/hooks.json`. Its names are namespaced: `/tenbox:tenbox`, `/tenbox:lane`, `/tenbox:handoff`,
-  `tenbox:worker`, `tenbox:reviewer`. Check them against the current Claude Code docs, not memory.
+  `tenbox:worker`, `tenbox:reviewer`, `tenbox:try`. Check them against the current Claude Code docs, not memory.
 - Every project runs the tenbox of the main checkout of this repo (`bun link`). Keep the main checkout on `main` and work only in task worktrees.
 - `README.md` stays short: what Tenbox is, why, and how to start. A feature, a command or a
   number goes to `docs/reference.md`, not to the README. If the README ever needs more, it gets
@@ -83,7 +83,7 @@ One name per concept, in code, docs, prompts and JSON. Code names in brackets.
 | command | One tenbox CLI command, the first word after `tenbox`: `start`, `check`, `close` ...; its name is its key in the command table of `cli/main.ts` (`COMMANDS`). |
 | agent | A coding agent of the user and its account in Tenport: kind `claude-code`, a name, and the claude.ai login that its runs use. `tenbox agent add <name>` adds one, the first is the default; `tenbox agent login [<name>]` sends `~/.claude/.credentials.json` to it, and Tenport writes it to the Secret `agent-<agent id>` and never gives it back (`agents`). |
 | session | A background Claude Code session of one task (`claude --bg` in the task worktree, with `--plugin-dir` the tenbox checkout, `--agent tenbox:worker` and the prompt `/tenbox:tenbox <id>`), named by `names.session`; `tenbox start` and `tenbox next` start it, `attach` opens the newest, `close` stops them (`sessions`). |
-| Tenport event | `task.started` (`tenbox start`), `check.finished` (`tenbox check`), `task.closed` (`tenbox close`), `session.started` (`tenbox hook session-start`), `session.stopped` (`tenbox hook session-end`), `review.finished` (`tenbox hook subagent-stop`), `intent.written`, `decision.made`, `note.added` (`tenbox record`), `proof.recorded` (`tenbox proof`), `try.written` (`tenbox try write`), `try.finished` (`tenbox try done`), `try.call_made` and `try.db_queried` (`tenbox try scenario` and `tenbox try done`, from the try sidecar), `try.logs_read` (`tenbox try logs`), `try.scenario_finished` (`tenbox try scenario`), `runtime.failed` (`tenbox next`), `card.opened` (`tenbox ask`), `card.answered` (`tenbox answer`); sent at once with `POST <TENPORT_URL>/events`, and the command fails when Tenport does not take it or without `TENPORT_URL` and `TENPORT_TOKEN` (`no-tenport`); Tenbox keeps no copy (`TenportEvent`, `events.save`). Its names and fields are checked against `cli/test/tenport-openapi.json`, a copy of Tenport's `openapi.json`. |
+| Tenport event | `task.started` (`tenbox start`), `check.finished` (`tenbox check`), `task.closed` (`tenbox close`), `session.started` (`tenbox hook session-start`), `session.stopped` (`tenbox hook session-end`), `review.finished` (`tenbox hook subagent-stop`), `intent.written`, `decision.made`, `note.added` (`tenbox record`), `proof.recorded` (`tenbox proof`), `try.written` (`tenbox try write`), `try.finished` (`tenbox try done`), `try.call_made` and `try.db_queried` (`tenbox try scenario` and `tenbox try done`, from the try sidecar), `try.logs_read` (`tenbox try logs`), `try.scenario_finished` (`tenbox try scenario`), `runtime.failed` (`tenbox next`), `card.opened` (`tenbox ask`), `card.answered` (`tenbox answer`), `card.expired` (`tenbox ask`); sent at once with `POST <TENPORT_URL>/events`, and the command fails when Tenport does not take it or without `TENPORT_URL` and `TENPORT_TOKEN` (`no-tenport`); Tenbox keeps no copy (`TenportEvent`, `events.save`). Its names and fields are checked against `cli/test/tenport-openapi.json`, a copy of Tenport's `openapi.json`. |
 | card | A decision the worker asks the user: `tenbox ask` writes `card.opened { question, options }` and waits; its `card` is the id of that event. `tenbox answer` writes `card.answered { card, answer }` for the open card (the last `card.opened` with no answer). Errors: `card-unanswered` (no answer in `--timeout`, default 1800 s), `no-card` (`Card`, `cardAnswer`). |
 | try sidecar | The container next to the project in a Try (`ghcr.io/enojen/tenport-try-sidecar`, service `try-sidecar`): it shares the network of the service that publishes the address, passes each call on to it and records it, runs `POST /db` on a copy of the database and records it, and gives the records at `GET /records` (`TRY_SIDECAR`, `tryCompose`, `SidecarRecord`). |
 | Try record | An event of one step of the try agent: `try.call_made` or `try.db_queried` (a record of the try sidecar, with `started_at` and `duration_ms`) or `try.logs_read`, with the `sha` of the last `gate.passed`; it keeps at most 50 rows or lines and 64 KiB, and `truncated: true` says it was cut (`tryCallMade`, `tryDbQueried`, `tryLogsRead`, `limitItems`, `limitAnswer`). |
@@ -118,7 +118,7 @@ The roles carry the general code shape rules (`agents/worker.md`). For this repo
   exports the module object; other modules import only that. A function name does not repeat
   the module name.
 - `domain/` is flat: one file per glossary concept, with the plural name of its application
-  module (`domain/tasks.ts` ↔ `application/tasks.ts`). The file takes the bare noun: a
+  module (`domain/projects.ts` ↔ `application/projects.ts`). The file takes the bare noun: a
   qualified concept (task worktree, check result) lives in the file of its noun.
 - Errors come from named functions in `domain/errors/<kind>.ts`, never `new TenboxError(`
   elsewhere (`rules/errors-from-domain`).
@@ -131,7 +131,7 @@ The roles carry the general code shape rules (`agents/worker.md`). For this repo
 - Start a process only through `cli/infra/processes.ts` (`rules/no-raw-spawn`).
 - Parse JSON only with `jsons.parse` / `jsons.check` from `domain/utils.ts` (`rules/no-raw-json-parse`).
 - Check JSON text against a schema with `jsons.check(schema, text)` (`rules/use-jsons-check`).
-  In `domain/`, a `read*` function reads the text of one Tenbox file (`readOutboxEvent`).
+  In `domain/`, a `read*` function reads the text of one Tenbox file (`readSessionStartInput`).
   A missing file is null in `application/`; a broken one is an error.
 - Outside `domain/` and `cli/infra/`, read a Tenbox file with a `read*` function in `domain/`
   (`rules/json-readers-in-domain`).
@@ -162,15 +162,15 @@ The roles carry the general code shape rules (`agents/worker.md`). For this repo
 domain/     pure code: ids, manifest schema, agents, checks, projects, Tenport events
             (events.ts), lanes.ts (the lane events, the lane dir, the lane clones), organizations.ts, reports, compose.ts (the Try compose file, the image and the compose project names), worktrees.ts (names of task worktrees and their
             branches), sessions.ts (session names, the input and the text of the SessionStart hook), taskDirs.ts (the paths of a task dir), utils.ts, errors/ (`index.ts`:
-            `TenboxError`; one file per concept: agents, checks, events, git, lanes, manifests,
-            organizations, reports,
-            sessions, tasks, tools, usage, worktrees)
+            `TenboxError`; one file per concept: agents, cards, checks, docker, events, git, lanes,
+            manifests, organizations, reports,
+            sessions, tasks, tools, tries, usage, worktrees)
 cli/        tenbox CLI, entry cli/main.ts; cli/args.ts reads the command line
   commands/     one file per CLI command, named after it; results.ts is their JSON output;
                 help.ts holds the text of `tenbox help <command>`
   application/  use cases, and one module per glossary concept
-    manifests  projects  worktrees/  setups  sessions  checks  agents  events  tries
-    lanes  organizations
+    manifests  projects  worktrees/  setups  sessions  checks  checkRuns  agents  events  tries
+    lanes  organizations  runs  composes  backingServices
   infra/        the outside world: files, git, gh, shell, processes, env, log, clock, nodeErrors,
                 http, tenport (POST /events, GET /tasks/{task}, the agents, POST /reports,
                 POST /pull-requests, GET /me, GET /projects, POST /tasks, the lanes);
@@ -185,7 +185,8 @@ hooks/      hooks.json: SessionStart, SessionEnd, SubagentStop of tenbox:reviewe
 rules/      Biome GritQL plugins of the lint check: rule.grit, bad.ts, good.ts, rule.md;
             rules.test.ts proves each one
 machines/   login/ (the claude.ai login sync from your computer to your agent in Tenport)
-docs/       design.md (the target design), reference.md, the icon
+docs/       reference.md, try.md (the Try guide of Tenbox itself), design.md and data-model.md
+            (earlier designs), the icon
 ```
 
 ## Trying it

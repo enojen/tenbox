@@ -1,5 +1,11 @@
 # Data model (target)
 
+> **An earlier design.** This page describes a data model for the old `tenbox-server`, the
+> command `tenbox login` and the sync of workflow files. None of them exists now.
+> [Tenport](https://github.com/enojen/tenport) is the backend: it keeps the events, the tasks and
+> the task state. Tenbox sends each event at once to `POST <TENPORT_URL>/events` and keeps no
+> copy. The [reference](reference.md) describes the events that Tenbox sends today.
+
 What is not built yet of the server's data model: the login from the CLI, the task records
 and the events. The server, its organizations, users, memberships and projects and the task
 dir `~/.tenbox/<project id>/<task id>` are built; see the [reference](reference.md). The

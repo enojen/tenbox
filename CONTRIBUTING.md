@@ -11,10 +11,10 @@ is done.
 4. Before you open the pull request, run the checks:
 
    ```sh
-   bunx tsgo --noEmit
-   bun test cli domain server rules
-   bunx biome format --write cli domain server rules
-   bunx biome check --formatter-enabled=false cli domain server rules
+   bun run typecheck
+   bun test
+   bunx biome format --write cli domain rules
+   bunx biome check cli domain rules
    bunx knip
    ```
 
