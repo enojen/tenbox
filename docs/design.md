@@ -1,5 +1,11 @@
 # Tenbox: target design
 
+> **An earlier design.** This page is an earlier target design: Linear, the planner, the saved
+> workflows, the sandbox and the babysitter. Tenbox was not built this way. Today Tenbox is a CLI
+> and a Claude Code plugin around one task, and [Tenport](https://github.com/enojen/tenport) owns
+> the events, the tracker, the pull request and the task state. The [README](../README.md) and the
+> [reference](reference.md) describe the code.
+
 One dev server, many Claude Code agents, one task at a time from Linear to merge.
 
 Tenbox is a thin layer on top of Claude Code. Claude Code already does the hard parts:
@@ -14,8 +20,6 @@ around them:
   sandboxes, checks, PRs).
 - **Gates**: you approve the plan and the result; GitHub CI decides if the code merges.
 
-> **This is the target design, not today's behaviour.** What is built and how it runs today
-> is in the [reference](reference.md); where the two differ, the reference describes the code.
 > Tenbox grows out of devbox, an earlier private setup: `wtport`, `wtbase`, `heavy`, Caddy
 > `p<port>` links and the `/task-start` / `/task-close` skills.
 
