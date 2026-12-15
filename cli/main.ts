@@ -60,6 +60,7 @@ import type {
   PhaseMoveResult,
   PhasePlanResult,
   RecordResult,
+  RuntimeRemovedResult,
   ScenarioStartResult,
   TaskAddResult,
   TaskAfterResult,
@@ -455,7 +456,7 @@ function runTryScenario(
   return startScenario({ id, scenario });
 }
 
-function runTryDone(id: TaskId, values: Values): Promise<NextResult> {
+function runTryDone(id: TaskId, values: Values): Promise<NextResult | RuntimeRemovedResult> {
   return finishTry({ id, errors: textListValue({ values, name: "error", usage: TRY_USAGE }) });
 }
 

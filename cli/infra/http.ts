@@ -46,6 +46,7 @@ export interface HttpClient {
   post<T>(path: string, body: unknown, schema: z.ZodType<T>): Promise<T>;
   postWithStatus<T>(path: string, body: unknown, schema: z.ZodType<T>): Promise<HttpAnswer<T>>;
   put<T>(path: string, body: unknown, schema: z.ZodType<T>): Promise<T>;
+  delete(path: string): Promise<void>;
   stream(path: string, signal: AbortSignal): AsyncGenerator<string>;
 }
 
@@ -101,6 +102,7 @@ function client(server: HttpServer, wait: Wait = Bun.sleep): HttpClient {
       sendWithStatus({ server, api, path, options: { method: "post", json: body }, schema, wait }),
     put: (path, body, schema) =>
       send({ server, api, path, options: { method: "put", json: body }, schema, wait }),
+    delete: (path) => remove({ server, api, path, options: { method: "delete" }, wait }),
     stream: (path, signal) =>
       streamData({ server, api, path, options: { method: "get", timeout: false, signal }, wait }),
   };
@@ -154,6 +156,10 @@ function sseEventData(block: string): string | null {
   const lines = block.split(/\r?\n/).filter((line) => line.startsWith(SSE_DATA));
   if (lines.length === 0) return null;
   return lines.map((line) => line.slice(SSE_DATA.length).replace(/^ /, "")).join("\n");
+}
+
+async function remove(request: HttpRequest): Promise<void> {
+  await answer(request, BUSY_RETRIES);
 }
 
 async function send<T>(call: HttpCall<T>): Promise<T> {

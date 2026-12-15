@@ -8,6 +8,7 @@ import {
   type FoldedTaskChange,
   foldedTaskOf,
   RUN_NAME,
+  RUNTIME_NAME,
   TASK_TITLE,
   TENPORT_TOKEN,
 } from "../test/tenport.ts";
@@ -169,18 +170,58 @@ test("next with no full check posts a worker agent run for the step pr-worker", 
   expect(runPosts().map((r) => r.body)).toEqual([WORKER_AGENT_RUN]);
 });
 
-test("next at the step try posts no run and writes a note that the task waits", async () => {
+test("next at the step try starts a project runtime, waits until it is ready, then starts a try agent and writes no note", async () => {
   await setup(FULL_MANIFEST);
   await startOnCluster();
   onCluster({ step: "try", sha: SHA, state: SCENARIOS });
 
   const next = await run(["next", "T-1"]);
 
-  expect(next.json).toMatchObject({ ok: true, step: "try", agent: { state: "skipped" } });
-  expect(next.json).not.toHaveProperty("run");
-  expect(runPosts()).toEqual([]);
-  const logged = tenport.storedEvents;
-  expect(logged.at(-1)).toMatchObject({ type: "note.added" });
+  expect(next.json).toMatchObject({ ok: true, step: "try", run: RUN_NAME });
+  expect(runPosts().map((r) => r.body)).toEqual([
+    { project: "k7f3qa", task: "T-1", kind: "project-runtime", sha: SHA },
+    {
+      project: "k7f3qa",
+      task: "T-1",
+      kind: "try-agent",
+      sha: SHA,
+      runtime: RUNTIME_NAME,
+      prompt: "Try the running project of task T-1. Run `tenbox try show T-1` first.",
+    },
+  ]);
+  const paths = tenport.requests().map((r) => `${r.method} ${r.path}`);
+  expect(paths.indexOf(`GET /runs/${RUNTIME_NAME}`)).toBeGreaterThan(-1);
+  expect(tenport.storedEvents.slice(1)).toEqual([]);
+});
+
+test("next at the step try writes runtime.failed, removes the runtime and starts the worker when the runtime run failed", async () => {
+  await setup(FULL_MANIFEST);
+  await startOnCluster();
+  tenport.runtime.phase = "Failed";
+  tenport.runtime.address = null;
+  tenport.runtime.reason = "ImagePullBackOff";
+  const failed = (events: Record<string, unknown>[]) =>
+    events.some((event) => event.type === "runtime.failed");
+  tenport.setFoldedTask((events) =>
+    foldedTaskOf({
+      step: failed(events) ? "worker" : "try",
+      sha: SHA,
+      state: { runs_on: "cluster", ...SCENARIOS },
+    }),
+  );
+
+  const next = await run(["next", "T-1"]);
+
+  expect(next.json).toMatchObject({ ok: true, step: "worker", run: RUN_NAME });
+  expect(tenport.storedEvents.slice(1)).toMatchObject([
+    { type: "runtime.failed", sha: SHA, reason: expect.stringContaining("ImagePullBackOff") },
+  ]);
+  const requests = tenport.requests().map((r) => `${r.method} ${r.path}`);
+  expect(requests).toContain(`DELETE /runs/${RUNTIME_NAME}`);
+  expect(runPosts().map((r) => r.body)).toMatchObject([
+    { kind: "project-runtime" },
+    { kind: "worker-agent" },
+  ]);
 });
 
 test("next at the step none posts no run", async () => {

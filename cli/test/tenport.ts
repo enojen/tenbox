@@ -16,6 +16,7 @@ import { answerLanes, type FakeLanes, newFakeLanes } from "./tenportLanes.ts";
 
 const HTTP_OK = 200;
 const HTTP_CREATED = 201;
+const HTTP_NO_CONTENT = 204;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_NOT_FOUND = 404;
 const HTTP_CONFLICT = 409;
@@ -48,6 +49,7 @@ export interface FakeTenport {
   storedEvents: Record<string, unknown>[];
   busyTasks: string[];
   lanes: FakeLanes;
+  runtime: FakeRuntime;
   requests(): TenportRequest[];
   events(): Record<string, unknown>[];
   answerNext(status: number, problem?: AnswerProblem): void;
@@ -289,6 +291,7 @@ export function startFakeTenport(): FakeTenport {
   const busyTasks: string[] = [];
   const pullRequests: FakePullRequest[] = [];
   const lanes = newFakeLanes();
+  const runtime = { ...READY_RUNTIME };
   const answers: PlannedAnswer[] = [];
   const steps: (() => Promise<void>)[] = [];
   const folded: { fold: FoldOfEvents } = { fold: () => foldedTaskOf() };
@@ -320,6 +323,7 @@ export function startFakeTenport(): FakeTenport {
         busyTasks,
         pullRequests,
         lanes,
+        runtime,
         folded: folded.fold(storedEvents),
       };
       return answer(state, answers.shift());
@@ -332,6 +336,7 @@ export function startFakeTenport(): FakeTenport {
     storedEvents,
     busyTasks,
     lanes,
+    runtime,
     requests: () => requests,
     events: () => requests.filter((sent) => sent.path === "/events").flatMap(eventsOf),
     answerNext: (status, problem) => answers.push({ status, problem }),
@@ -367,6 +372,7 @@ interface FakeState {
   busyTasks: string[];
   pullRequests: FakePullRequest[];
   lanes: FakeLanes;
+  runtime: FakeRuntime;
   folded: FoldedTask;
 }
 
@@ -384,6 +390,7 @@ function answer(state: FakeState, planned: PlannedAnswer = { status: HTTP_OK }):
   if (method === "POST" && path === "/agents") return addAgent(agents, request.body);
   if (method === "POST" && path === "/reports") return fileReport(request.body);
   if (method === "POST" && path === "/runs") return startRun(request.body, state.busyTasks);
+  if (path.startsWith("/runs/")) return answerRun(state);
   return answerAgentLogin(request);
 }
 
@@ -593,7 +600,42 @@ interface PullRequestTask {
 
 export const RUN_NAME = "task-t-1-1207-101500";
 
+export const RUNTIME_NAME = "project-runtime-t-1-1207-101500";
+export const RUNTIME_ADDRESS = `http://${RUNTIME_NAME}.tenbox.svc.cluster.local:7700`;
+export const RUNTIME_SIDECAR = `http://${RUNTIME_NAME}.tenbox.svc.cluster.local:7701`;
+
+interface FakeRuntime {
+  phase: string;
+  address: string | null;
+  sidecar: string | null;
+  reason: string | null;
+}
+
+const READY_RUNTIME: FakeRuntime = {
+  phase: "Running",
+  address: RUNTIME_ADDRESS,
+  sidecar: RUNTIME_SIDECAR,
+  reason: null,
+};
+
+function answerRun(state: FakeState): Response {
+  const { request, runtime } = state;
+  if (request.method === "DELETE") return new Response(null, { status: HTTP_NO_CONTENT });
+  const name = request.path.replace("/runs/", "");
+  const run = {
+    name,
+    project: "k7f3qa",
+    task: "T-1",
+    kind: RUN_KIND.projectRuntime,
+    class: "build",
+    created: "2026-12-14T10:00:00Z",
+    ...runtime,
+  };
+  return Response.json(run);
+}
+
 const WORKER_AGENT_FIELDS = ["command", "base", "class", "author"];
+const TRY_AGENT_FIELDS = ["sha", "runtime", "prompt"];
 const CHECK_RUN_REFUSED_FIELDS = ["command", "setup", "env", "services", "base", "agent"];
 
 function startRun(body: unknown, busyTasks: string[]): Response {
@@ -606,11 +648,15 @@ function startRun(body: unknown, busyTasks: string[]): Response {
   );
   if (refused !== undefined) return badRequest(`${refused} is not for a check run`);
   const { project, task } = run;
-  return Response.json({ name: RUN_NAME, project, task }, { status: HTTP_CREATED });
+  const name = run.kind === RUN_KIND.projectRuntime ? RUNTIME_NAME : RUN_NAME;
+  return Response.json({ name, project, task }, { status: HTTP_CREATED });
 }
 
 function missingRunField(run: Record<string, unknown>): string | undefined {
   if (run.kind === RUN_KIND.checkRun) return run.sha === undefined ? "sha" : undefined;
+  if (run.kind === RUN_KIND.projectRuntime) return run.sha === undefined ? "sha" : undefined;
+  if (run.kind === RUN_KIND.tryAgent)
+    return TRY_AGENT_FIELDS.find((field) => run[field] === undefined);
   return WORKER_AGENT_FIELDS.find((field) => run[field] === undefined);
 }
 
