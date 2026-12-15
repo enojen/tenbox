@@ -49,3 +49,31 @@ test("a missing ref and an unborn HEAD are null", async () => {
   const head = await git.findCommit(project.mainDir, "HEAD");
   expect(head).toBeNull();
 });
+
+test("getAuthor takes the author of the last commit when git has no identity", async () => {
+  const saved = { ...process.env };
+  const home = await mkdtemp(path.join(os.tmpdir(), "tenbox-noident-"));
+  try {
+    for (const name of [
+      "GIT_AUTHOR_NAME",
+      "GIT_AUTHOR_EMAIL",
+      "GIT_COMMITTER_NAME",
+      "GIT_COMMITTER_EMAIL",
+    ])
+      delete process.env[name];
+    Object.assign(process.env, {
+      HOME: home,
+      GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_CONFIG_NOSYSTEM: "1",
+    });
+    await git.run(["config", "user.useConfigOnly", "true"], project.mainDir);
+
+    const author = await git.getAuthor(project.mainDir);
+
+    expect(author).toEqual({ name: "tenbox-test", email: "tenbox-test@example.com" });
+  } finally {
+    for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key];
+    Object.assign(process.env, saved);
+    await rm(home, { recursive: true, force: true });
+  }
+});

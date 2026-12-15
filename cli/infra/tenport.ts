@@ -30,6 +30,9 @@ import {
   LaneSchema,
   LaneSummariesSchema,
   type LaneSummary,
+  type NewPhase,
+  type PlannedPhase,
+  PlannedPhaseSchema,
   type StoredLaneEvent,
   StoredLaneEventsSchema,
 } from "../../domain/lanes.ts";
@@ -97,6 +100,15 @@ type Task = z.infer<typeof TaskSchema>;
 
 const RunSchema = z.looseObject({ name: z.string() });
 
+const RunStateSchema = z.looseObject({
+  phase: z.string(),
+  address: z.string().nullish(),
+  sidecar: z.string().nullish(),
+  reason: z.string().nullish(),
+});
+
+export type RunState = z.infer<typeof RunStateSchema>;
+
 interface NewLaneTask extends EventLane {
   phase: number;
   projectName: string;
@@ -153,6 +165,8 @@ export const tenport = {
   sendEvents,
   isEventRefusal,
   startRun,
+  getRun,
+  removeRun,
   openPullRequest,
   findPullRequest,
   getTask,
@@ -170,6 +184,7 @@ export const tenport = {
   orderLaneTasks,
   sendLaneEvents,
   getLane,
+  planPhase,
   listLanes,
   listLaneEvents,
 };
@@ -258,6 +273,14 @@ async function startRun(run: NewRun): Promise<string> {
   return started.name;
 }
 
+async function getRun(name: string): Promise<RunState> {
+  return await api().get(`runs/${encodeURIComponent(name)}`, RunStateSchema);
+}
+
+async function removeRun(name: string): Promise<void> {
+  await api().delete(`runs/${encodeURIComponent(name)}`);
+}
+
 async function getTask(task: EventTask): Promise<Task> {
   const query = new URLSearchParams({ project: task.project });
   return await api().get(`tasks/${encodeURIComponent(task.task)}?${query}`, TaskSchema);
@@ -314,6 +337,12 @@ async function sendLaneEvents(events: LaneEvent[]): Promise<void> {
 async function getLane(lane: EventLane): Promise<Lane> {
   const query = new URLSearchParams({ organization: lane.organization });
   return await api().get(`${lanePath(lane)}?${query}`, LaneSchema);
+}
+
+async function planPhase(plan: NewPhase): Promise<PlannedPhase> {
+  const { organization, name, done_when } = plan;
+  const path = `${lanePath(plan)}/phases`;
+  return await api().post(path, { organization, name, done_when }, PlannedPhaseSchema);
 }
 
 async function listLanes(organization: string): Promise<LaneSummary[]> {

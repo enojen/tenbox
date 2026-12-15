@@ -7,13 +7,6 @@ export function notInLaneDirError(dir: string): TenboxError {
   );
 }
 
-export function unknownLaneProjectError(project: string): TenboxError {
-  return new TenboxError(
-    `a task of the lane is in the project ${project}, which Tenport does not list`,
-    "no-project",
-  );
-}
-
 export interface LaneClosure {
   lane: string;
   reason: string;

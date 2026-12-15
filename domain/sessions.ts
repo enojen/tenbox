@@ -13,7 +13,7 @@ import {
   type TryFailure,
 } from "./events.ts";
 import type { LaneId, TaskId } from "./ids.ts";
-import type { FoldedLane, Handoff, LaneDecision, LaneTask, Phase } from "./lanes.ts";
+import type { Handoff, Lane, LaneDecision, LaneTask, Phase } from "./lanes.ts";
 import { fillNameTemplate, type Names } from "./manifests.ts";
 import { jsons } from "./utils.ts";
 
@@ -318,7 +318,7 @@ function gapStep(context: TaskContext, gap: GateGap): string {
   return steps[gap];
 }
 
-export function laneSessionContext(lane: FoldedLane): string {
+export function laneSessionContext(lane: Lane): string {
   return [
     `Tenbox lane ${lane.id}: ${lane.goal}`,
     ...closedLines(lane),
@@ -329,7 +329,7 @@ export function laneSessionContext(lane: FoldedLane): string {
   ].join("\n");
 }
 
-function closedLines(lane: FoldedLane): string[] {
+function closedLines(lane: Lane): string[] {
   if (lane.closed_at === undefined || lane.closed_at === null) return [];
   return [`Closed on ${lane.closed_at.slice(0, DATE_LENGTH)}: ${lane.close_reason ?? ""}`];
 }
