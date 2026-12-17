@@ -346,7 +346,13 @@ failed_full_check, try_failure, state }`: the next step and the `sha` of the las
 behaviours of the intent without a proof; the open card; the red full check and the Try failure at
 the last gate (only while the task worktree is clean at that `sha`); and the fold itself, its fields
 in snake_case (`last_check`, `try_runs`, `running_sessions` ...). `tenbox status`, `tenbox next`,
-`tenbox done` and `tenbox hook session-start` read it. `tenbox next` and `tenbox answer` of a cluster task without a task worktree ask it without `head` and `clean`: Tenport then takes them from the last event that has them, and with none the gaps miss the fast check and the review and there is no red full check or Try failure. Tenbox keeps none of these rules and only
+`tenbox done` and `tenbox hook session-start` read it. `tenbox next` and `tenbox answer` of a cluster task without a task worktree ask it without `head` and `clean`: Tenport then takes them from the last event that has them, and with none the gaps miss the fast check and the review and there is no red full check or Try failure. Tenbox reads a step or a gap that it does not know and a state without the Try fields
+(`try_record`, `try_runs`, `try_runs_since_gate`, `scenario_reports_since_gate`,
+`try_record_times_since_gate`, `recorded_scenarios_since_gate`, `runtime_failures`) or without
+`try_failure`: a missing list is empty and a missing value is null. For an unknown step, `tenbox next`,
+`tenbox answer` and `tenbox done` start nothing and fail with `unknown-step` (`details` `{ step }`): this Tenbox
+does not know the step, update Tenbox; the `SessionStart` context says the same as its next step.
+An unknown gap, in `gaps`, `missing` or `warnings`, shows as its own text. Tenbox keeps none of these rules and only
 writes the text of the `SessionStart` context from the answer. When Tenport does not answer or
 fails, the command fails.
 

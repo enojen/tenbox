@@ -808,8 +808,12 @@ const AGENT_STEPS: readonly NextStep[] = [
   NEXT_STEP.pullRequestWorker,
 ];
 
-export function startsAgent(step: NextStep): boolean {
-  return AGENT_STEPS.includes(step);
+export function isNextStep(step: string): step is NextStep {
+  return Object.values<string>(NEXT_STEP).includes(step);
+}
+
+export function startsAgent(step: string): boolean {
+  return AGENT_STEPS.some((agentStep) => agentStep === step);
 }
 
 const LastCheckSchema = z.object({
@@ -862,21 +866,24 @@ const TaskStateSchema = z.looseObject({
       z.object({ scenarios: z.array(z.string()) }),
       z.object({ none: z.boolean(), reason: z.string() }),
     ])
-    .nullable(),
-  try_runs: z.array(TryRunSchema),
-  try_runs_since_gate: z.array(TryRunSchema),
-  scenario_reports_since_gate: z.array(
-    z.looseObject({
-      sha: z.string(),
-      scenario: z.number(),
-      ok: z.boolean(),
-      errors: z.array(z.string()),
-      warnings: z.array(z.string()).exactOptional(),
-    }),
-  ),
-  try_record_times_since_gate: z.array(z.string()),
-  recorded_scenarios_since_gate: z.array(z.number()),
-  runtime_failures: z.array(RuntimeFailureSchema),
+    .nullable()
+    .default(null),
+  try_runs: z.array(TryRunSchema).default([]),
+  try_runs_since_gate: z.array(TryRunSchema).default([]),
+  scenario_reports_since_gate: z
+    .array(
+      z.looseObject({
+        sha: z.string(),
+        scenario: z.number(),
+        ok: z.boolean(),
+        errors: z.array(z.string()),
+        warnings: z.array(z.string()).exactOptional(),
+      }),
+    )
+    .default([]),
+  try_record_times_since_gate: z.array(z.string()).default([]),
+  recorded_scenarios_since_gate: z.array(z.number()).default([]),
+  runtime_failures: z.array(RuntimeFailureSchema).default([]),
   reviews: z.array(
     z.looseObject({
       items: z.array(
@@ -898,20 +905,20 @@ const TaskStateSchema = z.looseObject({
 export type TaskState = z.infer<typeof TaskStateSchema>;
 
 export const FoldedTaskSchema = z.looseObject({
-  step: z.enum(Object.values(NEXT_STEP)),
+  step: z.string(),
   sha: z.string().nullable(),
-  gaps: z.array(z.enum(Object.values(GATE_GAP))),
+  gaps: z.array(z.string()),
   unproved: z.array(z.string()),
   card: CardSchema.nullable(),
   failed_full_check: LastCheckSchema.nullable(),
-  try_failure: TryFailureSchema.nullable(),
+  try_failure: TryFailureSchema.nullable().default(null),
   state: TaskStateSchema,
 });
 
 export type FoldedTask = z.infer<typeof FoldedTaskSchema>;
 
 export const PassedGateSchema = FoldedTaskSchema.extend({
-  warnings: z.array(z.enum(Object.values(GATE_GAP))),
+  warnings: z.array(z.string()),
 });
 
 export type PassedGate = z.infer<typeof PassedGateSchema>;
@@ -919,10 +926,7 @@ export type PassedGate = z.infer<typeof PassedGateSchema>;
 export const GateRefusalSchema = z.looseObject({
   detail: z.string(),
   code: z.string(),
-  missing: z
-    .array(z.enum(Object.values(GATE_GAP)))
-    .nullable()
-    .exactOptional(),
+  missing: z.array(z.string()).nullable().exactOptional(),
 });
 
 export function runsOnCluster(state: TaskState): boolean {

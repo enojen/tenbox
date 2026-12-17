@@ -1,10 +1,12 @@
 import { isRuntimeError } from "../../domain/errors/docker.ts";
 import { errorMessage } from "../../domain/errors/index.ts";
+import { unknownStepError } from "../../domain/errors/tasks.ts";
 import { noWorktreeError } from "../../domain/errors/worktrees.ts";
 import {
   type EventTask,
   type FoldedTask,
   hasTryScenarios,
+  isNextStep,
   NEXT_STEP,
   type NextStep,
   runsOnCluster,
@@ -62,7 +64,8 @@ export function clusterStepOf(cluster: ClusterTask): ClusterStep {
   return { task, manifest, base, sha, buildImage: hasTryScenarios(state) };
 }
 
-export async function startClusterStep(cluster: ClusterStep, step: NextStep): Promise<NextResult> {
+export async function startClusterStep(cluster: ClusterStep, step: string): Promise<NextResult> {
+  if (!isNextStep(step)) throw unknownStepError(step);
   if (step === NEXT_STEP.try) return await startTryOrFail(cluster);
   const run = await startRunOf(cluster, step);
   return resultOf({ cluster, step, run });

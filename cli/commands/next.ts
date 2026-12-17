@@ -1,7 +1,9 @@
 import { isRuntimeError } from "../../domain/errors/docker.ts";
 import { errorMessage } from "../../domain/errors/index.ts";
+import { unknownStepError } from "../../domain/errors/tasks.ts";
 import {
   type FoldedTask,
+  isNextStep,
   NEXT_STEP,
   type NextStep,
   runsOnCluster,
@@ -49,12 +51,13 @@ export async function continueAfterStop(stop: StopContinuation): Promise<NextRes
 
 interface NextStepOf {
   input: StepInput;
-  step: NextStep;
+  step: string;
   ignoring?: string;
 }
 
 async function startNextStepOf(next: NextStepOf): Promise<NextResult> {
   const { input, step } = next;
+  if (!isNextStep(step)) throw unknownStepError(step);
   if (runsOnCluster(input.folded.state)) return await startStepOf(input, step);
   const running = await agentRuns(next);
   if (!running) return await startStepOf(input, step);
@@ -89,7 +92,9 @@ async function agentRuns(next: NextStepOf): Promise<boolean> {
 }
 
 export async function startStep(input: StepInput): Promise<NextResult> {
-  return await startStepOf(input, input.folded.step);
+  const { step } = input.folded;
+  if (!isNextStep(step)) throw unknownStepError(step);
+  return await startStepOf(input, step);
 }
 
 async function startStepOf(input: StepInput, step: NextStep): Promise<NextResult> {
