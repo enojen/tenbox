@@ -5,7 +5,7 @@ import {
   type Card,
   type FoldedTask,
   GATE_GAP,
-  type GateGap,
+  isNextStep,
   type LastCheck,
   NEXT_STEP,
   reviewItemLine,
@@ -268,6 +268,8 @@ function workerNextStep(context: TaskContext): string {
   const { task, folded } = context;
   if (folded.card !== null) return "none: a decision card is open and waits for an answer";
   const { step, sha } = folded;
+  if (!isNextStep(step))
+    return `this Tenbox does not know the step "${step}": update Tenbox, then run: tenbox next ${task}`;
   if (step === NEXT_STEP.check)
     return `wait for the full check on a clean clone of ${sha}: tenbox next ${task} starts it again`;
   if (step === NEXT_STEP.try)
@@ -303,10 +305,10 @@ function failedFullCheckStep(failed: LastCheck): string {
   return failed.output === undefined || failed.output === null ? head : `${head}\n${failed.output}`;
 }
 
-function gapStep(context: TaskContext, gap: GateGap): string {
+function gapStep(context: TaskContext, gap: string): string {
   const { task, folded } = context;
   const [unproved] = folded.unproved;
-  const steps: Record<GateGap, string> = {
+  const steps: Record<string, string> = {
     [GATE_GAP.intent]: `write the intent: tenbox record intent ${task} --goal G [--behaviour B]... [--new-file P]...`,
     [GATE_GAP.proof]: `prove "${unproved}", a red test first: tenbox proof ${task} --behaviour B --file F --test T --failure X`,
     [GATE_GAP.cleanWorktree]: "commit the changes: the gate needs a clean task worktree",
@@ -315,7 +317,7 @@ function gapStep(context: TaskContext, gap: GateGap): string {
     [GATE_GAP.try]: `write Try: tenbox try write ${task} --scenario S... | --none --reason R`,
     [GATE_GAP.note]: `write a note: tenbox record note ${task} --text T`,
   };
-  return steps[gap];
+  return steps[gap] ?? gap;
 }
 
 export function laneSessionContext(lane: Lane): string {

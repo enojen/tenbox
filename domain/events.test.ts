@@ -1,6 +1,10 @@
 import { expect, test } from "bun:test";
 import {
+  FoldedTaskSchema,
+  GateRefusalSchema,
+  isNextStep,
   loggedEventOf,
+  PassedGateSchema,
   reviewFinished,
   reviewItemLine,
   runtimeFailed,
@@ -144,4 +148,89 @@ test("taskStarted leaves title and url out when they are empty or missing", () =
   expect(taskStarted({ ...started, title: "" })).not.toHaveProperty("title");
   expect(taskStarted({ ...started, title: "" })).not.toHaveProperty("url");
   expect(taskStarted({ ...started, title: "T", url: "u" })).toMatchObject({ title: "T", url: "u" });
+});
+
+const TRY_FIELDS = [
+  "try_record",
+  "try_runs",
+  "try_runs_since_gate",
+  "scenario_reports_since_gate",
+  "try_record_times_since_gate",
+  "recorded_scenarios_since_gate",
+  "runtime_failures",
+];
+
+const answerOf = () => ({
+  step: "worker",
+  sha: null,
+  gaps: ["intent"],
+  unproved: [],
+  card: null,
+  failed_full_check: null,
+  try_failure: null,
+  state: {
+    intent: null,
+    decisions: [],
+    last_check: null,
+    last_note: null,
+    try_record: null,
+    try_runs: [],
+    try_runs_since_gate: [],
+    scenario_reports_since_gate: [],
+    try_record_times_since_gate: [],
+    recorded_scenarios_since_gate: [],
+    runtime_failures: [],
+    reviews: [],
+    gates: [],
+    cards: [],
+    running_sessions: [],
+    runs_on: "local",
+  },
+});
+
+test("a step that Tenbox does not know is read", () => {
+  const folded = FoldedTaskSchema.parse({ ...answerOf(), step: "merge" });
+
+  expect(folded.step).toBe("merge");
+  expect(isNextStep("merge")).toBe(false);
+  expect(isNextStep("pr-worker")).toBe(true);
+});
+
+test("a gate gap that Tenbox does not know is read in gaps, warnings and missing", () => {
+  const gaps = ["intent", "license"];
+
+  expect(FoldedTaskSchema.parse({ ...answerOf(), gaps }).gaps).toEqual(gaps);
+  expect(PassedGateSchema.parse({ ...answerOf(), warnings: gaps }).warnings).toEqual(gaps);
+  expect(
+    GateRefusalSchema.parse({ detail: "d", code: "gate-refused", missing: gaps }).missing,
+  ).toEqual(gaps);
+});
+
+test("a task state without the Try fields and a folded task without try_failure is read", () => {
+  const answer = answerOf();
+  const { try_failure: _failure, ...withoutFailure } = answer;
+  const state = Object.fromEntries(
+    Object.entries(answer.state).filter(([key]) => !TRY_FIELDS.includes(key)),
+  );
+
+  const folded = FoldedTaskSchema.parse({ ...withoutFailure, state });
+
+  expect(folded.try_failure).toBeNull();
+  expect(folded.state).toMatchObject({
+    try_record: null,
+    try_runs: [],
+    try_runs_since_gate: [],
+    scenario_reports_since_gate: [],
+    try_record_times_since_gate: [],
+    recorded_scenarios_since_gate: [],
+    runtime_failures: [],
+  });
+});
+
+test("a wrong type in the Try fields is still refused", () => {
+  const answer = answerOf();
+
+  expect(() =>
+    FoldedTaskSchema.parse({ ...answer, state: { ...answer.state, try_runs: "no" } }),
+  ).toThrow();
 });

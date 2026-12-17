@@ -231,6 +231,21 @@ test("the step none starts no session", async () => {
   expect(starts).toEqual([]);
 });
 
+test("an unknown step fails with unknown-step and starts nothing", async () => {
+  project.tenport.setFoldedTask(foldedTaskOf({ step: "merge", sha: null, gaps: [] }));
+
+  const next = await run(["next", "T-1"]);
+  const starts = await backgroundStarts();
+
+  expect(next.json).toEqual({
+    ok: false,
+    code: "unknown-step",
+    error: 'this Tenbox does not know the step "merge": update Tenbox',
+    details: { step: "merge" },
+  });
+  expect(starts).toEqual([]);
+});
+
 test("without claude in PATH the session is unavailable", async () => {
   const next = await tenbox(["next", "T-1"], taskWorktree);
 

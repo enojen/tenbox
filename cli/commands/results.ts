@@ -1,12 +1,6 @@
 import type { Agent } from "../../domain/agents.ts";
 import type { FailedState } from "../../domain/errors/index.ts";
-import type {
-  GateGap,
-  LoggedEvent,
-  NextStep,
-  OpenCard,
-  TenportEvent,
-} from "../../domain/events.ts";
+import type { LoggedEvent, NextStep, OpenCard, TenportEvent } from "../../domain/events.ts";
 import type { Handoff, Lane, LaneClone, LaneSummary, PhaseState } from "../../domain/lanes.ts";
 import type { TryDatabase } from "../../domain/manifests.ts";
 import { objects } from "../../domain/utils.ts";
@@ -176,8 +170,8 @@ export interface RuntimeRemovedResult {
 export interface StatusResult {
   ok: true;
   task: string;
-  step: NextStep;
-  missing: GateGap[];
+  step: string;
+  missing: string[];
   card: OpenCard | null;
   context: string;
   events: LoggedEvent[];

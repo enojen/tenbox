@@ -277,3 +277,16 @@ test("the next step after a red full check shows its output after the summary", 
     `fix the failed full check at ${head} first: e2e: failed with exit 1\ncheck e2e: exit 1\nExpected 1, got 2`,
   );
 });
+
+test("an unknown step shows in plain words in the context", () => {
+  expect(lastLine({ step: "merge" })).toBe(
+    'Next step: this Tenbox does not know the step "merge": update Tenbox, then run: tenbox next TEN-1',
+  );
+});
+
+test("an unknown gate gap shows as its own text, a known one keeps its text", () => {
+  expect(lastLine({ gaps: ["license"] })).toBe("Next step: license");
+  expect(lastLine({ gaps: ["note"] })).toBe(
+    "Next step: write a note: tenbox record note TEN-1 --text T",
+  );
+});

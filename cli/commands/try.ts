@@ -9,7 +9,6 @@ import { usageError } from "../../domain/errors/usage.ts";
 import {
   type EventTask,
   NEXT_STEP,
-  type NextStep,
   scenarioOutcome,
   type TaskState,
   type TenportEventBody,
@@ -88,7 +87,7 @@ export function writeScenarios(input: ScenariosInput): Promise<RecordResult> {
 
 interface GatedTask extends WorktreeTask {
   state: TaskState;
-  step: NextStep;
+  step: string;
   target: TryTarget;
 }
 

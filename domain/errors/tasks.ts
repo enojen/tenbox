@@ -15,3 +15,11 @@ export function taskWaitingError(id: string, waitedTask: string): TenboxError {
     { waited_task: waitedTask },
   );
 }
+
+export function unknownStepError(step: string): TenboxError {
+  return new TenboxError(
+    `this Tenbox does not know the step "${step}": update Tenbox`,
+    "unknown-step",
+    { step },
+  );
+}
