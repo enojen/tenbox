@@ -33,20 +33,15 @@ import {
   type NewPhase,
   type OpenedLane,
   openLanes,
-  openPhase,
   type PlannedPhase,
   phaseFinished,
   phaseSkipped,
   phaseStarted,
   type SkippedPhase,
   type TaskOrder,
-  taskAdded,
-  taskAfterAdded,
-  taskAfterRemoved,
   type WaitedTask,
   type WrittenHandoff,
 } from "../../domain/lanes.ts";
-import { projectIdOfName } from "../../domain/projects.ts";
 import { env } from "../infra/env.ts";
 import { files } from "../infra/files.ts";
 import { gh } from "../infra/gh.ts";
@@ -146,20 +141,23 @@ interface LaneTaskPlan extends EventPhase {
   description: string;
 }
 
-interface NewLaneTask extends AddedTask {
-  url: string;
+interface OpenedLaneTask extends AddedTask {
+  url: string | null;
 }
 
-async function newTask(plan: LaneTaskPlan): Promise<NewLaneTask> {
+async function newTask(plan: LaneTaskPlan): Promise<OpenedLaneTask> {
   const { organization, lane, phase, projectName, title, description } = plan;
-  const found = await tenport.getLane(plan);
-  openPhase(found, phase);
-  const projects = await tenport.listProjects();
-  const project = projectIdOfName({ projects, organization, name: projectName });
-  const created = await tenport.createTask({ project, title, description });
-  const added = { organization, lane, phase, project, task: taskId(created.id) };
-  await send(taskAdded(added));
-  return { ...added, url: created.url };
+  const added = await tenport.addLaneTask({
+    organization,
+    lane,
+    phase,
+    projectName,
+    title,
+    description,
+  });
+  const project = projectId(added.project);
+  const url = added.url ?? null;
+  return { organization, lane, phase, project, task: taskId(added.task), url };
 }
 
 interface ExistingTaskPlan extends EventPhase {
@@ -169,11 +167,8 @@ interface ExistingTaskPlan extends EventPhase {
 
 async function addTask(plan: ExistingTaskPlan): Promise<AddedTask> {
   const { organization, lane, phase, projectName, task } = plan;
-  const projects = await tenport.listProjects();
-  const project = projectIdOfName({ projects, organization, name: projectName });
-  const added = { organization, lane, phase, project, task };
-  await send(taskAdded(added));
-  return added;
+  const added = await tenport.addLaneTask({ organization, lane, phase, projectName, task });
+  return { organization, lane, phase, project: projectId(added.project), task };
 }
 
 interface TaskOrderPlan extends EventLane {
@@ -185,13 +180,11 @@ interface TaskOrderPlan extends EventLane {
 }
 
 async function orderTask(plan: TaskOrderPlan): Promise<TaskOrder> {
-  const { organization, lane, projectName, task, onProjectName, onTask, removed } = plan;
-  const projects = await tenport.listProjects();
-  const project = projectIdOfName({ projects, organization, name: projectName });
-  const on_project = projectIdOfName({ projects, organization, name: onProjectName });
-  const order = { organization, lane, project, task, on_project, on_task: onTask };
-  await send(removed ? taskAfterRemoved(order) : taskAfterAdded(order));
-  return order;
+  const ordered = await tenport.orderLaneTasks(plan);
+  const { organization, lane, task, onTask } = plan;
+  const project = projectId(ordered.project);
+  const on_project = projectId(ordered.on_project);
+  return { organization, lane, project, task, on_project, on_task: onTask };
 }
 
 interface WaitingCheck {

@@ -309,7 +309,7 @@ export interface TaskAfterResult {
 }
 
 export interface TaskNewResult extends TaskAddResult {
-  url: string;
+  url: string | null;
 }
 
 export interface HandoffResult {

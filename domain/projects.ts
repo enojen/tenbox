@@ -1,7 +1,6 @@
 import path from "node:path";
 import { z } from "zod";
-import { noProjectError } from "./errors/lanes.ts";
-import { type ProjectId, projectId } from "./ids.ts";
+import type { ProjectId } from "./ids.ts";
 
 const MAIN_CHECKOUT_DIR = "main";
 
@@ -29,16 +28,3 @@ export const TenportProjectSchema = z.looseObject({
 });
 
 export type TenportProject = z.infer<typeof TenportProjectSchema>;
-
-export interface ProjectSearch {
-  projects: TenportProject[];
-  organization: string;
-  name: string;
-}
-
-export function projectIdOfName(search: ProjectSearch): ProjectId {
-  const { projects, organization, name } = search;
-  const found = projects.find((one) => one.organization === organization && one.name === name);
-  if (found === undefined) throw noProjectError(name);
-  return projectId(found.id);
-}

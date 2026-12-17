@@ -22,7 +22,7 @@ import {
   StoredEventSchema,
   StoredEventsSchema,
 } from "../../domain/events.ts";
-import type { ProjectId } from "../../domain/ids.ts";
+import type { TaskId } from "../../domain/ids.ts";
 import {
   type EventLane,
   type Lane,
@@ -109,15 +109,40 @@ const RunStateSchema = z.looseObject({
 
 export type RunState = z.infer<typeof RunStateSchema>;
 
-interface NewTask {
-  project: ProjectId;
-  title: string;
-  description: string;
+interface NewLaneTask extends EventLane {
+  phase: number;
+  projectName: string;
+  task?: TaskId;
+  title?: string;
+  description?: string;
 }
 
-const CreatedTaskSchema = z.looseObject({ id: z.string(), url: z.string() });
+const AddedLaneTaskSchema = z.looseObject({
+  project: z.string(),
+  task: z.string(),
+  phase: z.number(),
+  url: z.string().nullable().exactOptional(),
+});
 
-type CreatedTask = z.infer<typeof CreatedTaskSchema>;
+type AddedLaneTask = z.infer<typeof AddedLaneTaskSchema>;
+
+interface NewTaskOrder extends EventLane {
+  projectName: string;
+  task: TaskId;
+  onProjectName: string;
+  onTask: TaskId;
+  removed: boolean;
+}
+
+const TaskOrderSchema = z.looseObject({
+  project: z.string(),
+  task: z.string(),
+  on_project: z.string(),
+  on_task: z.string(),
+  removed: z.boolean(),
+});
+
+type OrderedTasks = z.infer<typeof TaskOrderSchema>;
 
 interface TaskStateQuery extends EventTask, Partial<WorktreeHead> {
   fullChecks: boolean;
@@ -155,7 +180,8 @@ export const tenport = {
   fileReport,
   getMe,
   listProjects,
-  createTask,
+  addLaneTask,
+  orderLaneTasks,
   sendLaneEvents,
   getLane,
   planPhase,
@@ -285,10 +311,23 @@ async function listProjects(): Promise<TenportProject[]> {
   return await api().get("projects", TenportProjectSchema.array());
 }
 
-async function createTask(task: NewTask): Promise<CreatedTask> {
-  const { project, title, description } = task;
-  const query = new URLSearchParams({ project });
-  return await api().post(`tasks?${query}`, { title, description }, CreatedTaskSchema);
+async function addLaneTask(added: NewLaneTask): Promise<AddedLaneTask> {
+  const { organization, phase, projectName, task, title, description } = added;
+  const body = { organization, phase, project_name: projectName, task, title, description };
+  return await api().post(`${lanePath(added)}/tasks`, body, AddedLaneTaskSchema);
+}
+
+async function orderLaneTasks(order: NewTaskOrder): Promise<OrderedTasks> {
+  const { organization, projectName, task, onProjectName, onTask, removed } = order;
+  const body = {
+    organization,
+    project_name: projectName,
+    task,
+    on_project_name: onProjectName,
+    on_task: onTask,
+    removed,
+  };
+  return await api().post(`${lanePath(order)}/task-orders`, body, TaskOrderSchema);
 }
 
 async function sendLaneEvents(events: LaneEvent[]): Promise<void> {
