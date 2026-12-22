@@ -104,17 +104,22 @@ function client(server: HttpServer, wait: Wait = Bun.sleep): HttpClient {
       send({ server, api, path, options: { method: "put", json: body }, schema, wait }),
     delete: (path) => remove({ server, api, path, options: { method: "delete" }, wait }),
     stream: (path, signal) =>
-      streamData({ server, api, path, options: { method: "get", timeout: false, signal }, wait }),
+      streamData({ server, api, path, options: { method: "get", timeout: false }, wait }, signal),
   };
 }
 
-async function* streamData(request: HttpRequest): AsyncGenerator<string> {
+async function* streamData(call: HttpRequest, signal: AbortSignal): AsyncGenerator<string> {
+  const connection = new AbortController();
+  const options = { ...call.options, signal: AbortSignal.any([signal, connection.signal]) };
+  const request = { ...call, options };
   const response = await streamAnswer(request);
   if (response?.body == null) return;
   try {
     yield* sseData(response.body);
   } catch (e) {
     if (!endsStream(request, e)) throw e;
+  } finally {
+    connection.abort();
   }
 }
 
