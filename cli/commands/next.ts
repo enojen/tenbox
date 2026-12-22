@@ -25,14 +25,20 @@ import type { ClaudeStart } from "../infra/claude/background.ts";
 import { env } from "../infra/env.ts";
 import { log } from "../infra/log.ts";
 import { type TaskHead, tenport } from "../infra/tenport.ts";
-import { clusterStepOf, findClusterTask, startClusterStep } from "./nextCluster.ts";
+import { askNextStep, findClusterTask } from "./nextCluster.ts";
 import { getWorktreeTask, type WorktreeTask } from "./record.ts";
-import type { NextResult } from "./results.ts";
+import type { ClusterNextResult, NextResult } from "./results.ts";
 import { claudeStart } from "./start.ts";
 
-export async function startNextStep(id: TaskId): Promise<NextResult> {
+export async function nextStepOfTask(id: TaskId): Promise<NextResult | ClusterNextResult> {
   const cluster = await findClusterTask(id);
-  if (cluster !== null) return await startClusterStep(clusterStepOf(cluster), cluster.folded.step);
+  if (cluster !== null) return await askNextStep(cluster.task);
+  const input = await getStepInput(id);
+  if (runsOnCluster(input.folded.state)) return await askNextStep(input.task);
+  return await startNextStepOf({ input, step: input.folded.step });
+}
+
+export async function startNextStep(id: TaskId): Promise<NextResult> {
   const input = await getStepInput(id);
   return await startNextStepOf({ input, step: input.folded.step });
 }
@@ -58,7 +64,7 @@ interface NextStepOf {
 async function startNextStepOf(next: NextStepOf): Promise<NextResult> {
   const { input, step } = next;
   if (!isNextStep(step)) throw unknownStepError(step);
-  if (runsOnCluster(input.folded.state)) return await startStepOf(input, step);
+  if (runsOnCluster(input.folded.state)) return startedNothing(input, step);
   const running = await agentRuns(next);
   if (!running) return await startStepOf(input, step);
   const agent = { session: workerStart(input).name, state: SESSION_START_STATE.exists };
@@ -98,9 +104,14 @@ export async function startStep(input: StepInput): Promise<NextResult> {
 }
 
 async function startStepOf(input: StepInput, step: NextStep): Promise<NextResult> {
-  if (runsOnCluster(input.folded.state)) return await startClusterStep(clusterStepOf(input), step);
+  if (runsOnCluster(input.folded.state)) return startedNothing(input, step);
   if (step === NEXT_STEP.try) return await startTryOrFail(input);
   const agent = await startStepWork(input, step);
+  return { ok: true, task: input.task.task, step, agent };
+}
+
+function startedNothing(input: StepInput, step: NextStep): NextResult {
+  const agent = { session: workerStart(input).name, state: SESSION_START_STATE.skipped };
   return { ok: true, task: input.task.task, step, agent };
 }
 

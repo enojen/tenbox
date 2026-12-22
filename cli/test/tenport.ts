@@ -50,6 +50,7 @@ export interface FakeTenport {
   busyTasks: string[];
   lanes: FakeLanes;
   runtime: FakeRuntime;
+  nextStep: FakeNextStep;
   requests(): TenportRequest[];
   events(): Record<string, unknown>[];
   answerNext(status: number, problem?: AnswerProblem): void;
@@ -292,6 +293,7 @@ export function startFakeTenport(): FakeTenport {
   const pullRequests: FakePullRequest[] = [];
   const lanes = newFakeLanes();
   const runtime = { ...READY_RUNTIME };
+  const nextStep: FakeNextStep = { step: null, run: null };
   const answers: PlannedAnswer[] = [];
   const steps: (() => Promise<void>)[] = [];
   const folded: { fold: FoldOfEvents } = { fold: () => foldedTaskOf() };
@@ -324,6 +326,7 @@ export function startFakeTenport(): FakeTenport {
         pullRequests,
         lanes,
         runtime,
+        nextStep,
         folded: folded.fold(storedEvents),
       };
       return answer(state, answers.shift());
@@ -337,6 +340,7 @@ export function startFakeTenport(): FakeTenport {
     busyTasks,
     lanes,
     runtime,
+    nextStep,
     requests: () => requests,
     events: () => requests.filter((sent) => sent.path === "/events").flatMap(eventsOf),
     answerNext: (status, problem) => answers.push({ status, problem }),
@@ -373,6 +377,7 @@ interface FakeState {
   pullRequests: FakePullRequest[];
   lanes: FakeLanes;
   runtime: FakeRuntime;
+  nextStep: FakeNextStep;
   folded: FoldedTask;
 }
 
@@ -464,6 +469,8 @@ function answerAgentLogin(request: TenportRequest): Response {
 
 function answerTasks(state: FakeState): Response {
   const { request, query, storedEvents, folded } = state;
+  if (request.method === "POST" && /^\/tasks\/[^/]+\/next$/.test(request.path))
+    return answerNextStep(state);
   if (/^\/tasks\/[^/]+\/state$/.test(request.path)) return Response.json(folded);
   if (/^\/tasks\/[^/]+\/gate$/.test(request.path))
     return Response.json({ ...folded, warnings: folded.gaps });
@@ -472,6 +479,12 @@ function answerTasks(state: FakeState): Response {
   const task = request.path.match(/^\/tasks\/([^/]+)$/)?.[1];
   if (task !== undefined) return Response.json(readTask(task));
   return new Response(null, { status: HTTP_NOT_FOUND });
+}
+
+function answerNextStep(state: FakeState): Response {
+  const task = state.request.path.split("/")[2] ?? "";
+  if (state.busyTasks.includes(task)) return machineBusy();
+  return Response.json(state.nextStep);
 }
 
 function eventsPage(storedEvents: Record<string, unknown>[], query: string): unknown[] {
@@ -603,6 +616,11 @@ export const RUN_NAME = "task-t-1-1207-101500";
 export const RUNTIME_NAME = "project-runtime-t-1-1207-101500";
 export const RUNTIME_ADDRESS = `http://${RUNTIME_NAME}.tenbox.svc.cluster.local:7700`;
 export const RUNTIME_SIDECAR = `http://${RUNTIME_NAME}.tenbox.svc.cluster.local:7701`;
+
+interface FakeNextStep {
+  step: string | null;
+  run: string | null;
+}
 
 interface FakeRuntime {
   phase: string;

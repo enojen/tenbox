@@ -174,3 +174,20 @@ test("without an id it is a usage error", async () => {
   expect(done.exitCode).toBe(USAGE_EXIT);
   expect(done.json).toMatchObject({ code: "usage" });
 });
+
+test("it starts no run for a task that runs on the cluster", async () => {
+  await addFullCheck();
+  const sha = await head();
+  project.tenport.setFoldedTask(
+    foldedTaskOf({ step: "check", sha, state: { runs_on: "cluster" } }),
+  );
+
+  const done = await run(["done", "T-1"]);
+
+  expect(done.exitCode).toBe(0);
+  expect(done.json).toMatchObject({ ok: true, task: "T-1", step: "check" });
+  expect(done.json).not.toHaveProperty("run");
+  const posted = project.tenport.requests().filter((r) => r.path === "/runs");
+  expect(posted).toEqual([]);
+  expect(fullChecks()).toEqual([]);
+});
