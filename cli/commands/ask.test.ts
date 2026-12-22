@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import path from "node:path";
+import { processes } from "../infra/processes.ts";
 import { tenbox } from "../test/cli.ts";
 import { writeTaskEvent } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
@@ -9,6 +10,9 @@ const USAGE_EXIT = 2;
 const FAILURE_EXIT = 1;
 const CARD_WAIT_MS = 10;
 const MIN_PAUSED_MS = 900;
+const MAX_EXIT_MS = 2000;
+const PROCESS_TIMEOUT_MS = 8000;
+const CLI_MAIN = path.join(import.meta.dir, "..", "main.ts");
 
 let project: TempProject;
 let taskWorktree: string;
@@ -57,6 +61,27 @@ test("ask opens a card and prints the answer once a card.answered for its card a
   const events = project.tenport.storedEvents;
   const opened = events.find((event) => event.type === "card.opened");
   expect(opened).toMatchObject({ question: "Which one?", options: ["a", "b"] });
+});
+
+test("the ask process exits after the answer while Tenport keeps the stream open", async () => {
+  const asking = processes.run(
+    [process.execPath, CLI_MAIN, "ask", "T-1", "--question", "Which one?"],
+    { cwd: taskWorktree, timeoutMs: PROCESS_TIMEOUT_MS },
+  );
+  const card = await waitForOpenedCard();
+  writeTaskEvent(project.tenport, {
+    id: "019a0000-0000-7000-8000-00000000eeee",
+    type: "card.answered",
+    card,
+    answer: "a",
+  });
+  const answered = Date.now();
+
+  const ask = await asking;
+
+  expect(Date.now() - answered).toBeLessThan(MAX_EXIT_MS);
+  expect(ask.exitCode).toBe(0);
+  expect(JSON.parse(ask.stdout)).toEqual({ ok: true, task: "T-1", card, answer: "a" });
 });
 
 test("ask with a short timeout writes card.expired, no note, and fails with card-unanswered", async () => {
