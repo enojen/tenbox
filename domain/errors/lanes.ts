@@ -7,21 +7,6 @@ export function notInLaneDirError(dir: string): TenboxError {
   );
 }
 
-export function noProjectError(name: string): TenboxError {
-  return new TenboxError(
-    `the organization of the lane has no project named ${name} in Tenport`,
-    "no-project",
-  );
-}
-
-export function noPhaseError(lane: string, phase: number): TenboxError {
-  return new TenboxError(`the lane ${lane} has no phase ${phase}`, "no-phase");
-}
-
-export function phaseFinishedError(lane: string, phase: number): TenboxError {
-  return new TenboxError(`phase ${phase} of the lane ${lane} is finished`, "phase-finished");
-}
-
 export interface LaneClosure {
   lane: string;
   reason: string;
