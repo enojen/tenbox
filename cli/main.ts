@@ -48,7 +48,7 @@ import {
   showLaneText,
   startLane,
 } from "./commands/lane.ts";
-import { startNextStep } from "./commands/next.ts";
+import { nextStepOfTask } from "./commands/next.ts";
 import { finishPhase, planPhase, skipPhase, startPhase } from "./commands/phase.ts";
 import { openPullRequest } from "./commands/pr.ts";
 import { recordProof } from "./commands/proof.ts";
@@ -372,7 +372,7 @@ const COMMANDS: Record<CommandName, Command> = {
   next: {
     usage: NEXT_USAGE,
     options: {},
-    run: (positionals) => startNextStep(idArg(positionals, NEXT_USAGE)),
+    run: (positionals) => nextStepOfTask(idArg(positionals, NEXT_USAGE)),
   },
   status: {
     usage: STATUS_USAGE,

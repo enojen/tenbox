@@ -100,14 +100,12 @@ type Task = z.infer<typeof TaskSchema>;
 
 const RunSchema = z.looseObject({ name: z.string() });
 
-const RunStateSchema = z.looseObject({
-  phase: z.string(),
-  address: z.string().nullish(),
-  sidecar: z.string().nullish(),
-  reason: z.string().nullish(),
+const StartedStepSchema = z.looseObject({
+  step: z.string().nullable(),
+  run: z.string().nullable(),
 });
 
-export type RunState = z.infer<typeof RunStateSchema>;
+type StartedStep = z.infer<typeof StartedStepSchema>;
 
 interface NewLaneTask extends EventLane {
   phase: number;
@@ -165,7 +163,7 @@ export const tenport = {
   sendEvents,
   isEventRefusal,
   startRun,
-  getRun,
+  startNextStep,
   removeRun,
   openPullRequest,
   findPullRequest,
@@ -273,8 +271,10 @@ async function startRun(run: NewRun): Promise<string> {
   return started.name;
 }
 
-async function getRun(name: string): Promise<RunState> {
-  return await api().get(`runs/${encodeURIComponent(name)}`, RunStateSchema);
+async function startNextStep(task: EventTask): Promise<StartedStep> {
+  const query = new URLSearchParams({ project: task.project });
+  const path = `tasks/${encodeURIComponent(task.task)}/next?${query}`;
+  return await api().post(path, undefined, StartedStepSchema);
 }
 
 async function removeRun(name: string): Promise<void> {

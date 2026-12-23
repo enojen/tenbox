@@ -158,7 +158,13 @@ export interface NextResult {
   task: string;
   step: NextStep;
   agent: SessionStartInfo;
-  run?: string;
+}
+
+export interface ClusterNextResult {
+  ok: true;
+  task: string;
+  step: string | null;
+  run: string | null;
 }
 
 export interface RuntimeRemovedResult {
@@ -189,7 +195,6 @@ export interface AnswerResult {
   task: string;
   card: string;
   agent: SessionStartInfo;
-  run?: string;
 }
 
 export interface TryShowResult {

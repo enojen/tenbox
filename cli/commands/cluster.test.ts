@@ -8,14 +8,12 @@ import {
   type FoldedTaskChange,
   foldedTaskOf,
   RUN_NAME,
-  RUNTIME_NAME,
   TASK_TITLE,
   TENPORT_TOKEN,
 } from "../test/tenport.ts";
 
 const FULL_MANIFEST =
   'project: demo\nchecks:\n  fast:\n    unit: "true"\n  full:\n    e2e: "true"\n';
-const FAST_MANIFEST = 'project: demo\nchecks:\n  unit: "true"\n';
 const AUTHOR = { name: "tenbox-test", email: "tenbox-test@example.com" };
 const WORKER_AGENT_RUN = {
   project: "k7f3qa",
@@ -47,9 +45,6 @@ function onCluster(change: FoldedTaskChange = {}): void {
     foldedTaskOf({ ...change, state: { runs_on: "cluster", ...change.state } }),
   );
 }
-
-const SCENARIOS = { try_record: { scenarios: ["GET / answers 200"] } };
-const stateQueries = () => tenport.requests().filter((r) => r.path === "/tasks/T-1/state");
 
 async function startOnCluster(): Promise<void> {
   const started = await run(["start", "T-1", "--cluster"]);
@@ -98,140 +93,42 @@ test("start without --cluster writes task.started without runs_on", async () => 
   expect(runPosts()).toEqual([]);
 });
 
-test("next on a cluster task with no gate posts a worker agent run", async () => {
-  await setup(FULL_MANIFEST);
-  await startOnCluster();
-  onCluster();
-
-  const next = await run(["next", "T-1"]);
-
-  const [asked] = stateQueries();
-  expect(Object.fromEntries(new URLSearchParams(asked?.query))).toEqual({
-    project: "k7f3qa",
-    full_checks: "true",
-  });
-  expect(next.json).toEqual({
-    ok: true,
-    task: "T-1",
-    step: "worker",
-    agent: { session: "tenbox-T-1", state: "skipped" },
-    run: RUN_NAME,
-  });
-  expect(runPosts().map((r) => r.body)).toEqual([WORKER_AGENT_RUN]);
-});
-
-test("next posts a check run with the sha of the gate and build_image false without scenarios", async () => {
+test("next on a cluster task posts to the next endpoint of Tenport with the project and prints its answer", async () => {
   await setup(FULL_MANIFEST);
   await startOnCluster();
   onCluster({ step: "check", sha: SHA });
+  tenport.nextStep.step = "check";
+  tenport.nextStep.run = RUN_NAME;
 
   const next = await run(["next", "T-1"]);
 
-  expect(next.json).toMatchObject({ step: "check", run: RUN_NAME });
-  expect(runPosts().map((r) => r.body)).toEqual([
-    {
-      project: "k7f3qa",
-      task: "T-1",
-      kind: "check-run",
-      sha: SHA,
-      build_image: false,
-      author: AUTHOR,
-    },
-  ]);
+  expect(next.exitCode).toBe(0);
+  expect(next.json).toEqual({ ok: true, task: "T-1", step: "check", run: RUN_NAME });
+  const posted = tenport.requests().filter((r) => r.path === "/tasks/T-1/next");
+  expect(posted.map((r) => `${r.method} ${r.query}`)).toEqual(["POST ?project=k7f3qa"]);
+  expect(runPosts()).toEqual([]);
 });
 
-test("next posts a check run with build_image true when the last try.written has scenarios", async () => {
-  await setup(FULL_MANIFEST);
-  await startOnCluster();
-  onCluster({ step: "check", sha: SHA, state: SCENARIOS });
-
-  await run(["next", "T-1"]);
-
-  expect(runPosts().map((r) => r.body)).toEqual([
-    {
-      project: "k7f3qa",
-      task: "T-1",
-      kind: "check-run",
-      sha: SHA,
-      build_image: true,
-      author: AUTHOR,
-    },
-  ]);
-});
-
-test("next with no full check posts a worker agent run for the step pr-worker", async () => {
-  await setup(FAST_MANIFEST);
-  await startOnCluster();
-  onCluster({ step: "pr-worker", sha: SHA });
-
-  const next = await run(["next", "T-1"]);
-
-  expect(next.json).toMatchObject({ step: "pr-worker", run: RUN_NAME });
-  expect(runPosts().map((r) => r.body)).toEqual([WORKER_AGENT_RUN]);
-});
-
-test("next at the step try starts a project runtime, waits until it is ready, then starts a try agent and writes no note", async () => {
-  await setup(FULL_MANIFEST);
-  await startOnCluster();
-  onCluster({ step: "try", sha: SHA, state: SCENARIOS });
-
-  const next = await run(["next", "T-1"]);
-
-  expect(next.json).toMatchObject({ ok: true, step: "try", run: RUN_NAME });
-  expect(runPosts().map((r) => r.body)).toEqual([
-    { project: "k7f3qa", task: "T-1", kind: "project-runtime", sha: SHA },
-    {
-      project: "k7f3qa",
-      task: "T-1",
-      kind: "try-agent",
-      sha: SHA,
-      runtime: RUNTIME_NAME,
-      prompt: "Try the running project of task T-1. Run `tenbox try show T-1` first.",
-    },
-  ]);
-  const paths = tenport.requests().map((r) => `${r.method} ${r.path}`);
-  expect(paths.indexOf(`GET /runs/${RUNTIME_NAME}`)).toBeGreaterThan(-1);
-  expect(tenport.storedEvents.slice(1)).toEqual([]);
-});
-
-test("next at the step try writes runtime.failed, removes the runtime and starts the worker when the runtime run failed", async () => {
-  await setup(FULL_MANIFEST);
-  await startOnCluster();
-  tenport.runtime.phase = "Failed";
-  tenport.runtime.address = null;
-  tenport.runtime.reason = "ImagePullBackOff";
-  const failed = (events: Record<string, unknown>[]) =>
-    events.some((event) => event.type === "runtime.failed");
-  tenport.setFoldedTask((events) =>
-    foldedTaskOf({
-      step: failed(events) ? "worker" : "try",
-      sha: SHA,
-      state: { runs_on: "cluster", ...SCENARIOS },
-    }),
-  );
-
-  const next = await run(["next", "T-1"]);
-
-  expect(next.json).toMatchObject({ ok: true, step: "worker", run: RUN_NAME });
-  expect(tenport.storedEvents.slice(1)).toMatchObject([
-    { type: "runtime.failed", sha: SHA, reason: expect.stringContaining("ImagePullBackOff") },
-  ]);
-  const requests = tenport.requests().map((r) => `${r.method} ${r.path}`);
-  expect(requests).toContain(`DELETE /runs/${RUNTIME_NAME}`);
-  expect(runPosts().map((r) => r.body)).toMatchObject([
-    { kind: "project-runtime" },
-    { kind: "worker-agent" },
-  ]);
-});
-
-test("next at the step none posts no run", async () => {
+test("next on a cluster task prints null step and run when Tenport starts nothing", async () => {
   await setup(FULL_MANIFEST);
   await startOnCluster();
   onCluster({ step: "none" });
 
   const next = await run(["next", "T-1"]);
 
-  expect(next.json).toMatchObject({ step: "none" });
+  expect(next.json).toEqual({ ok: true, task: "T-1", step: null, run: null });
+  expect(runPosts()).toEqual([]);
+});
+
+test("next on a cluster task fails with the error of Tenport when a Job of the task still runs", async () => {
+  await setup(FULL_MANIFEST);
+  await startOnCluster();
+  onCluster({ step: "worker" });
+  tenport.busyTasks.push("T-1");
+
+  const next = await run(["next", "T-1"]);
+
+  expect(next.json).toMatchObject({ ok: false });
   expect(runPosts()).toEqual([]);
 });
 
@@ -256,14 +153,10 @@ test("the fake Tenport refuses a check run without sha", async () => {
 
 const CARD = "019a0000-0000-7000-8000-00000000ca7d";
 
-function openCard(): void {
-  onCluster({ card: { card: CARD, question: "Which one?", options: [] } });
-}
-
-test("answer of a cluster task with no worktree writes card.answered and posts one worker agent run", async () => {
+test("answer of a cluster task at the step check starts no run", async () => {
   await setup(FULL_MANIFEST);
   await startOnCluster();
-  openCard();
+  onCluster({ step: "check", sha: SHA, card: { card: CARD, question: "Which one?", options: [] } });
 
   const answer = await run(["answer", "T-1", "--text", "b"]);
 
@@ -273,30 +166,10 @@ test("answer of a cluster task with no worktree writes card.answered and posts o
     task: "T-1",
     card: CARD,
     agent: { session: "tenbox-T-1", state: "skipped" },
-    run: RUN_NAME,
   });
   expect(tenport.events()).toMatchObject([{ type: "card.answered", card: CARD, answer: "b" }]);
   expect(tenport.events()[0]).not.toHaveProperty("head");
-  expect(runPosts().map((r) => r.body)).toEqual([WORKER_AGENT_RUN]);
-});
-
-test("answer of a cluster task posts no run when a worker agent run is open", async () => {
-  await setup(FULL_MANIFEST);
-  await startOnCluster();
-  openCard();
-  tenport.busyTasks.push("T-1");
-
-  const answer = await run(["answer", "T-1", "--text", "b"]);
-
-  expect(answer.exitCode).toBe(0);
-  expect(answer.json).toEqual({
-    ok: true,
-    task: "T-1",
-    card: CARD,
-    agent: { session: "tenbox-T-1", state: "exists" },
-  });
-  const logged = tenport.storedEvents;
-  expect(logged.some((event) => event.type === "card.answered")).toBe(true);
+  expect(runPosts()).toEqual([]);
 });
 
 test("answer of a cluster task with no open card is no-card and posts no run", async () => {
