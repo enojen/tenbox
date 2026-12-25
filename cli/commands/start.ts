@@ -1,13 +1,17 @@
 import { TenboxError } from "../../domain/errors/index.ts";
 import { taskInProgressError } from "../../domain/errors/tasks.ts";
-import { runsOnCluster, type TaskState, taskStarted } from "../../domain/events.ts";
+import {
+  assertNotWaiting,
+  runsOnCluster,
+  type TaskState,
+  taskStarted,
+} from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
 import { hasFullChecks, type Manifest } from "../../domain/manifests.ts";
 import { PLUGIN_AGENT, sessionName, WORKER_PROMPT_COMMAND } from "../../domain/sessions.ts";
 import { taskDir } from "../../domain/taskDirs.ts";
 import { taskBranch, taskWorktreeDir } from "../../domain/worktrees.ts";
 import { events } from "../application/events.ts";
-import { lanes } from "../application/lanes.ts";
 import { manifests } from "../application/manifests.ts";
 import { projects } from "../application/projects.ts";
 import { sessions } from "../application/sessions.ts";
@@ -36,11 +40,11 @@ export async function startTask(input: StartInput): Promise<StartResult> {
   const { tenboxHome } = env();
   const dir = taskDir(tenboxHome, projectId, id);
   const fullChecks = hasFullChecks(manifest);
-  const { state } = await tenport.getTaskState({ project: projectId, task: id, fullChecks });
+  const folded = await tenport.getTaskState({ project: projectId, task: id, fullChecks });
+  const { state } = folded;
   const startedBase = state.base ?? null;
   const alreadyStarted = startedBase !== null;
-  if (!alreadyStarted && !input.force)
-    await lanes.assertNotWaiting({ project: projectId, task: id });
+  if (!alreadyStarted && !input.force) assertNotWaiting(id, folded);
   const base = input.base ?? startedBase ?? manifest.base;
   await manifests.assertCommitted(project.mainDir, base);
   const taskWorktree = taskWorktreeDir(env().wtRoot, project.name, id);

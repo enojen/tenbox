@@ -105,6 +105,7 @@ export function foldedTaskOf(change: FoldedTaskChange = {}): FoldedTask {
     card: null,
     failed_full_check: null,
     try_failure: null,
+    waits_for: null,
     ...answer,
     state: { ...EMPTY_TASK_STATE, ...state },
   };

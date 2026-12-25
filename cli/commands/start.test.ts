@@ -493,63 +493,38 @@ test("an origin that cannot be reached is one stderr line and the start goes on"
   }
 });
 
-function putLaneOrder(waitedState: string): void {
-  const task = (id: string, after: { project: string; task: string }[], state: string) => ({
-    project: PROJECT_ID,
-    project_name: "demo",
-    task: id,
-    state,
-    progress: state === "started" ? "working" : state,
-    after,
-    title: null,
-    url: null,
-  });
-  project.tenport.lanes.lanes.push({
-    organization: "o-k3x9qa",
-    id: "thin-tenbox",
-    handoff: null,
-    projects: [],
-    goal: "g",
-    opened_at: "2026-12-08T09:00:00Z",
-    decisions: [],
-    phases: [
-      {
-        phase: 1,
-        name: "p",
-        done_when: "d",
-        state: "started",
-        evidence: null,
-        tasks: [
-          task("T-0", [], waitedState),
-          task("T-1", [{ project: PROJECT_ID, task: "T-0" }], "not_started"),
-        ],
-      },
-    ],
-  });
+const WAITS_FOR = { project: "m2n8xb", project_name: "demo", task: "T-0" };
+
+function putWaitsFor(): void {
+  project.tenport.setFoldedTask((stored) => ({
+    ...foldedStartOf(stored),
+    waits_for: WAITS_FOR,
+  }));
 }
 
-test("a task that waits for a task that is not closed is refused, and no worktree is made", async () => {
+test("a task that waits for a task that is not closed is refused, no worktree is made and no lane is read", async () => {
   await setup(ID_MANIFEST);
-  putLaneOrder("started");
+  putWaitsFor();
   await expect(startTask(input())).rejects.toMatchObject({
     code: "task-waiting",
     message: "task T-1 waits for demo/T-0, which is not closed",
   });
   const made = await files.isDir(taskWorktree);
+  const paths = project.tenport.requests().map((request) => request.path);
   expect(made).toBe(false);
   expect(project.tenport.storedEvents).toEqual([]);
+  expect(paths.filter((one) => one.startsWith("/lanes") || one === "/me")).toEqual([]);
 });
 
 test("--force starts a task that waits", async () => {
   await setup(ID_MANIFEST);
-  putLaneOrder("started");
+  putWaitsFor();
   const r = await startTask(input({ force: true }));
   expect(r).toMatchObject({ created: true, worktree: taskWorktree });
 });
 
-test("a task whose waited task is closed starts", async () => {
+test("a task that waits for nothing starts", async () => {
   await setup(ID_MANIFEST);
-  putLaneOrder("closed");
   const r = await startTask(input());
   expect(r).toMatchObject({ created: true });
 });
