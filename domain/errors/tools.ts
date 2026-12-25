@@ -32,7 +32,7 @@ export function unexpectedAnswerError(url: string): TenboxError {
 
 export function tenportBusyError(retryAfterSeconds: number): TenboxError {
   return new TenboxError(
-    `Tenport is busy: GitHub limits it; try again after ${retryAfterSeconds} seconds`,
+    `Tenport is busy; try again after ${retryAfterSeconds} seconds`,
     "tenport-busy",
   );
 }
