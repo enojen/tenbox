@@ -1,11 +1,4 @@
-import {
-  laneId,
-  newEventId,
-  type ProjectId,
-  projectId,
-  type TaskId,
-  taskId,
-} from "../../domain/ids.ts";
+import { newEventId, projectId, type TaskId, taskId } from "../../domain/ids.ts";
 import {
   type AddedTask,
   assertLaneOpen,

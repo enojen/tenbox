@@ -911,8 +911,6 @@ const WaitedTaskSchema = z.object({
   task: z.string(),
 });
 
-export type WaitedTask = z.infer<typeof WaitedTaskSchema>;
-
 export const FoldedTaskSchema = z.looseObject({
   step: z.string(),
   sha: z.string().nullable(),

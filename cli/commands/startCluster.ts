@@ -22,7 +22,8 @@ export async function startClusterTask(input: ClusterStartInput): Promise<Cluste
   const projectId = await manifests.ensureId(project.mainDir);
   if (!input.force) {
     const fullChecks = hasFullChecks(manifest);
-    assertNotWaiting(id, await tenport.getTaskState({ project: projectId, task: id, fullChecks }));
+    const folded = await tenport.getTaskState({ project: projectId, task: id, fullChecks });
+    assertNotWaiting(id, folded);
   }
   const base = input.base ?? manifest.base;
   await manifests.assertCommitted(project.mainDir, base);
