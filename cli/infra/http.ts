@@ -25,9 +25,12 @@ export const HTTP_STATUS = {
   noContent: 204,
   badRequest: 400,
   conflict: 409,
+  tooManyRequests: 429,
   badGateway: 502,
   serviceUnavailable: 503,
 } as const;
+
+const BUSY_STATUSES: number[] = [HTTP_STATUS.tooManyRequests, HTTP_STATUS.serviceUnavailable];
 
 type Wait = (ms: number) => Promise<void>;
 
@@ -208,7 +211,7 @@ function requestError(server: HttpServer, error: unknown): unknown {
 }
 
 function busyRetryAfterSeconds(error: unknown): number | null {
-  if (!isHTTPError(error) || error.response.status !== HTTP_STATUS.serviceUnavailable) return null;
+  if (!isHTTPError(error) || !BUSY_STATUSES.includes(error.response.status)) return null;
   const retryAfter = error.response.headers.get("retry-after");
   if (retryAfter === null || !strings.isWholeNumber(retryAfter)) return null;
   return Number(retryAfter);

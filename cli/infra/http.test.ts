@@ -5,13 +5,22 @@ import { failedStatus, http, httpFailureMessage } from "./http.ts";
 
 const HTTP_SERVER_ERROR = 500;
 const HTTP_SERVICE_UNAVAILABLE = 503;
+const HTTP_TOO_MANY_REQUESTS = 429;
 
 const busyAnswers: string[] = [];
+const overLimitAnswers: string[] = [];
 
 function busy(retryAfter: string): Response {
   return Response.json(
     { status: HTTP_SERVICE_UNAVAILABLE, code: "github-rate-limited" },
     { status: HTTP_SERVICE_UNAVAILABLE, headers: { "Retry-After": retryAfter } },
+  );
+}
+
+function overLimit(retryAfter: string): Response {
+  return Response.json(
+    { status: HTTP_TOO_MANY_REQUESTS, code: "too-many-requests" },
+    { status: HTTP_TOO_MANY_REQUESTS, headers: { "Retry-After": retryAfter } },
   );
 }
 
@@ -31,6 +40,10 @@ const server = Bun.serve({
     if (route === "/busy") {
       const retryAfter = busyAnswers.shift();
       return retryAfter === undefined ? Response.json({ answer: 42 }) : busy(retryAfter);
+    }
+    if (route === "/over-limit") {
+      const retryAfter = overLimitAnswers.shift();
+      return retryAfter === undefined ? Response.json({ answer: 42 }) : overLimit(retryAfter);
     }
     return Response.json({ other: true });
   },
@@ -98,7 +111,7 @@ describe("http", () => {
   });
 });
 
-describe("http on a 503 with Retry-After", () => {
+describe("http on a 503 or a 429 with Retry-After", () => {
   const waits: number[] = [];
   const waiting = http.client({ url, token: "t" }, async (ms) => {
     waits.push(ms);
@@ -107,6 +120,7 @@ describe("http on a 503 with Retry-After", () => {
   afterEach(() => {
     waits.length = 0;
     busyAnswers.length = 0;
+    overLimitAnswers.length = 0;
   });
 
   test("waits the Retry-After seconds and asks again", async () => {
@@ -115,11 +129,17 @@ describe("http on a 503 with Retry-After", () => {
     expect([answer, waits]).toEqual([{ answer: 42 }, [2000]]);
   });
 
+  test("a 429 waits the Retry-After seconds and asks again", async () => {
+    overLimitAnswers.push("1");
+    const answer = await waiting.get("over-limit", AnswerSchema);
+    expect([answer, waits]).toEqual([{ answer: 42 }, [1000]]);
+  });
+
   test("a Retry-After over 300 seconds stops at once with tenport-busy", async () => {
     busyAnswers.push("600");
     await expect(waiting.get("busy", AnswerSchema)).rejects.toMatchObject({
       code: "tenport-busy",
-      message: "Tenport is busy: GitHub limits it; try again after 600 seconds",
+      message: "Tenport is busy; try again after 600 seconds",
     });
     expect(waits).toEqual([]);
   });
@@ -128,7 +148,7 @@ describe("http on a 503 with Retry-After", () => {
     busyAnswers.push("1", "1", "1", "5");
     await expect(waiting.get("busy", AnswerSchema)).rejects.toMatchObject({
       code: "tenport-busy",
-      message: "Tenport is busy: GitHub limits it; try again after 5 seconds",
+      message: "Tenport is busy; try again after 5 seconds",
     });
     expect(waits).toEqual([1000, 1000, 1000]);
   });

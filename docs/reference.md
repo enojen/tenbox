@@ -102,12 +102,12 @@ it has no rerun.
 | `TENPORT_TOKEN` | The `tbx_` token of your Tenport login, sent as `Authorization: Bearer` |
 
 **Tenport busy.** Every Tenport request (the events, the tasks, the agents, the reports, the PRs) is sent once,
-except when Tenport answers 503 with a `Retry-After` of whole seconds, as when GitHub limits
-Tenport. Then, when `Retry-After` is 300 seconds or less, Tenbox waits that long and sends the
+except when Tenport answers 503 or 429 with a `Retry-After` of whole seconds, as when GitHub
+limits Tenport or when the user sends more requests than Tenport allows. Then, when `Retry-After` is 300 seconds or less, Tenbox waits that long and sends the
 request again, at most three times more. When `Retry-After` is longer, or the third try more
-gets the same answer, the request fails with `tenport-busy`: `Tenport is busy: GitHub limits
-it; try again after N seconds`, N from the last `Retry-After`. A command fails with it (exit 1).
-A 503 without such a header, and any other failed answer, fails at once (`http`).
+gets the same answer, the request fails with `tenport-busy`: `Tenport is busy; try
+again after N seconds`, N from the last `Retry-After`. A command fails with it (exit 1).
+A 503 or a 429 without such a header, and any other failed answer, fails at once (`http`).
 
 ## The plugin
 
