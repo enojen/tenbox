@@ -33,8 +33,8 @@ Output: { ok, task, project, worktree, branch, base, created, setup, agent }
 Example:
   tenbox start TEN-301
 
-Before it makes the worktree, start reads the lanes of your organizations (GET /lanes): a task
-whose lane order says it waits for a task that is not closed stops with task-waiting
+Before it makes the worktree, start reads the task state (GET /tasks/{task}/state): a task
+whose waits_for names a task that is not closed stops with task-waiting
 ("task <id> waits for <project>/<task>, which is not closed") and no worktree. This holds with
 --cluster too. A task that is not in a lane, or one that started already, is not checked.`,
 

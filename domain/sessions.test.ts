@@ -58,6 +58,7 @@ const folded = (change: FoldedChange = {}): FoldedTask => {
     card: null,
     failed_full_check: null,
     try_failure: null,
+    waits_for: null,
     ...answer,
     state: { ...empty, ...state },
   };

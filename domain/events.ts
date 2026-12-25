@@ -6,6 +6,7 @@ import {
   type CheckTier,
   type JudgedCheck,
 } from "./checks.ts";
+import { taskWaitingError } from "./errors/tasks.ts";
 import { isProjectId, isSafeName, type ProjectId, projectId, type TaskId, taskId } from "./ids.ts";
 import { limitAnswer, limitItems, truncatedField } from "./tries.ts";
 import type { WorktreeHead } from "./worktrees.ts";
@@ -904,6 +905,12 @@ const TaskStateSchema = z.looseObject({
 
 export type TaskState = z.infer<typeof TaskStateSchema>;
 
+const WaitedTaskSchema = z.object({
+  project: z.string(),
+  project_name: z.string(),
+  task: z.string(),
+});
+
 export const FoldedTaskSchema = z.looseObject({
   step: z.string(),
   sha: z.string().nullable(),
@@ -912,6 +919,7 @@ export const FoldedTaskSchema = z.looseObject({
   card: CardSchema.nullable(),
   failed_full_check: LastCheckSchema.nullable(),
   try_failure: TryFailureSchema.nullable().default(null),
+  waits_for: WaitedTaskSchema.nullable().default(null),
   state: TaskStateSchema,
 });
 
@@ -928,6 +936,12 @@ export const GateRefusalSchema = z.looseObject({
   code: z.string(),
   missing: z.array(z.string()).nullable().exactOptional(),
 });
+
+export function assertNotWaiting(task: TaskId, folded: FoldedTask): void {
+  const { waits_for: waited } = folded;
+  if (waited === null) return;
+  throw taskWaitingError(task, `${waited.project_name}/${waited.task}`);
+}
 
 export function runsOnCluster(state: TaskState): boolean {
   return state.runs_on === RUNS_ON.cluster;

@@ -1,8 +1,8 @@
-import { RUNS_ON, taskStarted } from "../../domain/events.ts";
+import { assertNotWaiting, RUNS_ON, taskStarted } from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
+import { hasFullChecks } from "../../domain/manifests.ts";
 import { taskBranch } from "../../domain/worktrees.ts";
 import { events } from "../application/events.ts";
-import { lanes } from "../application/lanes.ts";
 import { manifests } from "../application/manifests.ts";
 import { projects } from "../application/projects.ts";
 import { runs } from "../application/runs.ts";
@@ -20,7 +20,11 @@ export async function startClusterTask(input: ClusterStartInput): Promise<Cluste
   const { id } = input;
   const { project, manifest } = await projects.get(env().cwd);
   const projectId = await manifests.ensureId(project.mainDir);
-  if (!input.force) await lanes.assertNotWaiting({ project: projectId, task: id });
+  if (!input.force) {
+    const fullChecks = hasFullChecks(manifest);
+    const folded = await tenport.getTaskState({ project: projectId, task: id, fullChecks });
+    assertNotWaiting(id, folded);
+  }
   const base = input.base ?? manifest.base;
   await manifests.assertCommitted(project.mainDir, base);
   const branch = taskBranch(manifest.names, id);

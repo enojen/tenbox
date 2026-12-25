@@ -83,6 +83,19 @@ test("start --cluster writes task.started with the title and url of the task", a
   ]);
 });
 
+test("start --cluster of a waiting task is refused with task-waiting and reads no lane", async () => {
+  await setup(FULL_MANIFEST);
+  onCluster({ waits_for: { project: "m2n8xb", project_name: "demo", task: "T-0" } });
+  const started = await run(["start", "T-1", "--cluster"]);
+  const paths = tenport.requests().map((request) => request.path);
+
+  expect(started.exitCode).toBe(1);
+  expect(started.json).toMatchObject({ ok: false, code: "task-waiting" });
+  expect(paths.filter((one) => one.startsWith("/lanes") || one === "/me")).toEqual([]);
+  expect(runPosts()).toHaveLength(0);
+  expect(tenport.events()).toEqual([]);
+});
+
 test("start without --cluster writes task.started without runs_on", async () => {
   await setup(FULL_MANIFEST);
   const started = await run(["start", "T-1", "--no-claude", "--no-setup"]);

@@ -306,28 +306,6 @@ export type LaneTask = z.infer<typeof LaneTaskSchema>;
 
 export type Phase = z.infer<typeof PhaseSchema>;
 
-export interface TaskRef {
-  project: ProjectId;
-  task: TaskId;
-}
-
-export interface WaitedTask {
-  projectName: string;
-  task: string;
-}
-
-export function findWaitedTask(lane: Lane, ref: TaskRef): WaitedTask | null {
-  const tasks = lane.phases.flatMap((phase) => phase.tasks);
-  const waiting = tasks.find((one) => one.project === ref.project && one.task === ref.task);
-  if (waiting === undefined) return null;
-  const open = waiting.after.flatMap((after) => {
-    const found = tasks.find((one) => one.project === after.project && one.task === after.task);
-    return found === undefined || found.state === LANE_TASK_STATE.closed ? [] : [found];
-  });
-  const first = open[0];
-  return first === undefined ? null : { projectName: first.project_name, task: first.task };
-}
-
 const StoredLaneEventSchema = z.looseObject({ position: z.number(), type: z.string() });
 
 export const StoredLaneEventsSchema = z.array(StoredLaneEventSchema);

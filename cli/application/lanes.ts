@@ -1,12 +1,4 @@
-import { taskWaitingError } from "../../domain/errors/tasks.ts";
-import {
-  laneId,
-  newEventId,
-  type ProjectId,
-  projectId,
-  type TaskId,
-  taskId,
-} from "../../domain/ids.ts";
+import { newEventId, projectId, type TaskId, taskId } from "../../domain/ids.ts";
 import {
   type AddedTask,
   assertLaneOpen,
@@ -16,7 +8,6 @@ import {
   type EventPhase,
   endedSessionHandoff,
   type FinishedPhase,
-  findWaitedTask,
   handoffWritten,
   LANE_CLONE_STATE,
   type Lane,
@@ -39,7 +30,6 @@ import {
   phaseStarted,
   type SkippedPhase,
   type TaskOrder,
-  type WaitedTask,
   type WrittenHandoff,
 } from "../../domain/lanes.ts";
 import { env } from "../infra/env.ts";
@@ -61,7 +51,6 @@ export const lanes = {
   newTask,
   addTask,
   orderTask,
-  assertNotWaiting,
   writeHandoff,
   writeEndedSessionHandoff,
   writeDecision,
@@ -185,33 +174,6 @@ async function orderTask(plan: TaskOrderPlan): Promise<TaskOrder> {
   const project = projectId(ordered.project);
   const on_project = projectId(ordered.on_project);
   return { organization, lane, project, task, on_project, on_task: onTask };
-}
-
-interface WaitingCheck {
-  project: ProjectId;
-  task: TaskId;
-}
-
-async function assertNotWaiting(check: WaitingCheck): Promise<void> {
-  const me = await tenport.getMe();
-  const waited = await Promise.all(
-    me.organizations.map((organization) => findWaitedInOrganization(check, organization.id)),
-  );
-  const first = waited.find((one) => one !== null);
-  if (first === undefined || first === null) return;
-  throw taskWaitingError(check.task, `${first.projectName}/${first.task}`);
-}
-
-async function findWaitedInOrganization(
-  check: WaitingCheck,
-  organization: string,
-): Promise<WaitedTask | null> {
-  const summaries = await tenport.listLanes(organization);
-  const found = await Promise.all(
-    summaries.map((summary) => tenport.getLane({ organization, lane: laneId(summary.lane) })),
-  );
-  const waited = found.map((lane) => findWaitedTask(lane, check));
-  return waited.find((one) => one !== null) ?? null;
 }
 
 async function writeHandoff(written: WrittenHandoff): Promise<void> {
