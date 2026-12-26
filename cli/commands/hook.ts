@@ -27,6 +27,7 @@ import {
   type TaskTextState,
 } from "../../domain/sessions.ts";
 import { taskDirLink } from "../../domain/taskDirs.ts";
+import { namedTaskWorktree } from "../../domain/worktrees.ts";
 import { events } from "../application/events.ts";
 import { lanes } from "../application/lanes.ts";
 import { projects } from "../application/projects.ts";
@@ -104,7 +105,7 @@ async function laneSessionEnd(lane: EventLane): Promise<NoHookOutput> {
 export async function runSubagentStopHook(text: string): Promise<NoHookOutput> {
   const input = readSubagentStopInput(text);
   if (input.agent_type !== PLUGIN_AGENT.reviewer) return {};
-  const taskWorktree = await findTaskWorktree(input.cwd);
+  const taskWorktree = await findReviewedWorktree(input);
   if (taskWorktree === null) return {};
   const task = await findEventTask(taskWorktree, taskId(path.basename(taskWorktree)));
   if (task === null) return {};
@@ -115,6 +116,20 @@ export async function runSubagentStopHook(text: string): Promise<NoHookOutput> {
   const body = reviewFinished({ ...task, message, ...withSha, ...withAgent });
   await events.save(body);
   return {};
+}
+
+async function findReviewedWorktree(input: SubagentStopInput): Promise<string | null> {
+  const named = await findNamedWorktree(input.agent_transcript_path);
+  return named ?? findTaskWorktree(input.cwd);
+}
+
+async function findNamedWorktree(transcript: string | undefined): Promise<string | null> {
+  if (transcript === undefined) return null;
+  const prompt = await claudeTranscripts.findPrompt(transcript);
+  const named = namedTaskWorktree(env().wtRoot, prompt ?? "");
+  if (named === null) return null;
+  const exists = await files.isDir(named);
+  return exists ? findTaskWorktree(named) : null;
 }
 
 async function findReviewerReport(input: SubagentStopInput): Promise<string> {

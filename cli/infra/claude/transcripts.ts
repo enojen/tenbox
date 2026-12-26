@@ -2,13 +2,18 @@ import { z } from "zod";
 import { jsons } from "../../../domain/utils.ts";
 import { files } from "../files.ts";
 
-export const claudeTranscripts = { findReport };
+export const claudeTranscripts = { findReport, findPrompt };
 
 const SUBAGENT_HANDBACK = "SubagentHandback";
 
 const AssistantLineSchema = z.looseObject({
   type: z.literal("assistant"),
   message: z.looseObject({ content: z.array(z.unknown()) }),
+});
+
+const PromptLineSchema = z.looseObject({
+  type: z.literal("user"),
+  message: z.looseObject({ content: z.string() }),
 });
 
 const TextBlockSchema = z.looseObject({ type: z.literal("text"), text: z.string() });
@@ -24,6 +29,13 @@ async function findReport(transcript: string): Promise<string | null> {
   if (text === null) return null;
   const blocks = text.split("\n").flatMap(assistantBlocks);
   return lastHandbackMessage(blocks) ?? lastText(blocks);
+}
+
+async function findPrompt(transcript: string): Promise<string | null> {
+  const text = await files.read(transcript);
+  if (text === null) return null;
+  const result = jsons.check(PromptLineSchema, text.split("\n", 1)[0] ?? "");
+  return result.ok ? result.value.message.content : null;
 }
 
 function assistantBlocks(line: string): unknown[] {
