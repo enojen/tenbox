@@ -23,7 +23,8 @@ Flags:
                   task that waits for a task that is not closed (task-waiting); only the user
                   uses it, never a worker or a lane session
   --cluster       start the task on the cluster: no worktree and no session here; writes task.started
-                  with runs_on cluster and asks Tenport for a worker agent run (POST /runs)
+                  with runs_on cluster and asks Tenport for a worker agent run (POST /runs);
+                  a task that is started already is task-in-progress: go on with tenbox next
 
 Output: { ok, task, project, worktree, branch, base, created, setup, agent }
   With --cluster: { ok, task, project, branch, base, run } (run is the name of the run).

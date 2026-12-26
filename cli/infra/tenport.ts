@@ -152,6 +152,7 @@ export interface TaskHead extends EventTask, WorktreeHead {
 
 const GATE_REFUSED = "gate-refused";
 const EVENT_REFUSED = "event-refused";
+const TASK_IN_PROGRESS = "task-in-progress";
 const ProblemCodeSchema = z.looseObject({ code: z.string() });
 
 interface LaneEventsPage {
@@ -162,6 +163,7 @@ interface LaneEventsPage {
 export const tenport = {
   sendEvents,
   isEventRefusal,
+  isTaskInProgress,
   startRun,
   startNextStep,
   removeRun,
@@ -192,9 +194,17 @@ async function sendEvents(events: unknown[]): Promise<void> {
 }
 
 function isEventRefusal(error: unknown): boolean {
+  return isConflictWithCode(error, EVENT_REFUSED);
+}
+
+function isTaskInProgress(error: unknown): boolean {
+  return isConflictWithCode(error, TASK_IN_PROGRESS);
+}
+
+function isConflictWithCode(error: unknown, code: string): boolean {
   if (failedStatus(error) !== HTTP_STATUS.conflict) return false;
   const problem = ProblemCodeSchema.safeParse(failedData(error));
-  return problem.success && problem.data.code === EVENT_REFUSED;
+  return problem.success && problem.data.code === code;
 }
 
 async function listTaskEvents(page: EventsPage): Promise<LoggedEvent[]> {

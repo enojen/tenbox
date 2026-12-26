@@ -8,6 +8,13 @@ export function taskInProgressError(id: string, branch: string): TenboxError {
   );
 }
 
+export function startedOnClusterError(id: string): TenboxError {
+  return new TenboxError(
+    `${id} is started already, so it cannot start again. When its worker stopped, run: tenbox next ${id}. When that starts nothing because the PR is open, correct the code in a new task: tenbox task new, then tenbox start <new task> --cluster --base <branch of ${id}>`,
+    "task-in-progress",
+  );
+}
+
 export function taskWaitingError(id: string, waitedTask: string): TenboxError {
   return new TenboxError(
     `task ${id} waits for ${waitedTask}, which is not closed`,
