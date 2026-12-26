@@ -24,6 +24,8 @@ const WORKER_AGENT_RUN = {
   class: "build",
   author: AUTHOR,
 };
+const HTTP_OK = 200;
+const HTTP_CONFLICT = 409;
 const SHA = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
 let project: TempProject;
@@ -94,6 +96,19 @@ test("start --cluster of a waiting task is refused with task-waiting and reads n
   expect(paths.filter((one) => one.startsWith("/lanes") || one === "/me")).toEqual([]);
   expect(runPosts()).toHaveLength(0);
   expect(tenport.events()).toEqual([]);
+});
+
+test("start --cluster of a started task is refused with task-in-progress and names tenbox next", async () => {
+  await setup(FULL_MANIFEST);
+  tenport.answerNext(HTTP_OK);
+  tenport.answerNext(HTTP_OK);
+  tenport.answerNext(HTTP_CONFLICT, { code: "task-in-progress", detail: "T-1 is in progress" });
+  const started = await run(["start", "T-1", "--cluster"]);
+
+  expect(started.exitCode).toBe(1);
+  expect(started.json).toMatchObject({ ok: false, code: "task-in-progress" });
+  expect(String(started.json.error)).toContain("run: tenbox next T-1");
+  expect(runPosts()).toEqual([]);
 });
 
 test("start without --cluster writes task.started without runs_on", async () => {

@@ -1,4 +1,10 @@
-import { assertNotWaiting, RUNS_ON, taskStarted } from "../../domain/events.ts";
+import { startedOnClusterError } from "../../domain/errors/tasks.ts";
+import {
+  assertNotWaiting,
+  RUNS_ON,
+  type TenportEventBody,
+  taskStarted,
+} from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
 import { hasFullChecks } from "../../domain/manifests.ts";
 import { taskBranch } from "../../domain/worktrees.ts";
@@ -38,7 +44,15 @@ export async function startClusterTask(input: ClusterStartInput): Promise<Cluste
     title,
     url,
   });
-  await events.save(body);
+  await saveStarted(id, body);
   const run = await runs.startWorkerAgent({ project: projectId, task: id, base });
   return { ok: true, task: id, project: project.name, branch, base, run };
+}
+
+async function saveStarted(id: TaskId, body: TenportEventBody): Promise<void> {
+  try {
+    await events.save(body);
+  } catch (e) {
+    throw tenport.isTaskInProgress(e) ? startedOnClusterError(id) : e;
+  }
 }

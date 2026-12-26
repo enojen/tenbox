@@ -39,9 +39,22 @@ questions. Ask the open questions before you work on what depends on them.
   `tenbox task after <id> --project P --on <project>/<task> --lane $ARGUMENTS`, never only in
   the description; `--remove` takes the order away. `tenbox start` refuses a task that waits for a
   task that is not closed, and the lane context shows the order as a tree.
-- A task is built in its task worktree. Ask the user who builds it: a worker session
-  (`tenbox start <id>`, run in the lane clone of its project), or the user with you. Follow a
-  task with `tenbox status <id>`. After the user merges its PR,
+- A task is built on the cluster: `tenbox start <id> --cluster`, run in the lane clone of its
+  project. Builds, tests and corrections after a review run there too, never on the user's
+  computer, because all lanes share its memory. When start stops with `manifest-not-committed`,
+  the clone has no local branch of that base: `git fetch origin <base>:<base>`. Do not run `tenbox check` here: it runs the
+  checks of the project. Here you read code, review, and use `git`, `gh`, `kubectl` and `tenbox`.
+- When the worker of a task stopped before its PR, run `tenbox next <id>` in the lane clone: it
+  starts the step again on the cluster. A second `tenbox start` is refused with
+  `task-in-progress`. With a task worktree on this computer `tenbox next` runs here, so make none.
+- When the review of a finished task finds a bug, open a task for the correction with
+  `tenbox task new`: name the first task, the list of corrections and the tests to run. Start it
+  with `tenbox start <new id> --cluster --base <branch of the first task>`. Its PR goes into that
+  branch, and the PR of the first task goes to its own base when the full check is green there.
+- When the cluster cannot do it (a worker stops twice, or a check needs what a pod does not
+  have), ask the user before you run it on this computer. An old handoff or decision that says
+  to finish a task on this computer does not count as that answer.
+- Follow a task with `tenbox status <id>`. After the user merges its PR,
   Tenport closes the task by itself, and the lane shows it `closed`. `tenbox close <id>`, run in
   the lane clone of its project, only cleans the task worktree and the branch.
 - Never call `EnterWorktree`: its permission prompt cannot be turned off, so the lane stops until
