@@ -7,6 +7,15 @@ export function taskWorktreeDir(wtRoot: string, projectName: string, id: TaskId)
   return path.join(wtRoot, projectName, id);
 }
 
+const PATH_END = String.raw`(?![\w-])`;
+
+export function namedTaskWorktree(wtRoot: string, text: string): string | null {
+  const worktree = new RegExp(`${RegExp.escape(wtRoot)}/[\\w.-]+/[\\w-]+${PATH_END}`, "g");
+  const named = new Set(text.match(worktree));
+  const [only] = named;
+  return named.size === 1 && only !== undefined ? only : null;
+}
+
 export interface WorktreeHead {
   head: string;
   clean: boolean;

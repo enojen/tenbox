@@ -44,6 +44,11 @@ questions. Ask the open questions before you work on what depends on them.
   task with `tenbox status <id>`. After the user merges its PR,
   Tenport closes the task by itself, and the lane shows it `closed`. `tenbox close <id>`, run in
   the lane clone of its project, only cleans the task worktree and the branch.
+- Never call `EnterWorktree`: its permission prompt cannot be turned off, so the lane stops until
+  the user is at the computer. Work in a task worktree with `git -C <task worktree>` or with `cd`
+  inside one Bash call. When you call the subagent `tenbox:reviewer`, write the task id and the full
+  path of its task worktree in the prompt, and the path of no other task worktree: the hook
+  records the review on that task.
 - When every task of the phase is closed and its "done when" holds, finish it with the
   evidence that shows it, such as the merged PRs: `tenbox phase finish $ARGUMENTS <phase>
   --evidence E`.

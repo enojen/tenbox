@@ -281,6 +281,45 @@ test("a reviewer transcript that cannot be read sends last_assistant_message", a
   ]);
 });
 
+const reviewStopFrom = async (cwd: string, prompt: string) => {
+  const asked = { type: "user", message: { role: "user", content: prompt } };
+  const report = await files.read(HANDBACK_ONLY);
+  const transcript = await writeTranscript("named.jsonl", `${JSON.stringify(asked)}\n${report}`);
+  const input = JSON.parse(reviewerStopInput({ agent: "a1", transcript }));
+  return JSON.stringify({ ...input, cwd });
+};
+
+test("a reviewer started outside the task worktree writes its review to the task worktree that its prompt names", async () => {
+  await setup();
+  const head = await git.run(["rev-parse", "HEAD"], taskWorktree);
+  const prompt = `Review task T-1. Its worktree is ${taskWorktree}.`;
+  const input = await reviewStopFrom(project.mainDir, prompt);
+  await runSubagentStopHook(input);
+  const reviews = await sentReviews();
+  expect(reviews).toMatchObject([{ task: "T-1", sha: head, agent: "a1" }]);
+});
+
+test("a reviewer started in the worktree of another task writes its review to the task its prompt names", async () => {
+  await setup();
+  await tenbox(["start", "T-2", "--no-claude", "--no-setup"], project.mainDir);
+  const other = path.join(project.wtRoot, "demo", "T-2");
+  const input = await reviewStopFrom(other, `Review T-1 in ${taskWorktree}`);
+  await runSubagentStopHook(input);
+  const reviews = await sentReviews();
+  expect(reviews).toMatchObject([{ task: "T-1" }]);
+});
+
+test("a reviewer prompt that names two task worktrees, or none that exists, keeps the task of the cwd", async () => {
+  await setup();
+  const missing = path.join(project.wtRoot, "demo", "T-9");
+  const namesTwo = await reviewStopFrom(taskWorktree, `${taskWorktree} and ${missing}`);
+  await runSubagentStopHook(namesTwo);
+  const namesMissing = await reviewStopFrom(taskWorktree, `Review ${missing}`);
+  await runSubagentStopHook(namesMissing);
+  const reviews = await sentReviews();
+  expect(reviews).toMatchObject([{ task: "T-1" }, { task: "T-1" }]);
+});
+
 const bashInput = (cwd: string, command: string) =>
   JSON.stringify({
     session_id: "s-1",
