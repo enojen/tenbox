@@ -172,7 +172,6 @@ export const tenport = {
   isTaskInProgress,
   startRun,
   startNextStep,
-  removeRun,
   openPullRequest,
   findPullRequest,
   getTask,
@@ -307,10 +306,6 @@ async function startNextStep(task: EventTask): Promise<StartedStep> {
   const query = new URLSearchParams({ project: task.project });
   const path = `tasks/${encodeURIComponent(task.task)}/next?${query}`;
   return await api().post(path, undefined, StartedStepSchema);
-}
-
-async function removeRun(name: string): Promise<void> {
-  await api().delete(`runs/${encodeURIComponent(name)}`);
 }
 
 async function getTask(task: EventTask): Promise<Task> {

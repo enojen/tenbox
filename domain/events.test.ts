@@ -7,11 +7,8 @@ import {
   PassedGateSchema,
   reviewFinished,
   reviewItemLine,
-  runtimeFailed,
   sessionStopped,
   taskStarted,
-  tryFinished,
-  tryWritten,
 } from "./events.ts";
 import { projectId, taskId } from "./ids.ts";
 
@@ -116,19 +113,11 @@ test("a session.stopped from Tenport is read with its session and reason", () =>
   expect(loggedEventOf({ ...stopped, position: 1 })).toEqual(stopped);
 });
 
-test("a try.written with scenarios and a try.finished from Tenport are read with their fields", () => {
-  const written = { ...stamp, ...tryWritten({ ...task, scenarios: ["s"] }) };
-  const finishedRun = {
-    ...stamp,
-    id: "019a-try",
-    ...tryFinished({ ...task, sha, ok: true, errors: [] }),
-  };
-  expect(loggedEventOf({ ...written, position: 1 })).toEqual(written);
-  expect(loggedEventOf({ ...finishedRun, position: 1 })).toEqual(finishedRun);
-});
+test("a try event from Tenport is read as an event of an unknown type", () => {
+  const written = { ...stamp, type: "try.written", ...task, scenarios: ["s"] };
+  const failed = { ...stamp, type: "runtime.failed", ...task, sha, reason: "r" };
 
-test("a runtime.failed from Tenport is read with its sha and reason", () => {
-  const failed = { ...stamp, ...runtimeFailed({ ...task, sha, reason: "r" }) };
+  expect(loggedEventOf({ ...written, position: 1 })).toEqual(written);
   expect(loggedEventOf({ ...failed, position: 1 })).toEqual(failed);
 });
 
@@ -150,16 +139,6 @@ test("taskStarted leaves title and url out when they are empty or missing", () =
   expect(taskStarted({ ...started, title: "T", url: "u" })).toMatchObject({ title: "T", url: "u" });
 });
 
-const TRY_FIELDS = [
-  "try_record",
-  "try_runs",
-  "try_runs_since_gate",
-  "scenario_reports_since_gate",
-  "try_record_times_since_gate",
-  "recorded_scenarios_since_gate",
-  "runtime_failures",
-];
-
 const answerOf = () => ({
   step: "worker",
   sha: null,
@@ -167,19 +146,11 @@ const answerOf = () => ({
   unproved: [],
   card: null,
   failed_full_check: null,
-  try_failure: null,
   state: {
     intent: null,
     decisions: [],
     last_check: null,
     last_note: null,
-    try_record: null,
-    try_runs: [],
-    try_runs_since_gate: [],
-    scenario_reports_since_gate: [],
-    try_record_times_since_gate: [],
-    recorded_scenarios_since_gate: [],
-    runtime_failures: [],
     reviews: [],
     gates: [],
     cards: [],
@@ -206,31 +177,24 @@ test("a gate gap that Tenbox does not know is read in gaps, warnings and missing
   ).toEqual(gaps);
 });
 
-test("a task state without the Try fields and a folded task without try_failure is read", () => {
+test("a folded task that has the Try fields of Tenport is read", () => {
   const answer = answerOf();
-  const { try_failure: _failure, ...withoutFailure } = answer;
-  const state = Object.fromEntries(
-    Object.entries(answer.state).filter(([key]) => !TRY_FIELDS.includes(key)),
-  );
-
-  const folded = FoldedTaskSchema.parse({ ...withoutFailure, state });
-
-  expect(folded.try_failure).toBeNull();
-  expect(folded.state).toMatchObject({
-    try_record: null,
-    try_runs: [],
+  const tryFields = {
+    try_record: { scenarios: ["list the items"] },
+    try_runs: [{ sha: "abc", ok: false, errors: ["e1"] }],
     try_runs_since_gate: [],
-    scenario_reports_since_gate: [],
-    try_record_times_since_gate: [],
-    recorded_scenarios_since_gate: [],
-    runtime_failures: [],
+    scenario_reports_since_gate: [{ sha: "abc", scenario: 1, ok: false, errors: ["e1"] }],
+    try_record_times_since_gate: ["2026-12-29T10:00:00Z"],
+    recorded_scenarios_since_gate: [1],
+    runtime_failures: [{ sha: "abc", reason: "Docker is not running" }],
+  };
+
+  const folded = FoldedTaskSchema.parse({
+    ...answer,
+    try_failure: { errors: ["e1"] },
+    state: { ...answer.state, ...tryFields },
   });
-});
 
-test("a wrong type in the Try fields is still refused", () => {
-  const answer = answerOf();
-
-  expect(() =>
-    FoldedTaskSchema.parse({ ...answer, state: { ...answer.state, try_runs: "no" } }),
-  ).toThrow();
+  expect(folded.step).toBe("worker");
+  expect(folded.state.reviews).toEqual([]);
 });

@@ -3,7 +3,6 @@ import path from "node:path";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
 import { type FakeClaude, makeFakeClaude, tenbox } from "../test/cli.ts";
-import { fakeDocker } from "../test/fakeTools.ts";
 import { waitFor } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
 import { foldedTaskOf } from "../test/tenport.ts";
@@ -145,37 +144,6 @@ test("a worker session with no status counts as not running", async () => {
   expect(next.json).toMatchObject({ ok: true, step: "worker", agent: { state: "started" } });
 });
 
-test("while a try agent of the task runs, next starts nothing, not even the project runtime", async () => {
-  const sha = await head();
-  project.tenport.setFoldedTask(foldedTaskOf({ step: "try", sha, gaps: [] }));
-  await files.write(
-    path.join(taskWorktree, "compose.yaml"),
-    'services:\n  api:\n    build: .\n    ports:\n      - "8080:3000"\n',
-  );
-  const tryDir = path.join(project.tenboxHome, "try", "k7f3qa-T-1");
-  await files.mkdir(tryDir);
-  const real = await files.realPath(tryDir);
-  await claude.setSessions([
-    {
-      id: "bg2",
-      cwd: real,
-      kind: "background",
-      startedAt: 1,
-      pid: 12,
-      state: "working",
-      status: "busy",
-    },
-  ]);
-  const calls = fakeDocker();
-
-  const next = await run(["next", "T-1"]);
-
-  expect(next.json).toMatchObject({ ok: true, step: "try", agent: { state: "exists" } });
-  const starts = await backgroundStarts();
-  expect(starts).toEqual([]);
-  expect(calls).toEqual([]);
-});
-
 test("the step pr-worker that Tenport answers starts a worker session", async () => {
   const sha = await head();
   project.tenport.setFoldedTask(foldedTaskOf({ step: "pr-worker", sha, gaps: [] }));
@@ -243,6 +211,16 @@ test("an unknown step fails with unknown-step and starts nothing", async () => {
     error: 'this Tenbox does not know the step "merge": update Tenbox',
     details: { step: "merge" },
   });
+  expect(starts).toEqual([]);
+});
+
+test("the step try, which Tenport no longer gives, is an unknown step and starts nothing", async () => {
+  project.tenport.setFoldedTask(foldedTaskOf({ step: "try", sha: null, gaps: [] }));
+
+  const next = await run(["next", "T-1"]);
+  const starts = await backgroundStarts();
+
+  expect(next.json).toMatchObject({ ok: false, code: "unknown-step", details: { step: "try" } });
   expect(starts).toEqual([]);
 });
 
