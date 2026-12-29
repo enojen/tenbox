@@ -185,7 +185,7 @@ hooks/      hooks.json: SessionStart, SessionEnd, SubagentStop of tenbox:reviewe
 rules/      Biome GritQL plugins of the lint check: rule.grit, bad.ts, good.ts, rule.md;
             rules.test.ts proves each one
 machines/   login/ (the claude.ai login sync from your computer to your agent in Tenport)
-docs/       reference.md, try.md (the Try guide of Tenbox itself), design.md and data-model.md
+docs/       reference.md, design.md and data-model.md
             (earlier designs), the icon
 ```
 

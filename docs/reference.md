@@ -419,7 +419,7 @@ skills/       tenbox/SKILL.md, the skill for a session in any project; lane/ and
 hooks/        hooks.json: the hooks of the plugin
 rules/        the Biome GritQL plugins of the lint check
 machines/     the login sync (login/); see machines/README.md
-docs/         reference.md, try.md (the Try guide of Tenbox itself), design.md and data-model.md
+docs/         reference.md, design.md and data-model.md
               (earlier designs), the icon
 ```
 
