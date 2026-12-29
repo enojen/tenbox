@@ -137,6 +137,14 @@ describe("agent login", () => {
     expect(sent.json.code).toBe("no-agent");
   });
 
+  test("a login that Tenport refuses is not no-agent", async () => {
+    tenport.answerNext(400, { code: "bad-request", detail: "the login is not a JSON object" });
+
+    const sent = await agentCommand(["login"]);
+
+    expect(sent.json.code).toBe("http");
+  });
+
   test("without the login file it is no-login before any request", async () => {
     await files.remove(path.join(claudeDir, ".credentials.json"));
 

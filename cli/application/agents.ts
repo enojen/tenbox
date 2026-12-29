@@ -23,9 +23,7 @@ async function login(name: string | null): Promise<WrittenLogin> {
   try {
     return await tenport.writeAgentLogin({ name, credentials });
   } catch (e) {
-    const status = failedStatus(e);
-    const noAgent = name === null ? HTTP_STATUS.badRequest : HTTP_STATUS.notFound;
-    if (status === noAgent) throw noAgentError(name);
+    if (tenport.isNoAgent(e)) throw noAgentError(name);
     throw e;
   }
 }

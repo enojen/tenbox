@@ -468,8 +468,9 @@ function answerAgentLogin(state: FakeState): Response {
     return new Response(null, { status: HTTP_NOT_FOUND });
   const { agent_name: name } = NewLoginByNameSchema.parse(request.body);
   const agent = agents.find((one) => (name === null ? one.default : one.name === name));
-  if (agent === undefined)
-    return new Response(null, { status: name === null ? HTTP_BAD_REQUEST : HTTP_NOT_FOUND });
+  if (agent === undefined && name === null)
+    return Response.json({ code: "no-agent" }, { status: HTTP_BAD_REQUEST });
+  if (agent === undefined) return new Response(null, { status: HTTP_NOT_FOUND });
   return Response.json({ agent: agent.id, changed: LOGIN_CHANGED });
 }
 
