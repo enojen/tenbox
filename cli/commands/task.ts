@@ -1,6 +1,6 @@
 import { manifestError } from "../../domain/errors/manifests.ts";
-import { organizationOf } from "../../domain/lanes.ts";
 import type { ProjectId, TaskId } from "../../domain/ids.ts";
+import { organizationOf } from "../../domain/lanes.ts";
 import { lanes } from "../application/lanes.ts";
 import { projects } from "../application/projects.ts";
 import { env } from "../infra/env.ts";
