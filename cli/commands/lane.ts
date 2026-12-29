@@ -1,7 +1,7 @@
 import type { LaneId } from "../../domain/ids.ts";
+import { organizationOf } from "../../domain/lanes.ts";
 import { LANE_PROMPT_COMMAND, laneSessionContext, laneSessionName } from "../../domain/sessions.ts";
 import { lanes } from "../application/lanes.ts";
-import { organizations } from "../application/organizations.ts";
 import { sessions } from "../application/sessions.ts";
 import type { ClaudeStart } from "../infra/claude/background.ts";
 import { env } from "../infra/env.ts";
@@ -17,7 +17,7 @@ import type {
 
 export interface LaneInput {
   lane: LaneId;
-  organization: string | null;
+  organization?: string;
 }
 
 export interface LaneOpenInput extends LaneInput {
@@ -26,8 +26,7 @@ export interface LaneOpenInput extends LaneInput {
 
 export async function openLane(input: LaneOpenInput): Promise<LaneOpenResult> {
   const { lane, goal } = input;
-  const organization = await organizations.get(input.organization);
-  const dir = await lanes.open({ organization, lane, goal });
+  const { organization, dir } = await lanes.open(input);
   return { ok: true, organization, lane, goal, lane_dir: dir };
 }
 
@@ -36,10 +35,8 @@ export interface LaneCloseInput extends LaneInput {
 }
 
 export async function closeLane(input: LaneCloseInput): Promise<LaneCloseResult> {
-  const { lane, reason } = input;
-  const organization = await organizations.get(input.organization);
-  await lanes.close({ organization, lane, reason });
-  return { ok: true, organization, lane, reason };
+  await lanes.close(input);
+  return { ok: true, ...input };
 }
 
 export interface LaneDecisionInput extends LaneInput {
@@ -48,40 +45,35 @@ export interface LaneDecisionInput extends LaneInput {
 }
 
 export async function decideLane(input: LaneDecisionInput): Promise<LaneDecisionResult> {
-  const { lane, text, phase } = input;
-  const organization = await organizations.get(input.organization);
-  const made = phase === undefined ? { text } : { text, phase };
-  await lanes.writeDecision({ organization, lane, ...made });
-  return { ok: true, organization, lane, ...made };
+  const { phase, ...rest } = input;
+  const made = phase === undefined ? rest : { ...rest, phase };
+  await lanes.writeDecision(made);
+  return { ok: true, ...made };
 }
 
 export interface LaneListInput {
-  organization: string | null;
+  organization?: string;
   all: boolean;
 }
 
 export async function listLanes(input: LaneListInput): Promise<LaneListResult> {
-  const organization = await organizations.get(input.organization);
-  const found = await lanes.list({ organization, all: input.all });
-  return { ok: true, organization, lanes: found };
+  const found = await lanes.list(input);
+  return { ok: true, ...organizationOf(input), lanes: found };
 }
 
 export async function showLaneText(input: LaneInput): Promise<PlainTextOutput> {
-  const organization = await organizations.get(input.organization);
-  const folded = await lanes.get({ organization, lane: input.lane });
+  const folded = await lanes.get(input);
   return { text: laneSessionContext(folded) };
 }
 
 export async function showLane(input: LaneInput): Promise<LaneShowResult> {
-  const organization = await organizations.get(input.organization);
-  const { id, ...folded } = await lanes.get({ organization, lane: input.lane });
+  const { id, ...folded } = await lanes.get(input);
   return { ok: true, ...folded, lane: id };
 }
 
 export async function startLane(input: LaneInput): Promise<LaneStartResult> {
   const { lane } = input;
-  const organization = await organizations.get(input.organization);
-  const { dir, clones } = await lanes.ensureClones({ organization, lane });
+  const { organization, dir, clones } = await lanes.ensureClones(input);
   const agent = await sessions.ensure({
     target: { dir },
     start: laneStart(lane),

@@ -224,7 +224,7 @@ Flags of new and add:
   --description D   the description of the task (new only)
   --lane L          the lane id
   --phase N         the phase number; the phase must be planned or started
-  --organization O  the organization of the lane; needed when you are in more than one
+  --organization O  the organization of the lane; sent only when given, else Tenport takes your one organization
   --on <project>/<task>  the task that <id> waits for, with the project name (after only)
   --remove          remove the order (after only)
 
@@ -271,22 +271,22 @@ Flags:
   --phase N         the phase that the decision is about (decision); without it, the whole lane
   --reason R        why the lane is closed (close)
   --all             list the closed lanes too, each with its closed_at (list)
-  --organization O  the organization of the lane; needed when you are in more than one
+  --organization O  the organization of the lane; sent only when given, else Tenport takes your one organization
 
 Output: open { ok, organization, lane, goal, lane_dir }
-  close { ok, organization, lane, reason }
+  close { ok, organization, lane, reason }: organization only when given
   start refuses a closed lane with lane-closed, before it clones or starts anything.
   start { ok, organization, lane, lane_dir, clones, agent }: each clone is
   { project, repo, dir, state } with the state cloned or pulled; agent is { session, state }
   with the state started, exists or unavailable.
-  decision { ok, organization, lane, text, phase }: phase only when given.
+  decision { ok, organization, lane, text, phase }: organization and phase only when given.
   show { ok, organization, lane, goal, opened_at, closed_at, close_reason, phases, decisions, handoff, projects }:
   closed_at and close_reason are null while the lane is open; each phase is
   { phase, name, done_when, state, evidence, tasks }, each task { project, task, state };
   each decision is { at, text, level, phase, project, task } with the level lane, phase or task,
   oldest first; handoff is the last one, or null; projects is the list of { id, name, repo } of
   the projects of the lane's tasks.
-  list { ok, organization, lanes }: each lane is { lane, goal, opened_at, last_event_at, closed_at,
+  list { ok, organization, lanes }: organization only when given; each lane is { lane, goal, opened_at, last_event_at, closed_at,
   close_reason, phases },
   the newest opened first, each phase { phase, name, state }; no tasks and no handoff.
 
@@ -314,7 +314,7 @@ Flags:
   --done-when D     when the phase is done (plan)
   --evidence E      what shows that the phase is done (finish)
   --reason R        why the phase is not needed (skip)
-  --organization O  the organization of the lane; needed when you are in more than one
+  --organization O  the organization of the lane; sent only when given, else Tenport takes your one organization
 
 Output: plan { ok, lane, phase, name, done_when }; start, finish and skip { ok, lane, phase, state }
   A refusal of Tenport is the error code http with its reason.

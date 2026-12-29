@@ -922,6 +922,7 @@
             "type": "string"
           },
           "organization": {
+            "description": "The organization of the lane; left out, the only organization of the user",
             "example": "o-k3x9qa",
             "type": "string"
           },
@@ -931,7 +932,6 @@
           }
         },
         "required": [
-          "organization",
           "lane",
           "reason"
         ],
@@ -994,6 +994,7 @@
             "type": "string"
           },
           "organization": {
+            "description": "The organization of the lane; left out, the only organization of the user",
             "example": "o-k3x9qa",
             "type": "string"
           },
@@ -1008,7 +1009,6 @@
           }
         },
         "required": [
-          "organization",
           "lane"
         ],
         "type": "object"
@@ -1021,12 +1021,12 @@
             "type": "string"
           },
           "organization": {
+            "description": "The organization of the lane; left out, the only organization of the user",
             "example": "o-k3x9qa",
             "type": "string"
           }
         },
         "required": [
-          "organization",
           "lane"
         ],
         "type": "object"
@@ -1039,12 +1039,12 @@
             "type": "string"
           },
           "organization": {
+            "description": "The organization of the lane; left out, the only organization of the user",
             "example": "o-k3x9qa",
             "type": "string"
           }
         },
         "required": [
-          "organization",
           "lane"
         ],
         "type": "object"
@@ -1060,12 +1060,12 @@
             "type": "string"
           },
           "organization": {
+            "description": "The organization of the lane; left out, the only organization of the user",
             "example": "o-k3x9qa",
             "type": "string"
           }
         },
         "required": [
-          "organization",
           "lane",
           "goal"
         ],
@@ -1082,6 +1082,7 @@
             "type": "string"
           },
           "organization": {
+            "description": "The organization of the lane; left out, the only organization of the user",
             "example": "o-k3x9qa",
             "type": "string"
           },
@@ -1092,7 +1093,6 @@
           }
         },
         "required": [
-          "organization",
           "lane",
           "phase",
           "evidence"
@@ -1114,6 +1114,7 @@
             "type": "string"
           },
           "organization": {
+            "description": "The organization of the lane; left out, the only organization of the user",
             "example": "o-k3x9qa",
             "type": "string"
           },
@@ -1124,7 +1125,6 @@
           }
         },
         "required": [
-          "organization",
           "lane",
           "phase",
           "name",
@@ -1139,6 +1139,7 @@
             "type": "string"
           },
           "organization": {
+            "description": "The organization of the lane; left out, the only organization of the user",
             "example": "o-k3x9qa",
             "type": "string"
           },
@@ -1153,7 +1154,6 @@
           }
         },
         "required": [
-          "organization",
           "lane",
           "phase",
           "reason"
@@ -1167,6 +1167,7 @@
             "type": "string"
           },
           "organization": {
+            "description": "The organization of the lane; left out, the only organization of the user",
             "example": "o-k3x9qa",
             "type": "string"
           },
@@ -1177,7 +1178,6 @@
           }
         },
         "required": [
-          "organization",
           "lane",
           "phase"
         ],
@@ -1307,6 +1307,7 @@
             "type": "string"
           },
           "organization": {
+            "description": "The organization of the lane; left out, the only organization of the user",
             "example": "o-k3x9qa",
             "type": "string"
           },
@@ -1324,7 +1325,6 @@
           }
         },
         "required": [
-          "organization",
           "lane",
           "phase",
           "project",
@@ -1364,6 +1364,7 @@
             "type": "string"
           },
           "organization": {
+            "description": "The organization of the lane; left out, the only organization of the user",
             "example": "o-k3x9qa",
             "type": "string"
           },
@@ -1378,7 +1379,6 @@
           }
         },
         "required": [
-          "organization",
           "lane",
           "project",
           "task",
@@ -1403,6 +1403,7 @@
             "type": "string"
           },
           "organization": {
+            "description": "The organization of the lane; left out, the only organization of the user",
             "example": "o-k3x9qa",
             "type": "string"
           },
@@ -1417,7 +1418,6 @@
           }
         },
         "required": [
-          "organization",
           "lane",
           "project",
           "task",

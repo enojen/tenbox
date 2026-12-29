@@ -91,7 +91,7 @@ One name per concept, in code, docs, prompts and JSON. Code names in brackets.
 | report | A bug or a missing piece of Tenbox or Tenyard, with its evidence; `tenbox report` sends it to `POST <TENPORT_URL>/reports`, and it waits in Tenport until a person opens it as a GitHub issue or dismisses it (`ReportDraft`, `NewReport`, `Report`). |
 | tenport-busy | The error of a Tenport request that Tenport answers with 503 or 429 and a `Retry-After`, because GitHub limits it or the user sends too many requests: after three tries more, or at once when `Retry-After` is over 300 seconds (`tenportBusyError`). |
 | task state | What the events of a task say now, as Tenport folds them: `GET /tasks/{task}/state` with `head`, `clean` and `full_checks` answers the next step and its `sha`, the gaps of the gate, `waits_for` (the first open task that the task waits for, or null; `tenbox start` reads it), the unproved behaviours, the open card, the failed full check and the Try failure at the gate, and the fold itself (`state`); `POST /tasks/{task}/gate` answers the same and its `warnings` and writes `gate.passed`. `tenbox status`, `tenbox next`, `tenbox done`, `tenbox ask`, `tenbox answer`, `tenbox check-run`, `tenbox start`, `tenbox try`, `tenbox pr` and `tenbox hook session-start` read it, and Tenbox writes the text of the `SessionStart` context from it (`FoldedTask`, `TaskState`, `getFoldedTask`). |
-| organization | An organization of Tenport, `o-k3x9qa`; a lane belongs to one. A lane command takes `--organization`, else the one organization of `GET /me` (`pickOrganization`, `organizations`). |
+| organization | An organization of Tenport, `o-k3x9qa`; a lane belongs to one. A lane command sends `--organization` only when it is given; Tenport takes the one organization of the user otherwise (`organizationOf`). |
 | lane | One long piece of work in Tenport: its goal, its phases in order, the tasks of each phase and its handoffs. Tenbox keeps no lane data and sends the lane events (`lane.*`) to Tenport at once, as every Tenport event (`Lane`, `LaneEventBody`, `lanes`). |
 | lane id | The short name the user gives a lane, `thin-tenbox`: a-z, 0-9 and `-` (`LaneId`). |
 | lane dir | `<TENBOX_HOME>/lanes/<organization>/<lane id>`, the directory of one lane; its path names the organization and the lane, so a command run in it needs no `--organization`: it holds only the lane clones; `tenbox lane open` makes it, `tenbox lane start` makes it when it is missing and starts the lane session in it, `tenbox handoff` reads the lane from it (`laneDir`, `laneOfDir`). |
@@ -160,20 +160,20 @@ The roles carry the general code shape rules (`agents/worker.md`). For this repo
 
 ```
 domain/     pure code: ids, manifest schema, agents, checks, projects, Tenport events
-            (events.ts), lanes.ts (the lane events, the lane dir, the lane clones), organizations.ts, reports, compose.ts (the Try compose file, the image and the compose project names), worktrees.ts (names of task worktrees and their
+            (events.ts), lanes.ts (the lane events, the lane dir, the lane clones), reports, compose.ts (the Try compose file, the image and the compose project names), worktrees.ts (names of task worktrees and their
             branches), sessions.ts (session names, the input and the text of the SessionStart hook), taskDirs.ts (the paths of a task dir), utils.ts, errors/ (`index.ts`:
             `TenboxError`; one file per concept: agents, cards, checks, docker, events, git, lanes,
-            manifests, organizations, reports,
+            manifests, reports,
             sessions, tasks, tools, tries, usage, worktrees)
 cli/        tenbox CLI, entry cli/main.ts; cli/args.ts reads the command line
   commands/     one file per CLI command, named after it; results.ts is their JSON output;
                 help.ts holds the text of `tenbox help <command>`
   application/  use cases, and one module per glossary concept
     manifests  projects  worktrees/  setups  sessions  checks  checkRuns  agents  events  tries
-    lanes  organizations  runs  composes  backingServices
+    lanes  runs  composes  backingServices
   infra/        the outside world: files, git, gh, shell, processes, env, log, clock, nodeErrors,
                 http, tenport (POST /events, GET /tasks/{task}, the agents, POST /reports,
-                POST /pull-requests, GET /me, GET /projects, the lanes);
+                POST /pull-requests, GET /projects, the lanes);
                 docker (build, compose up and down), claude/ (background sessions, credentials)
   test/         tempProject.ts, cli.ts (runs the CLI in the test process, inProcess.ts), hermetic.ts (no real claude, gh or docker in PATH), fakeTools.ts (a tool such as gh answered in the test process), the end-to-end test and the
                 layers test

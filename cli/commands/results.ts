@@ -239,14 +239,14 @@ export interface LaneOpenResult {
 
 export interface LaneCloseResult {
   ok: true;
-  organization: string;
+  organization?: string;
   lane: string;
   reason: string;
 }
 
 export interface LaneListResult {
   ok: true;
-  organization: string;
+  organization?: string;
   lanes: LaneSummary[];
 }
 
@@ -274,7 +274,7 @@ export interface LaneShowResult extends Omit<Lane, "id"> {
 
 export interface LaneDecisionResult {
   ok: true;
-  organization: string;
+  organization?: string;
   lane: string;
   text: string;
   phase?: number;

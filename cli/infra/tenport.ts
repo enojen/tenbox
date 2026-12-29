@@ -31,12 +31,12 @@ import {
   LaneSummariesSchema,
   type LaneSummary,
   type NewPhase,
+  organizationOf,
   type PlannedPhase,
   PlannedPhaseSchema,
   type StoredLaneEvent,
   StoredLaneEventsSchema,
 } from "../../domain/lanes.ts";
-import { type Me, MeSchema } from "../../domain/organizations.ts";
 import { type TenportProject, TenportProjectSchema } from "../../domain/projects.ts";
 import { type NewReport, type Report, ReportSchema } from "../../domain/reports.ts";
 import type { NewRun } from "../../domain/runs.ts";
@@ -178,7 +178,6 @@ export const tenport = {
   listAgents,
   writeAgentLogin,
   fileReport,
-  getMe,
   listProjects,
   addLaneTask,
   orderLaneTasks,
@@ -313,24 +312,27 @@ async function fileReport(report: NewReport): Promise<Report> {
   return await api().post("reports", report, ReportSchema);
 }
 
-async function getMe(): Promise<Me> {
-  return await api().get("me", MeSchema);
-}
-
 async function listProjects(): Promise<TenportProject[]> {
   return await api().get("projects", TenportProjectSchema.array());
 }
 
 async function addLaneTask(added: NewLaneTask): Promise<AddedLaneTask> {
-  const { organization, phase, projectName, task, title, description } = added;
-  const body = { organization, phase, project_name: projectName, task, title, description };
+  const { phase, projectName, task, title, description } = added;
+  const body = {
+    ...organizationOf(added),
+    phase,
+    project_name: projectName,
+    task,
+    title,
+    description,
+  };
   return await api().post(`${lanePath(added)}/tasks`, body, AddedLaneTaskSchema);
 }
 
 async function orderLaneTasks(order: NewTaskOrder): Promise<OrderedTasks> {
-  const { organization, projectName, task, onProjectName, onTask, removed } = order;
+  const { projectName, task, onProjectName, onTask, removed } = order;
   const body = {
-    organization,
+    ...organizationOf(order),
     project_name: projectName,
     task,
     on_project_name: onProjectName,
@@ -345,33 +347,38 @@ async function sendLaneEvents(events: LaneEvent[]): Promise<void> {
 }
 
 async function getLane(lane: EventLane): Promise<Lane> {
-  const query = new URLSearchParams({ organization: lane.organization });
+  const query = organizationQuery(lane.organization);
   return await api().get(`${lanePath(lane)}?${query}`, LaneSchema);
 }
 
 async function planPhase(plan: NewPhase): Promise<PlannedPhase> {
-  const { organization, name, done_when } = plan;
+  const { name, done_when } = plan;
   const path = `${lanePath(plan)}/phases`;
-  return await api().post(path, { organization, name, done_when }, PlannedPhaseSchema);
+  const body = { ...organizationOf(plan), name, done_when };
+  return await api().post(path, body, PlannedPhaseSchema);
 }
 
-async function listLanes(organization: string): Promise<LaneSummary[]> {
-  const query = new URLSearchParams({ organization });
+async function listLanes(organization: string | undefined): Promise<LaneSummary[]> {
+  const query = organizationQuery(organization);
   return await api().get(`lanes?${query}`, LaneSummariesSchema);
 }
 
 async function listLaneEvents(page: LaneEventsPage): Promise<StoredLaneEvent[]> {
   const { lane, after } = page;
-  const query = new URLSearchParams({
-    organization: lane.organization,
-    limit: String(EVENTS_PAGE_LIMIT),
-  });
+  const query = organizationQuery(lane.organization);
+  query.set("limit", String(EVENTS_PAGE_LIMIT));
   if (after !== null) query.set("after", String(after));
   const events = await api().get(`${lanePath(lane)}/events?${query}`, StoredLaneEventsSchema);
   const last = events.at(-1);
   if (events.length < EVENTS_PAGE_LIMIT || last === undefined) return events;
   const rest = await listLaneEvents({ lane, after: last.position });
   return [...events, ...rest];
+}
+
+function organizationQuery(organization: string | undefined): URLSearchParams {
+  const query = new URLSearchParams();
+  if (organization !== undefined) query.set("organization", organization);
+  return query;
 }
 
 function lanePath(lane: EventLane): string {

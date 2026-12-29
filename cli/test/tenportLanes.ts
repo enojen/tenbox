@@ -4,6 +4,7 @@ import { objects } from "../../domain/utils.ts";
 const HTTP_OK = 200;
 const HTTP_CREATED = 201;
 const HTTP_BAD_REQUEST = 400;
+const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
 const LANE_PATH_PARTS = 4;
 const HTTP_CONFLICT = 409;
@@ -111,7 +112,6 @@ function isLaneType(type: unknown): boolean {
 
 export function answerLanes(fake: FakeLanes, request: LaneRequest): Response | null {
   const { method, path } = request;
-  if (method === "GET" && path === "/me") return Response.json(me(fake));
   if (method === "GET" && path === "/projects") return Response.json(projects());
   if (method === "POST" && isLanePath(path, "tasks")) return addLaneTask(fake, request);
   if (method === "POST" && isLanePath(path, "task-orders")) return orderLaneTask(fake, request);
@@ -140,7 +140,9 @@ interface NamedLaneRequest {
 function findNamedLane(fake: FakeLanes, request: LaneRequest): NamedLaneRequest | Response {
   const body = objects.isRecord(request.body) ? request.body : {};
   const id = request.path.split("/")[2];
-  const lane = fake.lanes.find((one) => one.id === id && one.organization === body.organization);
+  const organization = resolveOrganization(fake, body.organization);
+  if (organization instanceof Response) return organization;
+  const lane = fake.lanes.find((one) => one.id === id && one.organization === organization);
   if (lane === undefined) return new Response(null, { status: HTTP_NOT_FOUND });
   const names = [body.project_name, body.on_project_name].filter((name) => name !== undefined);
   const unknown = names.find((name) => name !== PROJECT_NAME);
@@ -159,7 +161,7 @@ function addLaneTask(fake: FakeLanes, request: LaneRequest): Response {
   const phase = lane.phases.find((one) => one.phase === body.phase);
   const created = hasTitle ? nextTrackerTask(fake) : null;
   const task = created?.id ?? String(body.task);
-  const event = { type: "lane.task_added", organization: body.organization, lane: lane.id };
+  const event = { type: "lane.task_added", organization: lane.organization, lane: lane.id };
   const added = { ...event, phase: body.phase, project: PROJECT_ID, task };
   const refusal = addTask({ lane, phase, event: added });
   if (refusal !== null) return problem(HTTP_CONFLICT, refusal);
@@ -175,7 +177,7 @@ function orderLaneTask(fake: FakeLanes, request: LaneRequest): Response {
   const { lane, body } = found;
   const removed = body.removed === true;
   const order = {
-    organization: body.organization,
+    organization: lane.organization,
     lane: lane.id,
     project: PROJECT_ID,
     task: body.task,
@@ -189,10 +191,6 @@ function orderLaneTask(fake: FakeLanes, request: LaneRequest): Response {
   return Response.json({ ...order, removed }, { status: HTTP_OK });
 }
 
-function me(fake: FakeLanes): unknown {
-  return { id: "u-k3x9qa", name: "tester", github: "tester", organizations: fake.organizations };
-}
-
 function projects(): unknown[] {
   const repo = PROJECT_REPO;
   return [{ id: PROJECT_ID, organization: ORGANIZATION, name: PROJECT_NAME, repo }];
@@ -204,13 +202,16 @@ function nextTrackerTask(fake: FakeLanes): { id: string; url: string } {
 }
 
 function recordLaneEvents(fake: FakeLanes, body: unknown): Response {
-  const events = Array.isArray(body) ? body.filter(objects.isRecord) : [];
-  for (const event of events) {
+  const sent = Array.isArray(body) ? body.filter(objects.isRecord) : [];
+  for (const one of sent) {
+    const organization = resolveOrganization(fake, one.organization);
+    if (organization instanceof Response) return organization;
+    const event: Record<string, unknown> = { ...one, organization };
     const refusal = applyLaneEvent(fake, event);
     if (refusal !== null) return conflict(`the event ${String(event.id)} is refused: ${refusal}`);
     fake.events.push(event);
   }
-  return Response.json({ stored: events.length, skipped: 0 });
+  return Response.json({ stored: sent.length, skipped: 0 });
 }
 
 function applyLaneEvent(fake: FakeLanes, event: Record<string, unknown>): string | null {
@@ -285,8 +286,10 @@ function addDecision(lane: FakeLane, event: Record<string, unknown>): string | n
 
 function planPhaseRequest(fake: FakeLanes, request: LaneRequest): Response {
   const body = objects.isRecord(request.body) ? request.body : {};
+  const organization = resolveOrganization(fake, body.organization);
+  if (organization instanceof Response) return organization;
   const lane = fake.lanes.find(
-    (one) => one.organization === body.organization && request.path === `/lanes/${one.id}/phases`,
+    (one) => one.organization === organization && request.path === `/lanes/${one.id}/phases`,
   );
   if (lane === undefined)
     return Response.json({ detail: "no such lane" }, { status: HTTP_NOT_FOUND });
@@ -302,8 +305,9 @@ function planPhaseRequest(fake: FakeLanes, request: LaneRequest): Response {
     tasks: [],
   });
   fake.plannedPhases.push({ path: request.path, body });
-  fake.events.push({ type: "lane.phase_planned", ...body, lane: lane.id, phase });
-  return Response.json({ ...body, lane: lane.id, phase }, { status: HTTP_CREATED });
+  const planned = { ...body, organization: lane.organization, lane: lane.id, phase };
+  fake.events.push({ type: "lane.phase_planned", ...planned });
+  return Response.json(planned, { status: HTTP_CREATED });
 }
 
 function movePhase(phase: FakePhase | undefined, from: string, to: string): string | null {
@@ -385,7 +389,8 @@ function removeAfter(lane: FakeLane, event: Record<string, unknown>): string | n
 
 function readLane(fake: FakeLanes, request: LaneRequest): Response {
   const [, , id, rest] = request.path.split("/");
-  const organization = new URLSearchParams(request.query).get("organization");
+  const organization = resolveOrganization(fake, queryOrganization(request));
+  if (organization instanceof Response) return organization;
   const lane = fake.lanes.find((one) => one.id === id && one.organization === organization);
   if (lane === undefined) return new Response(null, { status: HTTP_NOT_FOUND });
   if (rest === "events") return Response.json(laneEvents(fake, lane), { status: HTTP_OK });
@@ -393,7 +398,8 @@ function readLane(fake: FakeLanes, request: LaneRequest): Response {
 }
 
 function listLanes(fake: FakeLanes, request: LaneRequest): Response {
-  const organization = new URLSearchParams(request.query).get("organization");
+  const organization = resolveOrganization(fake, queryOrganization(request));
+  if (organization instanceof Response) return organization;
   const summaries = fake.lanes
     .filter((lane) => lane.organization === organization)
     .map((lane) => ({
@@ -418,6 +424,21 @@ function laneEvents(fake: FakeLanes, lane: FakeLane): unknown[] {
   return fake.events
     .map((event, index): Record<string, unknown> => ({ ...event, position: index + 1 }))
     .filter((event) => event.lane === lane.id && event.organization === lane.organization);
+}
+
+function queryOrganization(request: LaneRequest): string | undefined {
+  return new URLSearchParams(request.query).get("organization") ?? undefined;
+}
+
+function resolveOrganization(fake: FakeLanes, given: unknown): string | Response {
+  const ids = fake.organizations.map((one) => one.id);
+  if (typeof given === "string")
+    return ids.includes(given)
+      ? given
+      : problem(HTTP_FORBIDDEN, `you are not a member of the organization ${given}`);
+  const [only, ...others] = ids;
+  if (only !== undefined && others.length === 0) return only;
+  return problem(HTTP_BAD_REQUEST, `name an organization: ${ids.join(", ")}`);
 }
 
 function conflict(detail: string): Response {
