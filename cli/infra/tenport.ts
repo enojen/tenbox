@@ -53,7 +53,7 @@ import {
 } from "./http.ts";
 
 interface AgentLogin {
-  agent: string;
+  name: string | null;
   credentials: string;
 }
 
@@ -305,8 +305,8 @@ async function listAgents(): Promise<Agent[]> {
 }
 
 async function writeAgentLogin(login: AgentLogin): Promise<WrittenLogin> {
-  const path = `agents/${encodeURIComponent(login.agent)}/login`;
-  return await api().put(path, { value: login.credentials }, WrittenLoginSchema);
+  const body = { value: login.credentials, agent_name: login.name };
+  return await api().put("agents/login", body, WrittenLoginSchema);
 }
 
 async function fileReport(report: NewReport): Promise<Report> {
