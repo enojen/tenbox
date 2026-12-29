@@ -1,4 +1,4 @@
-import { type Agent, type WrittenLogin } from "../../domain/agents.ts";
+import type { Agent, WrittenLogin } from "../../domain/agents.ts";
 import { agentExistsError, noAgentError, noLoginError } from "../../domain/errors/agents.ts";
 import { claudeCredentials } from "../infra/claude/credentials.ts";
 import { files } from "../infra/files.ts";

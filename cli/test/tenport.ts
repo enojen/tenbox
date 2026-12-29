@@ -460,11 +460,13 @@ function eventRefused(): Response {
   return Response.json(problem, { status: HTTP_CONFLICT });
 }
 
+const NewLoginByNameSchema = z.object({ agent_name: z.string().nullable() });
+
 function answerAgentLogin(state: FakeState): Response {
   const { request, agents } = state;
   if (request.method !== "PUT" || request.path !== "/agents/login")
     return new Response(null, { status: HTTP_NOT_FOUND });
-  const name = (request.body as { agent_name?: string | null }).agent_name ?? null;
+  const { agent_name: name } = NewLoginByNameSchema.parse(request.body);
   const agent = agents.find((one) => (name === null ? one.default : one.name === name));
   if (agent === undefined) return new Response(null, { status: HTTP_NOT_FOUND });
   return Response.json({ agent: agent.id, changed: LOGIN_CHANGED });
