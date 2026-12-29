@@ -12,3 +12,6 @@ checks:
     e2e: bun test cli/commands
 
 id: taks24
+
+try:
+  runtime: none
