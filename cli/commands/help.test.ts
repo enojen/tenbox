@@ -40,7 +40,6 @@ describe("tenbox help", () => {
       "start",
       "status",
       "task",
-      "try",
     ]);
     for (const name of names) {
       const run = await tenbox(["help", name], cwd);

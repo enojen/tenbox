@@ -24,6 +24,7 @@ export const HTTP_STATUS = {
   created: 201,
   noContent: 204,
   badRequest: 400,
+  notFound: 404,
   conflict: 409,
   tooManyRequests: 429,
   badGateway: 502,
@@ -64,31 +65,7 @@ interface HttpCall<T> {
 
 type HttpRequest = Omit<HttpCall<unknown>, "schema">;
 
-export const http = { client, call };
-
-export interface PlainRequest {
-  url: string;
-  method: string;
-  headers: Record<string, string>;
-  body: string | null;
-}
-
-export interface PlainAnswer {
-  status: number;
-  text: string;
-}
-
-async function call(request: PlainRequest): Promise<PlainAnswer> {
-  const { url, method, headers, body } = request;
-  const response = await fetch(url, {
-    method,
-    headers,
-    body,
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-  });
-  const text = await response.text();
-  return { status: response.status, text };
-}
+export const http = { client };
 
 function client(server: HttpServer, wait: Wait = Bun.sleep): HttpClient {
   const api = ky.create({

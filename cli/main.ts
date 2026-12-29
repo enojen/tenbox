@@ -56,12 +56,9 @@ import { recordDecision, recordIntent, recordNote } from "./commands/record.ts";
 import { fileReport, type ReportDraftInput } from "./commands/report.ts";
 import type {
   Failure,
-  NextResult,
   PhaseMoveResult,
   PhasePlanResult,
   RecordResult,
-  RuntimeRemovedResult,
-  ScenarioStartResult,
   TaskAddResult,
   TaskAfterResult,
   TaskNewResult,
@@ -71,15 +68,6 @@ import { startTask } from "./commands/start.ts";
 import { startClusterTask } from "./commands/startCluster.ts";
 import { showStatus } from "./commands/status.ts";
 import { addTask, newTask, orderTask, showTask } from "./commands/task.ts";
-import {
-  finishTry,
-  reportScenario,
-  showTry,
-  showTryLogs,
-  startScenario,
-  writeNoTry,
-  writeScenarios,
-} from "./commands/try.ts";
 import { env } from "./infra/env.ts";
 import { httpFailureMessage } from "./infra/http.ts";
 import { log } from "./infra/log.ts";
@@ -101,8 +89,6 @@ const REPORT_USAGE =
 const RECORD_USAGE =
   "tenbox record intent <id> --goal G [--behaviour B]... [--new-file P]... | tenbox record decision <id> --text T | tenbox record note <id> --text T";
 const PROOF_USAGE = "tenbox proof <id> --behaviour B --file F --test T --failure X";
-const TRY_USAGE =
-  "tenbox try write <id> --scenario S [--scenario S]... | tenbox try write <id> --none --reason R | tenbox try show <id> | tenbox try logs <id> [--since T] | tenbox try scenario <id> <number> --start | tenbox try scenario <id> <number> [--error E]... | tenbox try done <id> [--error E]...";
 const TASK_USAGE =
   "tenbox task show <id> | tenbox task new --project P --title T --description D --lane L --phase N [--organization O] | tenbox task add <id> --project P --lane L --phase N [--organization O] | tenbox task after <id> --project P --on <project>/<task> --lane L [--remove] [--organization O]";
 const LANE_USAGE =
@@ -243,29 +229,6 @@ const COMMANDS: Record<CommandName, Command> = {
         test: text("test"),
         failure: text("failure"),
       });
-    },
-  },
-  try: {
-    usage: TRY_USAGE,
-    options: {
-      none: { type: "boolean", default: false },
-      start: { type: "boolean", default: false },
-      reason: { type: "string" },
-      scenario: { type: "string", multiple: true },
-      error: { type: "string", multiple: true },
-      since: { type: "string" },
-    },
-    run: (positionals, values) => {
-      const [action, id, ...rest] = positionals;
-      if (id === undefined) throw usageError(`usage: ${TRY_USAGE}`);
-      if (action === "scenario") return runTryScenario(taskId(id), rest, values);
-      if (rest.length > 0) throw usageError(`usage: ${TRY_USAGE}`);
-      if (action === "write") return runTryWrite(taskId(id), values);
-      if (action === "show") return showTry(taskId(id));
-      if (action === "logs")
-        return showTryLogs({ id: taskId(id), since: stringValue(values, "since") });
-      if (action === "done") return runTryDone(taskId(id), values);
-      throw usageError(`usage: ${TRY_USAGE}`);
     },
   },
   task: {
@@ -425,40 +388,6 @@ const HOOKS = [
   ["pre-tool-use", runPreToolUseHook],
   ["stop", runStopHook],
 ] as const;
-
-function runTryWrite(id: TaskId, values: Values): Promise<RecordResult> {
-  const flag = (name: string) => ({ values, name, usage: TRY_USAGE });
-  const none = flagValue(values, "none");
-  const reason = stringValue(values, "reason");
-  if (stringListValue(values, "scenario").length === 0) {
-    if (!none) throw usageError(`try write takes --scenario or --none; usage: ${TRY_USAGE}`);
-    return writeNoTry({ id, reason: textValue(flag("reason")) });
-  }
-  if (none || reason !== undefined)
-    throw usageError(`try write takes --scenario or --none, not both; usage: ${TRY_USAGE}`);
-  return writeScenarios({ id, scenarios: textListValue(flag("scenario")) });
-}
-
-function runTryScenario(
-  id: TaskId,
-  rest: string[],
-  values: Values,
-): Promise<RecordResult | ScenarioStartResult> {
-  const [number, ...extra] = rest;
-  if (number === undefined || extra.length > 0)
-    throw usageError(`try scenario takes the number of one scenario; usage: ${TRY_USAGE}`);
-  const scenario = positiveIntValue({ scenario: number }, "scenario");
-  if (scenario === undefined) throw usageError(`usage: ${TRY_USAGE}`);
-  const errors = textListValue({ values, name: "error", usage: TRY_USAGE });
-  if (!flagValue(values, "start")) return reportScenario({ id, scenario, errors });
-  if (errors.length > 0)
-    throw usageError(`try scenario --start takes no --error; usage: ${TRY_USAGE}`);
-  return startScenario({ id, scenario });
-}
-
-function runTryDone(id: TaskId, values: Values): Promise<NextResult | RuntimeRemovedResult> {
-  return finishTry({ id, errors: textListValue({ values, name: "error", usage: TRY_USAGE }) });
-}
 
 const RECORD_KINDS = ["intent", "decision", "note"] as const;
 

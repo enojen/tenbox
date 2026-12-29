@@ -1,5 +1,5 @@
-import { type Agent, pickAgent, type WrittenLogin } from "../../domain/agents.ts";
-import { agentExistsError, noLoginError } from "../../domain/errors/agents.ts";
+import type { Agent, WrittenLogin } from "../../domain/agents.ts";
+import { agentExistsError, noAgentError, noLoginError } from "../../domain/errors/agents.ts";
 import { claudeCredentials } from "../infra/claude/credentials.ts";
 import { files } from "../infra/files.ts";
 import { failedStatus, HTTP_STATUS } from "../infra/http.ts";
@@ -20,7 +20,10 @@ async function login(name: string | null): Promise<WrittenLogin> {
   const file = claudeCredentials.file();
   const credentials = await files.read(file);
   if (credentials === null) throw noLoginError(file);
-  const all = await tenport.listAgents();
-  const agent = pickAgent(all, name);
-  return tenport.writeAgentLogin({ agent: agent.id, credentials });
+  try {
+    return await tenport.writeAgentLogin({ name, credentials });
+  } catch (e) {
+    if (tenport.isNoAgent(e)) throw noAgentError(name);
+    throw e;
+  }
 }

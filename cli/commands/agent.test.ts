@@ -103,29 +103,30 @@ describe("agent login", () => {
     expect(puts()).toEqual([
       {
         method: "PUT",
-        path: "/agents/a-1/login",
+        path: "/agents/login",
         query: "",
         authorization: `Bearer ${TENPORT_TOKEN}`,
-        body: { value: LOGIN },
+        body: { value: LOGIN, agent_name: null },
       },
     ]);
+    expect(tenport.requests().map((call) => call.method)).toEqual(["PUT"]);
     expect(sent.json).toEqual({ ok: true, agent: "a-1", changed: LOGIN_CHANGED });
     expect(sent.out + sent.err).not.toContain("SECRET-LOGIN");
   });
 
-  test("a name picks that agent", async () => {
+  test("a name is sent as agent_name", async () => {
     const sent = await agentCommand(["login", "work"]);
 
     expect(sent.exitCode).toBe(0);
-    expect(puts().map((call) => call.path)).toEqual(["/agents/a-2/login"]);
+    expect(puts().map((call) => call.body)).toEqual([{ value: LOGIN, agent_name: "work" }]);
+    expect(sent.json.agent).toBe("a-2");
   });
 
-  test("an unknown name is no-agent and puts nothing", async () => {
+  test("an unknown name is no-agent", async () => {
     const sent = await agentCommand(["login", "other"]);
 
     expect(sent.json.code).toBe("no-agent");
     expect(sent.json.error).toContain("tenbox agent add");
-    expect(puts()).toEqual([]);
   });
 
   test("a user with no agent is no-agent", async () => {
@@ -134,7 +135,14 @@ describe("agent login", () => {
     const sent = await agentCommand(["login"]);
 
     expect(sent.json.code).toBe("no-agent");
-    expect(puts()).toEqual([]);
+  });
+
+  test("a login that Tenport refuses is not no-agent", async () => {
+    tenport.answerNext(400, { code: "bad-request", detail: "the login is not a JSON object" });
+
+    const sent = await agentCommand(["login"]);
+
+    expect(sent.json.code).toBe("http");
   });
 
   test("without the login file it is no-login before any request", async () => {

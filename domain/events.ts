@@ -8,7 +8,6 @@ import {
 } from "./checks.ts";
 import { taskWaitingError } from "./errors/tasks.ts";
 import { isProjectId, isSafeName, type ProjectId, projectId, type TaskId, taskId } from "./ids.ts";
-import { limitAnswer, limitItems, truncatedField } from "./tries.ts";
 import type { WorktreeHead } from "./worktrees.ts";
 
 const TENPORT_EVENT = {
@@ -21,13 +20,6 @@ const TENPORT_EVENT = {
   decisionMade: "decision.made",
   noteAdded: "note.added",
   proofRecorded: "proof.recorded",
-  tryWritten: "try.written",
-  tryFinished: "try.finished",
-  tryCallMade: "try.call_made",
-  tryDbQueried: "try.db_queried",
-  tryLogsRead: "try.logs_read",
-  tryScenarioFinished: "try.scenario_finished",
-  runtimeFailed: "runtime.failed",
   reviewFinished: "review.finished",
   gatePassed: "gate.passed",
   cardOpened: "card.opened",
@@ -123,88 +115,6 @@ interface ProofRecordedBody extends EventTask, Proof {
   type: typeof TENPORT_EVENT.proofRecorded;
 }
 
-interface NoTry {
-  none: true;
-  reason: string;
-}
-
-interface TryScenarios {
-  scenarios: string[];
-}
-
-export type TryRecord = NoTry | TryScenarios;
-
-type TryWrittenBody = EventTask & TryRecord & { type: typeof TENPORT_EVENT.tryWritten };
-
-interface TryRun {
-  sha: string;
-  ok: boolean;
-  errors: string[];
-  warnings?: string[];
-}
-
-interface TryFinishedBody extends EventTask, TryRun {
-  type: typeof TENPORT_EVENT.tryFinished;
-}
-
-interface TryRecordFields extends EventTask {
-  sha: string;
-  truncated?: true;
-}
-
-interface SidecarRecordFields {
-  started_at?: string;
-  duration_ms?: number;
-  scenario?: number | null;
-}
-
-interface TryCallMadeBody extends TryRecordFields, SidecarRecordFields {
-  type: typeof TENPORT_EVENT.tryCallMade;
-  method: string;
-  path: string;
-  body: string | null;
-  status: number;
-  answer: unknown;
-  request_id?: string;
-  logs?: string[];
-}
-
-interface TryDbQueriedBody extends TryRecordFields, SidecarRecordFields {
-  type: typeof TENPORT_EVENT.tryDbQueried;
-  sql: string;
-  rows: unknown[];
-  error?: string;
-}
-
-interface TryLogsReadBody extends TryRecordFields {
-  type: typeof TENPORT_EVENT.tryLogsRead;
-  since: string | null;
-  lines: string[];
-  scenario?: number | null;
-}
-
-interface ScenarioReport {
-  sha: string;
-  scenario: number;
-  ok: boolean;
-  errors: string[];
-  warnings?: string[];
-}
-
-interface TryScenarioFinishedBody extends EventTask, ScenarioReport {
-  type: typeof TENPORT_EVENT.tryScenarioFinished;
-  text: string;
-}
-
-interface RuntimeFailure {
-  sha: string;
-  reason: string;
-}
-
-interface RuntimeFailedBody extends EventTask, RuntimeFailure {
-  type: typeof TENPORT_EVENT.runtimeFailed;
-}
-
 export interface ReviewItem {
   file: string;
   lines?: string | null;
@@ -258,13 +168,6 @@ export type TenportEventBody =
   | DecisionMadeBody
   | NoteAddedBody
   | ProofRecordedBody
-  | TryWrittenBody
-  | TryFinishedBody
-  | TryCallMadeBody
-  | TryDbQueriedBody
-  | TryLogsReadBody
-  | TryScenarioFinishedBody
-  | RuntimeFailedBody
   | ReviewFinishedBody
   | GatePassedBody
   | CardOpenedBody
@@ -294,49 +197,6 @@ export type WrittenIntent = Omit<IntentWrittenBody, "type">;
 export type RecordedText = Omit<NoteAddedBody, "type">;
 
 export type RecordedProof = Omit<ProofRecordedBody, "type">;
-
-export type WrittenTry = EventTask & TryRecord;
-
-export type FinishedTry = Omit<TryFinishedBody, "type">;
-
-export interface MadeTryCall extends EventTask {
-  sha: string;
-  method: string;
-  path: string;
-  body: string | null;
-  status: number;
-  answer: string;
-  started_at: string;
-  duration_ms: number;
-  scenario: number | null;
-  request?: RequestOfCall;
-}
-
-interface RequestOfCall {
-  request_id: string;
-  logs: string[];
-}
-
-export interface QueriedTryDb extends EventTask {
-  sha: string;
-  sql: string;
-  rows: unknown[];
-  error: string | null;
-  started_at: string;
-  duration_ms: number;
-  scenario: number | null;
-}
-
-export interface ReadTryLogs extends EventTask {
-  sha: string;
-  since: string | null;
-  lines: string[];
-  scenario: number | null;
-}
-
-export type FinishedScenario = Omit<TryScenarioFinishedBody, "type">;
-
-export type FailedRuntime = Omit<RuntimeFailedBody, "type">;
 
 export type OpenedCard = Omit<CardOpenedBody, "type">;
 
@@ -403,113 +263,6 @@ export function proofRecorded(recorded: RecordedProof): TenportEventBody {
   return { type: TENPORT_EVENT.proofRecorded, project, task, behaviour, file, test, failure };
 }
 
-export function tryWritten(written: WrittenTry): TenportEventBody {
-  const { project, task } = written;
-  return { type: TENPORT_EVENT.tryWritten, project, task, ...tryRecordOf(written) };
-}
-
-function tryRecordOf(record: TryRecord): TryRecord {
-  if ("scenarios" in record) return { scenarios: record.scenarios };
-  return { none: true, reason: record.reason };
-}
-
-export function tryFinished(finished: FinishedTry): TenportEventBody {
-  const { project, task, sha, ok, errors, warnings = [] } = finished;
-  return { type: TENPORT_EVENT.tryFinished, project, task, sha, ok, errors, warnings };
-}
-
-export function tryCallMade(made: MadeTryCall): TenportEventBody {
-  const { project, task, sha, method, path, body, status, started_at, duration_ms, scenario } =
-    made;
-  const answer = limitAnswer(made.answer);
-  const request = requestFields(made.request);
-  return {
-    type: TENPORT_EVENT.tryCallMade,
-    project,
-    task,
-    sha,
-    method,
-    path,
-    body,
-    status,
-    answer: answer.value,
-    started_at,
-    duration_ms,
-    scenario,
-    ...request.fields,
-    ...truncatedField(answer.truncated || request.truncated),
-  };
-}
-
-interface RequestFields {
-  fields: { request_id?: string; logs?: string[] };
-  truncated: boolean;
-}
-
-function requestFields(request: RequestOfCall | undefined): RequestFields {
-  if (request === undefined) return { fields: {}, truncated: false };
-  const logs = limitItems(request.logs);
-  return {
-    fields: { request_id: request.request_id, logs: logs.value },
-    truncated: logs.truncated,
-  };
-}
-
-export function tryDbQueried(queried: QueriedTryDb): TenportEventBody {
-  const { project, task, sha, sql, error, started_at, duration_ms, scenario } = queried;
-  const rows = limitItems(queried.rows);
-  const type = TENPORT_EVENT.tryDbQueried;
-  const errorField = error === null ? {} : { error };
-  const fields = {
-    project,
-    task,
-    sha,
-    sql,
-    rows: rows.value,
-    ...errorField,
-    started_at,
-    duration_ms,
-    scenario,
-  };
-  return { type, ...fields, ...truncatedField(rows.truncated) };
-}
-
-export function tryLogsRead(read: ReadTryLogs): TenportEventBody {
-  const { project, task, sha, since, scenario } = read;
-  const lines = limitItems(read.lines);
-  const type = TENPORT_EVENT.tryLogsRead;
-  return {
-    type,
-    project,
-    task,
-    sha,
-    since,
-    lines: lines.value,
-    scenario,
-    ...truncatedField(lines.truncated),
-  };
-}
-
-export function tryScenarioFinished(finished: FinishedScenario): TenportEventBody {
-  const { project, task, sha, scenario, text, ok, errors, warnings = [] } = finished;
-  return {
-    type: TENPORT_EVENT.tryScenarioFinished,
-    project,
-    task,
-    sha,
-    scenario,
-    text,
-    ok,
-    errors,
-    warnings,
-  };
-}
-
-export function runtimeFailed(failed: FailedRuntime): TenportEventBody {
-  const { project, task, sha, reason } = failed;
-  return { type: TENPORT_EVENT.runtimeFailed, project, task, sha, reason };
-}
-
 export function reviewFinished(finished: FinishedReview): TenportEventBody {
   return { type: TENPORT_EVENT.reviewFinished, ...finished };
 }
@@ -554,15 +307,6 @@ const TaskEventFields = {
   task: z.string().refine(isSafeName).transform(taskId),
   head: z.string().exactOptional(),
   clean: z.boolean().exactOptional(),
-};
-
-const TryRecordSchemaFields = {
-  ...TaskEventFields,
-  sha: z.string(),
-  truncated: z.literal(true).exactOptional(),
-  started_at: z.string().exactOptional(),
-  duration_ms: z.number().exactOptional(),
-  scenario: z.number().nullable().exactOptional(),
 };
 
 const SingleShapeEventSchema = z.discriminatedUnion("type", [
@@ -617,60 +361,6 @@ const SingleShapeEventSchema = z.discriminatedUnion("type", [
   }),
   z.object({
     ...TaskEventFields,
-    type: z.literal(TENPORT_EVENT.tryWritten),
-    none: z.literal(true),
-    reason: z.string(),
-  }),
-  z.object({
-    ...TaskEventFields,
-    type: z.literal(TENPORT_EVENT.tryFinished),
-    sha: z.string(),
-    ok: z.boolean(),
-    errors: z.array(z.string()),
-    warnings: z.array(z.string()).exactOptional(),
-  }),
-  z.object({
-    ...TryRecordSchemaFields,
-    type: z.literal(TENPORT_EVENT.tryCallMade),
-    method: z.string(),
-    path: z.string(),
-    body: z.string().nullable(),
-    status: z.number(),
-    answer: z.unknown(),
-    request_id: z.string().exactOptional(),
-    logs: z.array(z.string()).exactOptional(),
-  }),
-  z.object({
-    ...TryRecordSchemaFields,
-    type: z.literal(TENPORT_EVENT.tryDbQueried),
-    sql: z.string(),
-    rows: z.array(z.unknown()),
-    error: z.string().exactOptional(),
-  }),
-  z.object({
-    ...TryRecordSchemaFields,
-    type: z.literal(TENPORT_EVENT.tryLogsRead),
-    since: z.string().nullable(),
-    lines: z.array(z.string()),
-  }),
-  z.object({
-    ...TaskEventFields,
-    type: z.literal(TENPORT_EVENT.tryScenarioFinished),
-    sha: z.string(),
-    scenario: z.number(),
-    text: z.string(),
-    ok: z.boolean(),
-    errors: z.array(z.string()),
-    warnings: z.array(z.string()).exactOptional(),
-  }),
-  z.object({
-    ...TaskEventFields,
-    type: z.literal(TENPORT_EVENT.runtimeFailed),
-    sha: z.string(),
-    reason: z.string(),
-  }),
-  z.object({
-    ...TaskEventFields,
     type: z.literal(TENPORT_EVENT.reviewFinished),
     message: z.string(),
     sha: z.string().exactOptional(),
@@ -698,16 +388,7 @@ const SingleShapeEventSchema = z.discriminatedUnion("type", [
   z.looseObject({ ...TaskEventFields, type: z.literal(TENPORT_EVENT.pullRequestOpened) }),
 ]);
 
-const ScenariosWrittenSchema = z.object({
-  ...TaskEventFields,
-  type: z.literal(TENPORT_EVENT.tryWritten),
-  scenarios: z.array(z.string()),
-});
-
-const TenportEventSchema: z.ZodType<TenportEvent> = z.union([
-  SingleShapeEventSchema,
-  ScenariosWrittenSchema,
-]);
+const TenportEventSchema: z.ZodType<TenportEvent> = SingleShapeEventSchema;
 
 const UnknownEventSchema = z.looseObject({
   ...StampFields,
@@ -743,37 +424,6 @@ export function gatePassedInSession(logged: LoggedEvent[], session: string): boo
   return started !== -1 && gate > started;
 }
 
-export function tryScenarios(state: TaskState): string[] {
-  const { try_record } = state;
-  return try_record !== null && "scenarios" in try_record ? try_record.scenarios : [];
-}
-
-export interface ScenarioOutcome {
-  unreported: number[];
-  errors: string[];
-  warnings: string[];
-}
-
-export function scenarioOutcome(state: TaskState, sha: string): ScenarioOutcome {
-  const scenarios = tryScenarios(state);
-  const reports = state.scenario_reports_since_gate.filter((report) => report.sha === sha);
-  const unreported: number[] = [];
-  const errors: string[] = [];
-  const warnings: string[] = [];
-  scenarios.forEach((text, index) => {
-    const scenario = index + 1;
-    const report = reports.findLast((found) => found.scenario === scenario);
-    if (report === undefined) {
-      unreported.push(scenario);
-      return;
-    }
-    const prefix = (line: string) => `scenario ${scenario} (${text}): ${line}`;
-    errors.push(...report.errors.map(prefix));
-    warnings.push(...(report.warnings ?? []).map(prefix));
-  });
-  return { unreported, errors, warnings };
-}
-
 export type OpenCard = Omit<Card, "answer">;
 
 export function cardAnswer(event: LoggedEvent, card: string): string | null {
@@ -787,7 +437,6 @@ export const GATE_GAP = {
   cleanWorktree: "clean-worktree",
   fastCheck: "fast-check",
   review: "review",
-  try: "try",
   note: "note",
 } as const;
 
@@ -796,18 +445,13 @@ export type GateGap = (typeof GATE_GAP)[keyof typeof GATE_GAP];
 export const NEXT_STEP = {
   worker: "worker",
   check: "check",
-  try: "try",
   pullRequestWorker: "pr-worker",
   none: "none",
 } as const;
 
 export type NextStep = (typeof NEXT_STEP)[keyof typeof NEXT_STEP];
 
-const AGENT_STEPS: readonly NextStep[] = [
-  NEXT_STEP.worker,
-  NEXT_STEP.try,
-  NEXT_STEP.pullRequestWorker,
-];
+const AGENT_STEPS: readonly NextStep[] = [NEXT_STEP.worker, NEXT_STEP.pullRequestWorker];
 
 export function isNextStep(step: string): step is NextStep {
   return Object.values<string>(NEXT_STEP).includes(step);
@@ -836,21 +480,6 @@ const CardSchema = z.object({
 
 export type Card = z.infer<typeof CardSchema>;
 
-const RuntimeFailureSchema = z.looseObject({ sha: z.string(), reason: z.string() });
-
-const TryFailureSchema = z.union([
-  z.object({ errors: z.array(z.string()) }),
-  z.object({ reason: z.string() }),
-]);
-
-export type TryFailure = z.infer<typeof TryFailureSchema>;
-
-const TryRunSchema = z.looseObject({
-  sha: z.string(),
-  ok: z.boolean(),
-  errors: z.array(z.string()),
-});
-
 const TaskStateSchema = z.looseObject({
   intent: z
     .looseObject({
@@ -862,29 +491,6 @@ const TaskStateSchema = z.looseObject({
   decisions: z.array(z.string()),
   last_check: LastCheckSchema.nullable(),
   last_note: z.string().nullable(),
-  try_record: z
-    .union([
-      z.object({ scenarios: z.array(z.string()) }),
-      z.object({ none: z.boolean(), reason: z.string() }),
-    ])
-    .nullable()
-    .default(null),
-  try_runs: z.array(TryRunSchema).default([]),
-  try_runs_since_gate: z.array(TryRunSchema).default([]),
-  scenario_reports_since_gate: z
-    .array(
-      z.looseObject({
-        sha: z.string(),
-        scenario: z.number(),
-        ok: z.boolean(),
-        errors: z.array(z.string()),
-        warnings: z.array(z.string()).exactOptional(),
-      }),
-    )
-    .default([]),
-  try_record_times_since_gate: z.array(z.string()).default([]),
-  recorded_scenarios_since_gate: z.array(z.number()).default([]),
-  runtime_failures: z.array(RuntimeFailureSchema).default([]),
   reviews: z.array(
     z.looseObject({
       items: z.array(
@@ -918,7 +524,6 @@ export const FoldedTaskSchema = z.looseObject({
   unproved: z.array(z.string()),
   card: CardSchema.nullable(),
   failed_full_check: LastCheckSchema.nullable(),
-  try_failure: TryFailureSchema.nullable().default(null),
   waits_for: WaitedTaskSchema.nullable().default(null),
   state: TaskStateSchema,
 });
@@ -945,9 +550,4 @@ export function assertNotWaiting(task: TaskId, folded: FoldedTask): void {
 
 export function runsOnCluster(state: TaskState): boolean {
   return state.runs_on === RUNS_ON.cluster;
-}
-
-export function hasTryScenarios(state: TaskState): boolean {
-  const { try_record } = state;
-  return try_record !== null && "scenarios" in try_record && try_record.scenarios.length > 0;
 }

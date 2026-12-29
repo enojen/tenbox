@@ -1,5 +1,6 @@
 import path from "node:path";
 import { errorMessage, failedState } from "../../domain/errors/index.ts";
+import { taskNotClosedError } from "../../domain/errors/tasks.ts";
 import {
   dirtyBeforeCloseError,
   inTaskWorktreeError,
@@ -12,7 +13,6 @@ import { taskBranch, taskWorktreeDir } from "../../domain/worktrees.ts";
 import { events } from "../application/events.ts";
 import { projects } from "../application/projects.ts";
 import { type SessionTarget, sessions } from "../application/sessions.ts";
-import { tries } from "../application/tries.ts";
 import { worktrees } from "../application/worktrees/index.ts";
 import { claudeTrust } from "../infra/claude/trust.ts";
 import { env } from "../infra/env.ts";
@@ -60,7 +60,6 @@ export async function closeTask(input: CloseInput): Promise<CloseResult> {
   const removeRemote = merged || !hasLocalBranch;
   const pull = await pullBase(closeTarget, merged);
   const session = await stopSessions({ dir: taskWorktree });
-  const trySession = await stopTrySessions(projectId, id);
   if (projectId !== undefined) await saveStopped({ project: projectId, task: id }, session.ids);
   await removeTrust(taskWorktree);
   const removed = await worktrees.remove({ project, taskWorktree, branch });
@@ -73,7 +72,6 @@ export async function closeTask(input: CloseInput): Promise<CloseResult> {
     forced: force,
     pull: { base, state: pull },
     session: { state: session.state },
-    try_session: { state: trySession.state },
     worktree: { path: taskWorktree, state: removed.worktree },
     branch: { name: branch, state: removed.branch },
     remote_branch: { name: branch, state: remote },
@@ -98,6 +96,8 @@ async function saveClosed(projectId: ProjectId, id: TaskId): Promise<void> {
     await events.save(body);
   } catch (e) {
     if (!tenport.isEventRefusal(e)) throw e;
+    const task = await tenport.getTask({ project: projectId, task: id });
+    if (task.base == null) throw taskNotClosedError(id, tenport.refusalDetail(e));
     log(
       `tenbox close: Tenport refused task.closed, the task is closed already (${errorMessage(e)})`,
     );
@@ -197,19 +197,5 @@ async function stopSessions(target: SessionTarget): Promise<StoppedSessions> {
     return await sessions.stop(target);
   } catch (e) {
     return { state: failedState(e), ids: [] };
-  }
-}
-
-async function stopTrySessions(
-  projectId: ProjectId | undefined,
-  id: TaskId,
-): Promise<StoppedSessions> {
-  if (projectId === undefined) return { state: "skipped", ids: [] };
-  const task = { project: projectId, task: id };
-  const dir = await tries.ensureDir(task);
-  try {
-    return await stopSessions({ dir });
-  } finally {
-    await tries.removeDir(task);
   }
 }

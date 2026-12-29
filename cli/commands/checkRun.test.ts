@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { readdir } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import type { NextStep, TaskState } from "../../domain/events.ts";
+import type { NextStep } from "../../domain/events.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
 import { type FakeClaude, makeFakeClaude, tenbox } from "../test/cli.ts";
@@ -37,23 +37,15 @@ async function setup(manifest: Record<string, unknown>, compose?: string | null)
   await files.write(path.join(taskWorktree, "untracked.txt"), "untracked\n");
   writeTaskEvent(project.tenport, { id: GATE_ID, type: "gate.passed", sha });
   project.tenport.setFoldedTask((stored) =>
-    foldedTaskOf({ step: stepAfter(stored), sha, gaps: [], state: tryRecordOf(stored) }),
+    foldedTaskOf({ step: stepAfter(stored), sha, gaps: [] }),
   );
-}
-
-function tryRecordOf(stored: Record<string, unknown>[]): Partial<TaskState> {
-  const written = stored.findLast((event) => event.type === "try.written");
-  if (written === undefined) return { try_record: null };
-  if (Array.isArray(written.scenarios)) return { try_record: { scenarios: written.scenarios } };
-  return { try_record: { none: true, reason: String(written.reason) } };
 }
 
 function stepAfter(stored: Record<string, unknown>[]): NextStep {
   const full = stored.findLast((event) => event.type === "check.finished" && event.tier === "full");
   if (full === undefined) return "check";
   if (full.ok !== true) return "worker";
-  const scenarios = stored.some((event) => event.type === "try.written" && "scenarios" in event);
-  return scenarios ? "try" : "pr-worker";
+  return "pr-worker";
 }
 
 const checkRun = () => tenbox(["check-run", "T-1", "--sha", sha], taskWorktree, claude.env);
@@ -184,142 +176,6 @@ describe("tenbox check-run", () => {
     expect(leftover).toEqual([]);
   });
 
-  describe("the Try image", () => {
-    const writeScenarios = () =>
-      writeTaskEvent(project.tenport, { id: "019a-try-1", type: "try.written", scenarios: ["s"] });
-
-    test("a green full tier with scenarios builds the image project:sha in the clean clone", async () => {
-      await setup({ checks: { full: { unit: "true" } } });
-      await writeScenarios();
-      const calls = fakeDocker();
-
-      const run = await checkRun();
-
-      expect(run.json).toMatchObject({ ok: true, step: "try" });
-      expect(calls[0]).toEqual(["build", "-t", `demo:${sha}`, "."]);
-      expect(calls[1]?.slice(0, 2)).toEqual(["compose", "-p"]);
-      const finished = await finishedChecks();
-      expect(finished).toMatchObject([{ tier: "full", sha, ok: true }]);
-    });
-
-    test("check-run reads the scenarios from the task state of Tenport", async () => {
-      await setup({ checks: { full: { unit: "true" } } });
-      await writeScenarios();
-      fakeDocker();
-      project.tenport.requests().length = 0;
-
-      await checkRun();
-
-      const paths = project.tenport.requests().map((request) => request.path);
-      expect(paths).toContain("/tasks/T-1/state");
-    });
-
-    test("without scenarios or after a no Try record no image is built", async () => {
-      await setup({ checks: { full: { unit: "true" } } });
-      writeTaskEvent(project.tenport, {
-        id: "019a-try-1",
-        type: "try.written",
-        none: true,
-        reason: "r",
-      });
-      const calls = fakeDocker();
-
-      const run = await checkRun();
-
-      expect(run.json).toMatchObject({ ok: true, step: "pr-worker" });
-      expect(calls).toEqual([]);
-    });
-
-    test("no image is built when no compose service has build", async () => {
-      const compose = `services:
-  tenport:
-    image: ghcr.io/enojen/tenport-try@sha256:abc
-    ports: ["8080:3000"]
-`;
-      await setup({ try: { service: "tenport" }, checks: { full: { unit: "true" } } }, compose);
-      await writeScenarios();
-      const calls = fakeDocker();
-
-      const run = await checkRun();
-
-      expect(run.json).toMatchObject({ ok: true, step: "try" });
-      expect(calls.filter((call) => call[0] === "build")).toEqual([]);
-    });
-
-    test("no image is built when the manifest says try.runtime is none", async () => {
-      await setup({ try: { runtime: "none" }, checks: { full: { unit: "true" } } });
-      await writeScenarios();
-      const calls = fakeDocker();
-
-      const run = await checkRun();
-
-      expect(run.json).toMatchObject({ ok: true, step: "try" });
-      expect(calls.filter((call) => call[0] === "build")).toEqual([]);
-    });
-
-    test("a red full tier builds no image", async () => {
-      await setup({ checks: { full: { e2e: "exit 3" } } });
-      await writeScenarios();
-      const calls = fakeDocker();
-
-      await checkRun();
-
-      expect(calls).toEqual([]);
-    });
-
-    test("a failed build sends a second, red full check with the reason in the summary", async () => {
-      await setup({ checks: { full: { unit: "true" } } });
-      await writeScenarios();
-      fakeDocker(() => ({ exitCode: 1, stderr: "no such Dockerfile" }));
-
-      const run = await checkRun();
-
-      expect(run.json).toMatchObject({ ok: true, step: "worker" });
-      const finished = await finishedChecks();
-      expect(finished).toMatchObject([
-        { tier: "full", sha, ok: true },
-        { tier: "full", sha, ok: false, summary: expect.stringContaining("no such Dockerfile") },
-      ]);
-      const leftover = await cloneDirs();
-      expect(leftover).toEqual([]);
-    });
-
-    test("a build that passes its time limit makes the full check red and says in the summary that the build was stopped", async () => {
-      await setup({ checks: { full: { unit: "true" } } });
-      await writeScenarios();
-      fakeDocker(() => ({
-        exitCode: 143,
-        stderr: "#13 476.3    Compiling kube v5.1.0\n",
-        timedOut: true,
-      }));
-
-      await checkRun();
-
-      const finished = await finishedChecks();
-      const stopped = "docker build failed: stopped after 45 minutes, its time limit";
-      const summary = `${stopped}; the last lines:\n#13 476.3    Compiling kube v5.1.0`;
-      expect(finished).toMatchObject([{ ok: true }, { ok: false, summary }]);
-    });
-
-    test("a build that prints nothing for its silence limit makes the full check red and says so in the summary", async () => {
-      await setup({ checks: { full: { unit: "true" } } });
-      await writeScenarios();
-      fakeDocker(() => ({
-        exitCode: 143,
-        stderr: "#13 476.3    Compiling kube v5.1.0\n",
-        timedOut: true,
-        silenceTimedOut: true,
-      }));
-
-      await checkRun();
-
-      const finished = await finishedChecks();
-      const stopped = "docker build failed: printed nothing for 10 minutes, its silence limit";
-      const summary = `${stopped}; the last lines:\n#13 476.3    Compiling kube v5.1.0`;
-      expect(finished).toMatchObject([{ ok: true }, { ok: false, summary }]);
-    });
-  });
-
   describe("the backing services", () => {
     const WITH_DB = `services:
   db:
@@ -333,9 +189,13 @@ describe("tenbox check-run", () => {
     const ranFile = path.join(os.tmpdir(), `ran-marker-${process.pid}.txt`);
     const recordRan = () => files.read(ranFile);
 
-    test("only the services with image start before the full tier and stop after it", async () => {
+    test("only the services with image start before the full tier and stop after it, whatever a try part of the manifest says", async () => {
       await files.remove(ranFile);
-      await setup({ checks: { full: { unit: `echo ran > ${ranFile}` } } }, WITH_DB);
+      const ignoredTry = { service: "app", database: { service: "db", path: "/data/app.db" } };
+      await setup(
+        { try: ignoredTry, checks: { full: { unit: `echo ran > ${ranFile}` } } },
+        WITH_DB,
+      );
       const ranWhen: Record<string, string | null> = {};
       const calls = fakeDocker(async (args) => {
         ranWhen[args.includes("up") ? "up" : "down"] = await recordRan();
@@ -396,33 +256,6 @@ describe("tenbox check-run", () => {
       expect(finished).toMatchObject([
         { tier: "full", sha, ok: false, summary: expect.stringContaining("db") },
       ]);
-    });
-
-    test("the try service of the manifest at the checked sha is no backing service", async () => {
-      const compose = `services:
-  tenport:
-    image: ghcr.io/enojen/tenport-try@sha256:abc
-    ports: ["18080:8080"]
-`;
-      await setup({ checks: { full: { unit: "true" } } }, compose);
-      const manifest = {
-        project: "demo",
-        id: "k7f3qa",
-        checks: { full: { unit: "true" } },
-        try: { service: "tenport" },
-      };
-      await files.write(path.join(taskWorktree, "tenbox.yaml"), JSON.stringify(manifest));
-      await git.run(["commit", "-am", "name the try service"], taskWorktree);
-      sha = await git.run(["rev-parse", "HEAD"], taskWorktree);
-      writeTaskEvent(project.tenport, { id: GATE_ID, type: "gate.passed", sha });
-      const calls = fakeDocker();
-
-      const run = await checkRun();
-
-      expect(run.json).toMatchObject({ ok: true, step: "pr-worker" });
-      expect(calls).toEqual([]);
-      const finished = await finishedChecks();
-      expect(finished).toMatchObject([{ tier: "full", sha, ok: true }]);
     });
 
     test("no compose.yaml, or no service with image, starts nothing", async () => {

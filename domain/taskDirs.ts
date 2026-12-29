@@ -24,14 +24,6 @@ export function checkLogFile(dir: string, check: string): string {
   return path.join(checkLogsDir(dir), `${check}.log`);
 }
 
-export function tryComposeFile(dir: string, sha: string): string {
-  return path.join(dir, `try-compose-${sha}.json`);
-}
-
 export function checkRunLogFile(dir: string, sha: string): string {
   return path.join(dir, `check-run-${sha}.log`);
-}
-
-export function tryDir(tenboxHome: string, projectId: ProjectId, id: TaskId): string {
-  return path.join(tenboxHome, "try", `${projectId}-${id}`);
 }

@@ -30,3 +30,7 @@ export function unknownStepError(step: string): TenboxError {
     { step },
   );
 }
+
+export function taskNotClosedError(id: string, reason: string): TenboxError {
+  return new TenboxError(`Tenport did not close task ${id}: ${reason}`, "task-not-closed");
+}

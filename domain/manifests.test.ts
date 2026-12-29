@@ -127,17 +127,9 @@ describe("id", () => {
   });
 });
 
-test("the manifest parses try.code, and a try with an empty glob is refused", () => {
-  const code = ["crates/*/src/**", "Cargo.toml"];
-  const m = mergeManifest([{ file: "tenbox.yaml", value: { try: { code } } }]);
-  expect(m.try?.code).toEqual(code);
-  const empty = { file: "tenbox.yaml", value: { try: { code: [""] } } };
-  expect(() => mergeManifest([empty])).toThrow();
-});
-
-test("the manifest parses try.runtime none, and refuses another value", () => {
-  const none = { file: "tenbox.yaml", value: { try: { runtime: "none" } } };
-  expect(mergeManifest([none]).try?.runtime).toBe("none");
-  const other = { file: "tenbox.yaml", value: { try: { runtime: "compose" } } };
-  expect(() => mergeManifest([other])).toThrow();
+test("a manifest with a try part is read, and the part is ignored", () => {
+  const value = { try: { code: ["src/**"], runtime: "none", database: { service: "db" } } };
+  const m = mergeManifest([{ file: "tenbox.yaml", value }]);
+  expect(m).not.toHaveProperty("try");
+  expect(m.base).toBe("main");
 });

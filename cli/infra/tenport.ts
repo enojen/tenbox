@@ -7,6 +7,7 @@ import {
   WrittenLoginSchema,
 } from "../../domain/agents.ts";
 import { gateRefusedError, noTenportError } from "../../domain/errors/events.ts";
+import { errorMessage } from "../../domain/errors/index.ts";
 import { unexpectedAnswerError } from "../../domain/errors/tools.ts";
 import {
   type EventTask,
@@ -53,7 +54,7 @@ import {
 } from "./http.ts";
 
 interface AgentLogin {
-  agent: string;
+  name: string | null;
   credentials: string;
 }
 
@@ -94,6 +95,8 @@ const TaskSchema = z.looseObject({
   description: z.string().nullable().exactOptional(),
   url: z.string(),
   comments: CommentSchema.array(),
+  base: z.string().nullable().exactOptional(),
+  in_progress: z.boolean(),
 });
 
 type Task = z.infer<typeof TaskSchema>;
@@ -153,7 +156,8 @@ export interface TaskHead extends EventTask, WorktreeHead {
 const GATE_REFUSED = "gate-refused";
 const EVENT_REFUSED = "event-refused";
 const TASK_IN_PROGRESS = "task-in-progress";
-const ProblemCodeSchema = z.looseObject({ code: z.string() });
+const NO_AGENT = "no-agent";
+const ProblemCodeSchema = z.looseObject({ code: z.string(), detail: z.string().optional() });
 
 interface LaneEventsPage {
   lane: EventLane;
@@ -163,10 +167,11 @@ interface LaneEventsPage {
 export const tenport = {
   sendEvents,
   isEventRefusal,
+  refusalDetail,
+  isNoAgent,
   isTaskInProgress,
   startRun,
   startNextStep,
-  removeRun,
   openPullRequest,
   findPullRequest,
   getTask,
@@ -196,12 +201,28 @@ function isEventRefusal(error: unknown): boolean {
   return isConflictWithCode(error, EVENT_REFUSED);
 }
 
+function refusalDetail(error: unknown): string {
+  const problem = ProblemCodeSchema.safeParse(failedData(error));
+  return problem.success && problem.data.detail !== undefined
+    ? problem.data.detail
+    : errorMessage(error);
+}
+
 function isTaskInProgress(error: unknown): boolean {
   return isConflictWithCode(error, TASK_IN_PROGRESS);
 }
 
+function isNoAgent(error: unknown): boolean {
+  const status = failedStatus(error);
+  if (status === HTTP_STATUS.notFound) return true;
+  return status === HTTP_STATUS.badRequest && hasProblemCode(error, NO_AGENT);
+}
+
 function isConflictWithCode(error: unknown, code: string): boolean {
-  if (failedStatus(error) !== HTTP_STATUS.conflict) return false;
+  return failedStatus(error) === HTTP_STATUS.conflict && hasProblemCode(error, code);
+}
+
+function hasProblemCode(error: unknown, code: string): boolean {
   const problem = ProblemCodeSchema.safeParse(failedData(error));
   return problem.success && problem.data.code === code;
 }
@@ -286,10 +307,6 @@ async function startNextStep(task: EventTask): Promise<StartedStep> {
   return await api().post(path, undefined, StartedStepSchema);
 }
 
-async function removeRun(name: string): Promise<void> {
-  await api().delete(`runs/${encodeURIComponent(name)}`);
-}
-
 async function getTask(task: EventTask): Promise<Task> {
   const query = new URLSearchParams({ project: task.project });
   return await api().get(`tasks/${encodeURIComponent(task.task)}?${query}`, TaskSchema);
@@ -304,8 +321,8 @@ async function listAgents(): Promise<Agent[]> {
 }
 
 async function writeAgentLogin(login: AgentLogin): Promise<WrittenLogin> {
-  const path = `agents/${encodeURIComponent(login.agent)}/login`;
-  return await api().put(path, { value: login.credentials }, WrittenLoginSchema);
+  const body = { value: login.credentials, agent_name: login.name };
+  return await api().put("agents/login", body, WrittenLoginSchema);
 }
 
 async function fileReport(report: NewReport): Promise<Report> {

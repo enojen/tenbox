@@ -2,7 +2,6 @@ import type { Agent } from "../../domain/agents.ts";
 import type { FailedState } from "../../domain/errors/index.ts";
 import type { LoggedEvent, NextStep, OpenCard, TenportEvent } from "../../domain/events.ts";
 import type { Handoff, Lane, LaneClone, LaneSummary, PhaseState } from "../../domain/lanes.ts";
-import type { TryDatabase } from "../../domain/manifests.ts";
 import { objects } from "../../domain/utils.ts";
 import type { SessionStartInfo, SessionStopState } from "../application/sessions.ts";
 import type { SetupResult } from "../application/setups.ts";
@@ -73,7 +72,6 @@ export interface CloseResult {
   forced: boolean;
   pull: PullInfo;
   session: SessionStopInfo;
-  try_session: SessionStopInfo;
   worktree: WorktreeRemoveInfo;
   branch: BranchRemoveInfo;
   remote_branch: RemoteBranchInfo;
@@ -167,12 +165,6 @@ export interface ClusterNextResult {
   run: string | null;
 }
 
-export interface RuntimeRemovedResult {
-  ok: true;
-  task: string;
-  runtime: string;
-}
-
 export interface StatusResult {
   ok: true;
   task: string;
@@ -195,29 +187,6 @@ export interface AnswerResult {
   task: string;
   card: string;
   agent: SessionStartInfo;
-}
-
-export interface TryShowResult {
-  ok: true;
-  task: string;
-  worktree: string;
-  scenarios: string[];
-  address: string | null;
-  sidecar: string | null;
-  database: TryDatabase | null;
-  guide: string | null;
-}
-
-export interface ScenarioStartResult {
-  ok: true;
-  task: string;
-  scenario: number;
-}
-
-export interface TryLogsResult {
-  ok: true;
-  task: string;
-  lines: string[];
 }
 
 export interface TaskResult {
