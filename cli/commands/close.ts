@@ -6,6 +6,7 @@ import {
   noPullRequestError,
   unmergedError,
 } from "../../domain/errors/worktrees.ts";
+import { taskNotClosedError } from "../../domain/errors/tasks.ts";
 import { type EventTask, sessionStopped, taskClosed } from "../../domain/events.ts";
 import type { ProjectId, TaskId } from "../../domain/ids.ts";
 import { taskBranch, taskWorktreeDir } from "../../domain/worktrees.ts";
@@ -98,6 +99,8 @@ async function saveClosed(projectId: ProjectId, id: TaskId): Promise<void> {
     await events.save(body);
   } catch (e) {
     if (!tenport.isEventRefusal(e)) throw e;
+    const task = await tenport.getTask({ project: projectId, task: id });
+    if (task.base === null) throw taskNotClosedError(id, tenport.refusalDetail(e));
     log(
       `tenbox close: Tenport refused task.closed, the task is closed already (${errorMessage(e)})`,
     );
