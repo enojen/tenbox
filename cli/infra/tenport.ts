@@ -95,7 +95,7 @@ const TaskSchema = z.looseObject({
   description: z.string().nullable().exactOptional(),
   url: z.string(),
   comments: CommentSchema.array(),
-  base: z.string().nullable(),
+  base: z.string().nullable().exactOptional(),
   in_progress: z.boolean(),
 });
 
