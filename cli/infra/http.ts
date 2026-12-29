@@ -24,6 +24,7 @@ export const HTTP_STATUS = {
   created: 201,
   noContent: 204,
   badRequest: 400,
+  notFound: 404,
   conflict: 409,
   tooManyRequests: 429,
   badGateway: 502,

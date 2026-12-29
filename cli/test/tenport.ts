@@ -397,7 +397,7 @@ function answer(state: FakeState, planned: PlannedAnswer = { status: HTTP_OK }):
   if (method === "POST" && path === "/reports") return fileReport(request.body);
   if (method === "POST" && path === "/runs") return startRun(request.body, state.busyTasks);
   if (path.startsWith("/runs/")) return answerRun(state);
-  return answerAgentLogin(request);
+  return answerAgentLogin(state);
 }
 
 function answerPullRequests(state: FakeState): Response {
@@ -460,12 +460,18 @@ function eventRefused(): Response {
   return Response.json(problem, { status: HTTP_CONFLICT });
 }
 
-function answerAgentLogin(request: TenportRequest): Response {
-  const { method, path } = request;
-  const agent = path.match(/^\/agents\/([^/]+)\/login$/)?.[1];
-  if (method === "PUT" && agent !== undefined)
-    return Response.json({ agent, changed: LOGIN_CHANGED });
-  return new Response(null, { status: HTTP_NOT_FOUND });
+const NewLoginByNameSchema = z.object({ agent_name: z.string().nullable() });
+
+function answerAgentLogin(state: FakeState): Response {
+  const { request, agents } = state;
+  if (request.method !== "PUT" || request.path !== "/agents/login")
+    return new Response(null, { status: HTTP_NOT_FOUND });
+  const { agent_name: name } = NewLoginByNameSchema.parse(request.body);
+  const agent = agents.find((one) => (name === null ? one.default : one.name === name));
+  if (agent === undefined && name === null)
+    return Response.json({ code: "no-agent" }, { status: HTTP_BAD_REQUEST });
+  if (agent === undefined) return new Response(null, { status: HTTP_NOT_FOUND });
+  return Response.json({ agent: agent.id, changed: LOGIN_CHANGED });
 }
 
 function answerTasks(state: FakeState): Response {
