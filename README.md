@@ -153,7 +153,6 @@ Tenport, with no real `claude`, `gh` or `docker`. The code rules are in [`CLAUDE
 ## Documentation
 
 - [`docs/reference.md`](docs/reference.md): every command, event and file, as built today.
-- [`docs/try.md`](docs/try.md): how a try agent tries Tenbox itself against Tenport in try mode.
 - [`docs/design.md`](docs/design.md): an earlier target design. Where it differs from the
   reference, the reference describes the code.
 
