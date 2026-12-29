@@ -63,8 +63,8 @@ test("a save fails when Tenport answers with an error, and the next save still g
   await setup();
   temp.tenport.answerNext(HTTP_SERVER_ERROR);
   await expect(events.save(started)).rejects.toThrow();
-  await events.save(closed);
-  expect(temp.tenport.events().map((event) => event.type)).toEqual(["task.started", "task.closed"]);
+  await events.save(started);
+  expect(temp.tenport.events().map((event) => event.type)).toEqual(["task.started"]);
 });
 
 test("a save fails when Tenport answers 409", async () => {

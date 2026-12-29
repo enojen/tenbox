@@ -1,12 +1,12 @@
 import path from "node:path";
 import { errorMessage, failedState } from "../../domain/errors/index.ts";
+import { taskNotClosedError } from "../../domain/errors/tasks.ts";
 import {
   dirtyBeforeCloseError,
   inTaskWorktreeError,
   noPullRequestError,
   unmergedError,
 } from "../../domain/errors/worktrees.ts";
-import { taskNotClosedError } from "../../domain/errors/tasks.ts";
 import { type EventTask, sessionStopped, taskClosed } from "../../domain/events.ts";
 import type { ProjectId, TaskId } from "../../domain/ids.ts";
 import { taskBranch, taskWorktreeDir } from "../../domain/worktrees.ts";

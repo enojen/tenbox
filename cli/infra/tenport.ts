@@ -6,8 +6,8 @@ import {
   type WrittenLogin,
   WrittenLoginSchema,
 } from "../../domain/agents.ts";
-import { errorMessage } from "../../domain/errors/index.ts";
 import { gateRefusedError, noTenportError } from "../../domain/errors/events.ts";
+import { errorMessage } from "../../domain/errors/index.ts";
 import { unexpectedAnswerError } from "../../domain/errors/tools.ts";
 import {
   type EventTask,
