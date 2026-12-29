@@ -7,7 +7,6 @@ import { events } from "../application/events.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
 import { type FakeClaude, makeFakeClaude, tenbox } from "../test/cli.ts";
-import { fakeDocker } from "../test/fakeTools.ts";
 import { captureStderr, exists } from "../test/helpers.ts";
 import { makeTempProject, type TempProject } from "../test/tempProject.ts";
 import { foldedTaskOf, TASK_DESCRIPTION, TASK_TITLE, TENPORT_TOKEN } from "../test/tenport.ts";
@@ -27,7 +26,6 @@ const OTHER_SESSION = "22222222-bbbb-4bbb-8bbb-222222222222";
 const BEFORE = "2026-12-06T10:00:00.000Z";
 const AFTER = "2026-12-06T10:01:00.000Z";
 const LATER = "2026-12-06T10:02:00.000Z";
-const TRY_WRITTEN = "2026-12-06T10:01:30.000Z";
 
 let project: TempProject;
 let taskWorktree: string;
@@ -49,7 +47,7 @@ test("session-start writes session.started and prints the task state that Tenpor
   await setup();
   project.tenport.setFoldedTask(
     foldedTaskOf({
-      gaps: ["proof", "fast-check", "review", "try", "note"],
+      gaps: ["proof", "fast-check", "review", "note"],
       unproved: ["b"],
       state: {
         intent: { goal: "g", behaviours: ["b"], new_files: [] },
@@ -84,7 +82,6 @@ test("session-start writes session.started and prints the task state that Tenpor
         "- d",
         "Last check: none",
         "Last note: none",
-        "Try: not written",
         "Reviews: none",
         "Running sessions: s-1",
         'Next step: prove "b", a red test first: tenbox proof T-1 --behaviour B --file F --test T --failure X',
@@ -471,19 +468,6 @@ describe("Stop hook", () => {
     );
   }
 
-  async function writeTryScenarios(): Promise<void> {
-    writeEvent(TRY_WRITTEN, { type: "try.written", scenarios: ["s"] });
-  }
-
-  async function commitCompose(): Promise<void> {
-    await files.write(
-      path.join(taskWorktree, "compose.yaml"),
-      'services:\n  api:\n    build: .\n    ports:\n      - "8080:3000"\n',
-    );
-    await git.run(["add", "-A"], taskWorktree);
-    await git.run(["commit", "-m", "compose"], taskWorktree);
-  }
-
   async function setBusyWorker(session: string): Promise<void> {
     const real = await files.realPath(taskWorktree);
     await claude.setSessions([
@@ -516,17 +500,14 @@ describe("Stop hook", () => {
 
   async function setupGatedWorker(): Promise<void> {
     await addFullCheck();
-    await commitCompose();
     sessionStarted(BEFORE);
     const sha = await writeGate(AFTER);
-    await writeTryScenarios();
     await writeFullCheck(LATER, sha);
     await setBusyWorker(WORKER_SESSION);
-    project.tenport.setFoldedTask(foldedTaskOf({ step: "try", sha, gaps: [] }));
-    fakeDocker();
+    project.tenport.setFoldedTask(foldedTaskOf({ step: "pr-worker", sha, gaps: [] }));
   }
 
-  test("a Stop of the worker that passed the gate starts the try step although that worker is still busy", async () => {
+  test("a Stop of the worker that passed the gate starts the pr-worker step although that worker is still busy", async () => {
     await setupGatedWorker();
 
     const output = await runStopHook(stopInput());
@@ -534,7 +515,7 @@ describe("Stop hook", () => {
     const starts = await backgroundStarts();
     expect(output).toEqual({});
     expect(starts).toHaveLength(1);
-    expect(starts[0]).toContain("tenbox:try");
+    expect(starts[0]).toContain("tenbox:worker");
   });
 
   test("a Stop of the worker that passed the gate still finds another running session", async () => {
@@ -618,11 +599,11 @@ describe("Stop hook", () => {
 
   test("a Stop outside a task worktree starts nothing", async () => {
     await setupGatedWorker();
-    const tryDir = path.join(project.tenboxHome, "try", "k7f3qa-T-1");
-    await files.mkdir(tryDir);
+    const elsewhere = path.join(project.tenboxHome, "elsewhere");
+    await files.mkdir(elsewhere);
 
     const stopped = await captureStderr(async () => {
-      await runStopHook(stopInput({ cwd: tryDir }));
+      await runStopHook(stopInput({ cwd: elsewhere }));
       await runStopHook(stopInput({ cwd: project.mainDir }));
     });
 

@@ -63,21 +63,6 @@ const ChecksSchema = z
     }
   });
 
-const TryDatabaseSchema = z
-  .object({ service: z.string().min(1), path: z.string().startsWith("/") })
-  .strict();
-
-const TrySchema = z
-  .object({
-    database: TryDatabaseSchema.optional(),
-    service: z.string().min(1).optional(),
-    runtime: z.literal("none").optional(),
-    code: z.array(z.string().min(1)).optional(),
-  })
-  .strict();
-
-export type TryDatabase = z.infer<typeof TryDatabaseSchema>;
-
 const ManifestSchema = z.object({
   id: z
     .string()
@@ -95,7 +80,6 @@ const ManifestSchema = z.object({
   model: z.string().min(1).default("sonnet"),
   checks: ChecksSchema.default({ fast: {}, full: {} }),
   names: NamesSchema.prefault({}),
-  try: TrySchema.optional(),
 });
 
 export type Manifest = z.infer<typeof ManifestSchema>;
@@ -103,10 +87,6 @@ export type Names = z.infer<typeof NamesSchema>;
 
 export function hasFullChecks(manifest: Manifest): boolean {
   return Object.keys(manifest.checks.full).length > 0;
-}
-
-export function hasTryRuntime(manifest: Manifest): boolean {
-  return manifest.try?.runtime !== "none";
 }
 
 export interface ManifestLayer {

@@ -7,7 +7,6 @@ import {
   NEXT_STEP,
   RUNS_ON,
   type TaskState,
-  type TryRecord,
 } from "../../domain/events.ts";
 import { RUN_KIND } from "../../domain/runs.ts";
 import { jsons, objects } from "../../domain/utils.ts";
@@ -16,7 +15,7 @@ import { answerLanes, type FakeLanes, newFakeLanes } from "./tenportLanes.ts";
 
 const HTTP_OK = 200;
 const HTTP_CREATED = 201;
-const HTTP_NO_CONTENT = 204;
+const _HTTP_NO_CONTENT = 204;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_NOT_FOUND = 404;
 const HTTP_CONFLICT = 409;
@@ -49,7 +48,6 @@ export interface FakeTenport {
   storedEvents: Record<string, unknown>[];
   busyTasks: string[];
   lanes: FakeLanes;
-  runtime: FakeRuntime;
   nextStep: FakeNextStep;
   requests(): TenportRequest[];
   events(): Record<string, unknown>[];
@@ -74,13 +72,6 @@ const EMPTY_TASK_STATE: TaskState = {
   decisions: [],
   last_check: null,
   last_note: null,
-  try_record: null,
-  try_runs: [],
-  try_runs_since_gate: [],
-  scenario_reports_since_gate: [],
-  try_record_times_since_gate: [],
-  recorded_scenarios_since_gate: [],
-  runtime_failures: [],
   reviews: [],
   gates: [],
   cards: [],
@@ -100,11 +91,10 @@ export function foldedTaskOf(change: FoldedTaskChange = {}): FoldedTask {
   return {
     step: NEXT_STEP.worker,
     sha: null,
-    gaps: [GATE_GAP.intent, GATE_GAP.fastCheck, GATE_GAP.review, GATE_GAP.try, GATE_GAP.note],
+    gaps: [GATE_GAP.intent, GATE_GAP.fastCheck, GATE_GAP.review, GATE_GAP.note],
     unproved: [],
     card: null,
     failed_full_check: null,
-    try_failure: null,
     waits_for: null,
     ...answer,
     state: { ...EMPTY_TASK_STATE, ...state },
@@ -164,106 +154,6 @@ export function foldedStartOf(storedEvents: Record<string, unknown>[]): FoldedTa
   return foldedTaskOf({ state: { base, runs_on } });
 }
 
-type TryState = Pick<
-  TaskState,
-  | "gates"
-  | "try_record"
-  | "try_runs"
-  | "try_runs_since_gate"
-  | "scenario_reports_since_gate"
-  | "try_record_times_since_gate"
-  | "recorded_scenarios_since_gate"
->;
-
-const EMPTY_SINCE_GATE = {
-  try_runs_since_gate: [],
-  scenario_reports_since_gate: [],
-  try_record_times_since_gate: [],
-  recorded_scenarios_since_gate: [],
-};
-
-const EMPTY_TRY_STATE: TryState = {
-  gates: [],
-  try_record: null,
-  try_runs: [],
-  ...EMPTY_SINCE_GATE,
-};
-
-const StoredTryEventSchema = z.looseObject({
-  type: z.string(),
-  sha: z.string().default(""),
-  scenario: z.number().nullable().default(null),
-  started_at: z.string().optional(),
-  scenarios: z.array(z.string()).optional(),
-  reason: z.string().default(""),
-  ok: z.boolean().default(false),
-  errors: z.array(z.string()).default([]),
-  warnings: z.array(z.string()).default([]),
-});
-
-type StoredTryEvent = z.infer<typeof StoredTryEventSchema>;
-
-export function foldedTryStateOf(storedEvents: Record<string, unknown>[]): TryState {
-  return storedEvents
-    .map((event) => StoredTryEventSchema.parse(event))
-    .reduce(foldTryEvent, EMPTY_TRY_STATE);
-}
-
-function foldTryEvent(state: TryState, event: StoredTryEvent): TryState {
-  const { type, sha } = event;
-  switch (type) {
-    case "gate.passed":
-      return { ...state, gates: [...state.gates, sha], ...EMPTY_SINCE_GATE };
-    case "try.written":
-      return { ...state, try_record: tryRecordOf(event) };
-    case "try.finished":
-      return withTryRun(state, event);
-    case "try.scenario_finished":
-      return withScenarioReport(state, event);
-    case "try.call_made":
-    case "try.db_queried":
-      return withRecordedScenario(withRecordTime(state, event.started_at), event.scenario);
-    case "try.logs_read":
-      return withRecordedScenario(state, event.scenario);
-    default:
-      return state;
-  }
-}
-
-function tryRecordOf(event: StoredTryEvent): TryRecord {
-  const { scenarios, reason } = event;
-  return scenarios === undefined ? { none: true, reason } : { scenarios };
-}
-
-function withTryRun(state: TryState, event: StoredTryEvent): TryState {
-  const { sha, ok, errors, warnings } = event;
-  const run = { sha, ok, errors, warnings };
-  const { try_runs, try_runs_since_gate } = state;
-  return {
-    ...state,
-    try_runs: [...try_runs, run],
-    try_runs_since_gate: [...try_runs_since_gate, run],
-  };
-}
-
-function withScenarioReport(state: TryState, event: StoredTryEvent): TryState {
-  const { sha, scenario, errors, warnings } = event;
-  const report = { sha, scenario: scenario ?? 0, ok: errors.length === 0, errors, warnings };
-  return { ...state, scenario_reports_since_gate: [...state.scenario_reports_since_gate, report] };
-}
-
-function withRecordTime(state: TryState, startedAt: string | undefined): TryState {
-  if (startedAt === undefined) return state;
-  const times = [...state.try_record_times_since_gate, startedAt];
-  return { ...state, try_record_times_since_gate: times };
-}
-
-function withRecordedScenario(state: TryState, scenario: number | null): TryState {
-  if (scenario === null) return state;
-  const scenarios = [...state.recorded_scenarios_since_gate, scenario];
-  return { ...state, recorded_scenarios_since_gate: scenarios };
-}
-
 interface PlannedAnswer {
   status: number;
   problem?: AnswerProblem | undefined;
@@ -293,7 +183,6 @@ export function startFakeTenport(): FakeTenport {
   const busyTasks: string[] = [];
   const pullRequests: FakePullRequest[] = [];
   const lanes = newFakeLanes();
-  const runtime = { ...READY_RUNTIME };
   const nextStep: FakeNextStep = { step: null, run: null };
   const answers: PlannedAnswer[] = [];
   const steps: (() => Promise<void>)[] = [];
@@ -326,7 +215,6 @@ export function startFakeTenport(): FakeTenport {
         busyTasks,
         pullRequests,
         lanes,
-        runtime,
         nextStep,
         folded: folded.fold(storedEvents),
       };
@@ -340,7 +228,6 @@ export function startFakeTenport(): FakeTenport {
     storedEvents,
     busyTasks,
     lanes,
-    runtime,
     nextStep,
     requests: () => requests,
     events: () => requests.filter((sent) => sent.path === "/events").flatMap(eventsOf),
@@ -377,7 +264,6 @@ interface FakeState {
   busyTasks: string[];
   pullRequests: FakePullRequest[];
   lanes: FakeLanes;
-  runtime: FakeRuntime;
   nextStep: FakeNextStep;
   folded: FoldedTask;
 }
@@ -396,7 +282,6 @@ function answer(state: FakeState, planned: PlannedAnswer = { status: HTTP_OK }):
   if (method === "POST" && path === "/agents") return addAgent(agents, request.body);
   if (method === "POST" && path === "/reports") return fileReport(request.body);
   if (method === "POST" && path === "/runs") return startRun(request.body, state.busyTasks);
-  if (path.startsWith("/runs/")) return answerRun(state);
   return answerAgentLogin(state);
 }
 
@@ -624,47 +509,12 @@ interface PullRequestTask {
 
 export const RUN_NAME = "task-t-1-1207-101500";
 
-export const RUNTIME_NAME = "project-runtime-t-1-1207-101500";
-export const RUNTIME_ADDRESS = `http://${RUNTIME_NAME}.tenbox.svc.cluster.local:7700`;
-export const RUNTIME_SIDECAR = `http://${RUNTIME_NAME}.tenbox.svc.cluster.local:7701`;
-
 interface FakeNextStep {
   step: string | null;
   run: string | null;
 }
 
-interface FakeRuntime {
-  phase: string;
-  address: string | null;
-  sidecar: string | null;
-  reason: string | null;
-}
-
-const READY_RUNTIME: FakeRuntime = {
-  phase: "Running",
-  address: RUNTIME_ADDRESS,
-  sidecar: RUNTIME_SIDECAR,
-  reason: null,
-};
-
-function answerRun(state: FakeState): Response {
-  const { request, runtime } = state;
-  if (request.method === "DELETE") return new Response(null, { status: HTTP_NO_CONTENT });
-  const name = request.path.replace("/runs/", "");
-  const run = {
-    name,
-    project: "k7f3qa",
-    task: "T-1",
-    kind: RUN_KIND.projectRuntime,
-    class: "build",
-    created: "2026-12-14T10:00:00Z",
-    ...runtime,
-  };
-  return Response.json(run);
-}
-
 const WORKER_AGENT_FIELDS = ["command", "base", "class", "author"];
-const TRY_AGENT_FIELDS = ["sha", "runtime", "prompt"];
 const CHECK_RUN_REFUSED_FIELDS = ["command", "setup", "env", "services", "base", "agent"];
 
 function startRun(body: unknown, busyTasks: string[]): Response {
@@ -677,15 +527,11 @@ function startRun(body: unknown, busyTasks: string[]): Response {
   );
   if (refused !== undefined) return badRequest(`${refused} is not for a check run`);
   const { project, task } = run;
-  const name = run.kind === RUN_KIND.projectRuntime ? RUNTIME_NAME : RUN_NAME;
-  return Response.json({ name, project, task }, { status: HTTP_CREATED });
+  return Response.json({ name: RUN_NAME, project, task }, { status: HTTP_CREATED });
 }
 
 function missingRunField(run: Record<string, unknown>): string | undefined {
   if (run.kind === RUN_KIND.checkRun) return run.sha === undefined ? "sha" : undefined;
-  if (run.kind === RUN_KIND.projectRuntime) return run.sha === undefined ? "sha" : undefined;
-  if (run.kind === RUN_KIND.tryAgent)
-    return TRY_AGENT_FIELDS.find((field) => run[field] === undefined);
   return WORKER_AGENT_FIELDS.find((field) => run[field] === undefined);
 }
 

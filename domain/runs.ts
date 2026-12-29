@@ -4,7 +4,6 @@ export const RUN_KIND = {
   workerAgent: "worker-agent",
   checkRun: "check-run",
   projectRuntime: "project-runtime",
-  tryAgent: "try-agent",
 } as const;
 
 type RunKind = (typeof RUN_KIND)[keyof typeof RUN_KIND];
@@ -41,9 +40,4 @@ export function authorOfIdent(ident: string): Author | null {
   const match = IDENT.exec(ident);
   const [, name, email] = match ?? [];
   return name === undefined || email === undefined ? null : { name, email };
-}
-
-export function runtimeNameOf(address: string): string {
-  const [name = ""] = new URL(address).hostname.split(".");
-  return name;
 }

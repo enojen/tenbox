@@ -1,16 +1,12 @@
 import { CHECK_TIER, type CheckOutcome } from "../../domain/checks.ts";
 import { TenboxError } from "../../domain/errors/index.ts";
-import { hasTryScenarios } from "../../domain/events.ts";
 import type { TaskId } from "../../domain/ids.ts";
-import { hasFullChecks, hasTryRuntime } from "../../domain/manifests.ts";
 import { durations } from "../../domain/utils.ts";
 import { backingServices } from "../application/backingServices.ts";
 import { projects } from "../application/projects.ts";
 import { setups } from "../application/setups.ts";
-import { tries } from "../application/tries.ts";
 import { files } from "../infra/files.ts";
 import { git } from "../infra/git.ts";
-import { tenport } from "../infra/tenport.ts";
 import { collectTier, finishTier, prepareRun, saveFailedCheckRun, type TierRun } from "./check.ts";
 import { startNextStep } from "./next.ts";
 import type { NextResult } from "./results.ts";
@@ -49,8 +45,7 @@ async function runInClone(run: TierRun): Promise<void> {
   await git.cloneAt({ source: project.mainDir, dir: run.cwd, sha: run.head });
   await setups.run({ taskWorktree: run.cwd, command: manifest.setup, wanted: true });
   const outcomes = await collectWithBackingServices(run);
-  const result = await finishTier(run, outcomes);
-  if (result.ok) await buildTryImage(run);
+  await finishTier(run, outcomes);
 }
 
 async function collectWithBackingServices(run: TierRun): Promise<CheckOutcome[]> {
@@ -61,16 +56,4 @@ async function collectWithBackingServices(run: TierRun): Promise<CheckOutcome[]>
   } finally {
     await backingServices.stop(target);
   }
-}
-
-async function buildTryImage(run: TierRun): Promise<void> {
-  const { project, manifest } = await projects.get(run.taskWorktree);
-  if (manifest.id === undefined) return;
-  const task = { project: manifest.id, task: run.id };
-  const folded = await tenport.getTaskState({ ...task, fullChecks: hasFullChecks(manifest) });
-  if (!hasTryScenarios(folded.state)) return;
-  if (!hasTryRuntime(manifest)) return;
-  const hasBuildService = await tries.hasBuildService(run.cwd);
-  if (!hasBuildService) return;
-  await tries.buildImage({ cwd: run.cwd, project: project.name, sha: run.head });
 }

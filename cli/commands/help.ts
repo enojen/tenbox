@@ -137,72 +137,6 @@ Output: { ok, task, event }; writes the event proof.recorded { behaviour, file, 
 Example:
   tenbox proof TEN-301 --behaviour "a cancelled booking frees its slot" --file src/bookings.test.ts --test "cancel frees the slot" --failure "expected 1 free slot, got 0"`,
 
-  try: `Try: the running project, called over HTTP by the try agent (agent tenbox:try).
-
-write <id>      --scenario S, once for each scenario: writes try.written { scenarios }
-                --none --reason R, both required: writes try.written { none, reason }
-                Give one of the two forms, never both (usage, exit 2).
-show <id>       Prints what the try agent needs; it needs a gate.passed (else no-gate).
-logs <id>       [--since T]: the log lines of the running project (docker compose logs);
-                --since takes what docker takes, such as 2m or a timestamp. Writes
-                try.logs_read { sha, since, lines, scenario }, scenario the started one.
-scenario <id> <number> --start
-                starts the scenario on the try sidecar (POST <sidecar>/scenario): every
-                call, query and log read after it belongs to it. Writes no event.
-scenario <id> <number>
-                [--error E]...: the report of one scenario, 1 for the first. First sends
-                the new records of the try sidecar, then writes try.scenario_finished
-                { sha, scenario, text, ok, errors }. A scenario with no call, query or log
-                read of its own is scenario-without-records and is not written. A sidecar
-                that gives no records is try-records; one that does not answer a start or
-                a log read is try-sidecar.
-done <id>       [--error E]..., only for an error outside every scenario. Needs a report of
-                each scenario (else unreported-scenarios). Writes try.finished { sha, ok,
-                errors } (once for a sha), after the records left in the try sidecar,
-                with the errors of the last report of each
-                scenario, runs docker compose -p tenbox-<project>-<id> down, then does what
-                tenbox next does.
-
-The try sidecar stands in front of the project: the agent calls the address with curl and sends
-SQL to <sidecar>/db, and the sidecar records each call (try.call_made { sha, method, path, body,
-status, answer, started_at, duration_ms, scenario }) and each query (try.db_queried { sha, sql,
-rows, error, started_at, duration_ms, scenario }), scenario the one started when it started, or
-null. A record (also try.logs_read) keeps at most 50 rows or lines
-and 64 KiB; a record that was cut has truncated: true. tenbox try logs still prints all of it.
-
-Output of write: { ok, task, event }.
-Output of show: { ok, task, worktree, scenarios, address, sidecar, database, guide }; address (null with try.runtime: none) is http://localhost:<port> of
-  the first host port that compose.yaml of the last gate.passed publishes; sidecar is the address
-  of the try sidecar's own paths (docker compose port); database is the
-  try.database of tenbox.yaml ({ service, path }, the path of a SQLite file) or null; guide is
-  the text of docs/try.md of the last gate.passed, the Try guide of the project, or null.
-Output of logs: { ok, task, lines }.
-Output of scenario: { ok, task, event }; with --start { ok, task, scenario }.
-Output of done: the output of tenbox next.
-
-With scenarios, the check run builds the image <project>:<sha> after a green full check, and
-tenbox next, for the step try, starts the project from compose.yaml with docker compose
--p tenbox-<project>-<id> up -d --wait (the image in place of build, and the try sidecar on the
-network of the service that publishes the address) and then the try agent in an
-empty temporary directory. compose.yaml may only have the service keys image, build, environment,
-ports, healthcheck and depends_on, and a service must publish a host port; else it is
-compose-unsupported.
-
-When the manifest has try.runtime: none (a project with no service to start), tenbox next starts
-no runtime and no sidecar, the check run builds no image, show prints address and sidecar as null,
-and the try agent runs read-only commands against the task worktree that its prompt names.
-
-When the manifest has try.code (a list of path globs of the files the running project is built
-from), --none is refused with try-needed, before anything is written, if the task changed a file
-that matches one of them (committed against the base, uncommitted or untracked); the error names
-the files. Write scenarios then.
-
-Example:
-  tenbox try write TEN-301 --scenario "list the bookings" --scenario "cancel a booking"
-  tenbox try write TEN-301 --none --reason "no HTTP change"
-  tenbox try scenario TEN-301 2 --start
-  tenbox try scenario TEN-301 2 --error "DELETE /bookings/1 answered 500"`,
-
   task: `Reads a task from the tracker of the project, opens a new one in a phase of a lane, or
 adds a task that exists to a phase of a lane, or sets the order of two tasks of a lane, through Tenport. Tenbox never reads the tracker itself: the worker agent reads its task here,
 never with gh.
@@ -346,7 +280,7 @@ it needs a clean task worktree and a gate.passed event at HEAD.
 Flags:
   --ready         a new PR is ready for review, and an open draft becomes ready; default draft
 
-The description has the sections Intent, Decisions, Proofs, New words, Try and Review, from the
+The description has the sections Intent, Decisions, Proofs, New words and Review, from the
 events of the task; Tenport adds Checks.
 
 Output: { ok, task, state, pr: { number, url, draft } }; state is created or updated.
@@ -363,7 +297,6 @@ It refuses with gate-refused, and details.missing lists what is missing:
   clean-worktree  the task worktree has uncommitted changes
   fast-check      the last fast check is not green or not at HEAD
   review          no review.finished since the last gate.passed
-  try             no Try record (scenarios, or none with a reason)
 A missing intent or note is a warning on stderr only.
 
 Output: the output of tenbox next.
@@ -373,33 +306,25 @@ Example:
 
   next: `Starts the next step of the task, decided from its events, and prints it.
 
-  worker          no gate.passed yet, the full check of the last gate.passed is red, its first Try run
-                  is red, or a runtime.failed exists for it: a worker agent
+  worker          no gate.passed yet, or the full check of the last gate.passed is red: a worker agent
   check           a gate.passed with no full check.finished for its sha: the check run; only
                   when the manifest has a full check, else the gate leads to pr-worker
-  try             the full check of the last gate.passed is green, the last try.written has
-                  scenarios, fewer than two try.finished exist and no try.finished or
-                  runtime.failed for this sha: the project and the try agent
-  pr-worker       the full check of the last gate.passed is green (and no Try is due) and no
+  pr-worker       the full check of the last gate.passed is green and no
                   pr.opened came after it: the worker agent that opens the PR
   none            the PR is open; no session starts
 
 A worker or pr-worker step starts a new background session (claude --bg with
 /tenbox:tenbox <id>, as tenbox start). With a background session of the task running (a worker
-in the task worktree or the try agent) a worker, pr-worker or try step starts nothing and
+in the task worktree) a worker or pr-worker step starts nothing and
 answers state exists. A check step starts
 tenbox check-run <id> --sha <sha> as a background process that outlives this command, with its
-output in <task dir>/check-run-<sha>.log, and returns at once. A try step starts the project
-(docker compose up) and the try agent (claude --bg, agent tenbox:try, session <session name>-try)
-and returns at once; see tenbox help try. When the project or the try agent cannot start
-(compose-unsupported, docker, claude), it writes runtime.failed { sha, reason }, runs
-docker compose down and starts a worker.
+output in <task dir>/check-run-<sha>.log, and returns at once. A step that this Tenbox does not
+know is an error.
 
 On a task that runs on the cluster (its task.started has runs_on cluster, read from Tenport;
 no task worktree is needed) it asks Tenport for the run of the step instead of
 starting a process: worker and pr-worker a worker agent run, check a check run with the sha of the
-last gate.passed and build_image true when the last try.written has scenarios, try nothing (a note
-says that the task waits), none nothing.
+last gate.passed, none nothing.
 
 Output: { ok, task, step, agent: { session, state }, run? }; agent.state is started, exists,
 skipped (step none or check, or a task on the cluster) or unavailable; run is the name of the run
@@ -412,10 +337,9 @@ Example:
 that sha into a new temporary directory (no untracked files, no node_modules of the task
 worktree), runs the manifest setup there, runs the full checks there as tenbox check does,
 writes the event check.finished { tier: full, sha, checks } as tenbox check does, removes the clone
-and then does what tenbox next does. When Tenport judges the full checks green and the last
-try.written has scenarios, it then runs docker build -t <project>:<sha> . in the clone. A failure
-of the clone, of the setup or of the build writes a red check.finished { ok: false, summary } with
-the reason in summary; after a failed build it follows the green one, and the last one counts. tenbox done and tenbox next start it in the background for the
+and then does what tenbox next does. A failure
+of the clone or of the setup writes a red check.finished { ok: false, summary } with
+the reason in summary. tenbox done and tenbox next start it in the background for the
 step check, with its output in <task dir>/check-run-<sha>.log.
 
 Flags:
@@ -430,9 +354,9 @@ Example:
 open decision card and the text that the session-start hook gives a session. Run it in the
 task worktree. It writes nothing.
 
-Output: { ok, task, step, missing, card, context, events }; step is worker, check, try, pr-worker or none (as
+Output: { ok, task, step, missing, card, context, events }; step is worker, check, pr-worker or none (as
 tenbox next); missing lists the gaps of the gate (intent, proof, clean-worktree, fast-check,
-review, try, note; see tenbox done); card is the open decision card { card, question, options } or null; context
+note; see tenbox done); card is the open decision card { card, question, options } or null; context
 is the same text as the additionalContext of tenbox hook session-start. It has a line
 "Running sessions" with the sessions that started and did not stop; an idle background session
 never stops, so the line can name a session that is idle. events are the events of the task as
@@ -462,7 +386,7 @@ Example:
   answer: `Answers the open decision card of the task. Writes the event card.answered { card, answer }
 for the card that has no answer yet; an expired card (card.expired) has none, so it can still be
 answered; the next worker finds it in its context as an answered card. Then it starts the next step
-as tenbox next does (a worker, the check run, the Try or the PR worker), unless a session of the
+as tenbox next does (a worker, the check run or the PR worker), unless a session of the
 task is busy (claude agents: an idle session does not count); a worker that waits in tenbox ask
 goes on by itself.
 
@@ -499,7 +423,7 @@ stop            goes on with the chain when the worker that passed the gate ends
                 does what tenbox next does, without counting its own session as running. It
                 does nothing unless background_tasks is empty, the cwd is inside a task
                 worktree, the last gate.passed is later than the session.started of this
-                session, and the step is worker, pr-worker or try. Prints {}; on its own
+                session, and the step is worker or pr-worker. Prints {}; on its own
                 errors it logs to stderr and exits 0.
 pre-tool-use    for the Bash tool: denies a command line that runs git stash when the cwd
                 is inside a task worktree, with a reason that says how to undo a change with

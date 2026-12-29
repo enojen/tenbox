@@ -116,7 +116,6 @@ describe("tenbox close", () => {
       forced: false,
       pull: { base: "main", state: "pulled" },
       session: { state: "skipped" },
-      try_session: { state: "skipped" },
       worktree: { path: taskWorktree, state: "removed" },
       branch: { name: "feat/T-1", state: "deleted" },
       remote_branch: { name: "feat/T-1", state: "skipped" },
@@ -124,25 +123,6 @@ describe("tenbox close", () => {
     expect(worktreeExists).toBe(false);
     expect(worktreeList).not.toContain("T-1");
     expect(branches).toBe("");
-  });
-
-  test("stops the try agent's session, whose dir is already gone, and leaves no dir behind", async () => {
-    await setup();
-    const claude = await makeFakeClaude(project.root);
-    const id = await manifests.ensureId(project.mainDir);
-    const tryDir = path.join(project.tenboxHome, "try", `${id}-T-1`);
-    await claude.setSessions([
-      { id: "bg-try", cwd: tryDir, kind: "background", startedAt: 1, pid: 1, status: "idle" },
-    ]);
-    const run = await tenbox(["close", "T-1"], project.mainDir, claude.env);
-    const calls = await claude.calls();
-    expect(run.json).toMatchObject({
-      session: { state: "skipped" },
-      try_session: { state: "stopped" },
-    });
-    expect(calls.map((call) => call.args)).toContainEqual(["stop", "bg-try"]);
-    const tryDirExists = await exists(tryDir);
-    expect(tryDirExists).toBe(false);
   });
 
   test("a worktree folder deleted by hand still closes and the branch is deleted", async () => {
@@ -537,7 +517,6 @@ describe("tenbox close", () => {
       "remote_branch",
       "session",
       "task",
-      "try_session",
       "worktree",
     ]);
     expect(calls.map((call) => call.args).filter((args) => args[0] === "stop")).toEqual([
@@ -575,7 +554,7 @@ describe("tenbox close", () => {
     const run = await tenbox(["close", "T-1"], project.mainDir, fake.env);
     const calls = await fake.calls();
     expect(run.json).toMatchObject({ ok: true, session: { state: "skipped" } });
-    expect(calls.map((call) => call.args[0])).toEqual(["agents", "agents"]);
+    expect(calls.map((call) => call.args[0])).toEqual(["agents"]);
   });
 
   test("without claude in PATH the session step is skipped", async () => {

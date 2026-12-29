@@ -34,11 +34,10 @@ task worktree, the branch, the push and the cleanup.
 ```
 tenbox start TEN-1    task worktree ~/wt/<project>/TEN-1, branch feat/TEN-1, setup, task.started,
                       and a background session as tenbox:worker with /tenbox:tenbox TEN-1
-  the worker          tenbox record, tenbox proof, tenbox check, tenbox try write, a review
+  the worker          tenbox record, tenbox proof, tenbox check, a review
 tenbox done TEN-1     the gate: pushes the branch; Tenport writes gate.passed or refuses
 tenbox next TEN-1     starts the step that Tenport names:
   check               tenbox check-run runs the full checks on a clean clone of the sha
-  try                 the project runtime starts, and the try agent checks the running project
   pr-worker           a new session runs tenbox pr, and Tenport opens the pull request
   you merge           Tenport sees the merge and writes task.closed
 tenbox close TEN-1    stops the sessions, removes the task worktree and deletes the branches
@@ -47,20 +46,13 @@ tenbox close TEN-1    stops the sessions, removes the task worktree and deletes 
 The worker session reads the task and its state in the `SessionStart` context. It writes its
 intent, a proof for each behaviour, its decisions and a note. Then it runs `tenbox done`. The gate
 refuses with `gate-refused` while a gap is open, for example a proof or a review that is missing.
-You do not run `tenbox next` by hand: `tenbox done`, the check run, `tenbox try done` and the
+You do not run `tenbox next` by hand: `tenbox done`, the check run and the
 `Stop` hook each start the next step. When the worker needs a decision, `tenbox ask` opens a card
 and waits, and you answer it with `tenbox answer`.
 
-**Try** checks the running project after a green full check. The worker writes the scenarios.
-The check run builds the image `<project>:<sha>`. Then `tenbox next` starts the project runtime
-from that image with `docker compose` and the project's `compose.yaml`, next to the try sidecar.
-The try agent (`tenbox:try`) calls the project, reports each scenario with `tenbox try scenario`
-and ends with `tenbox try done`. Each call, query and log read of the try agent is a Try record.
-
 **On the cluster**, `tenbox start <id> --cluster` makes no task worktree on your computer. It
 writes `task.started` with `runs_on: cluster` and asks Tenport for a run (`POST /runs`). A run is
-one Job on Tenyard. The kinds of run are `worker-agent`, `check-run`, `project-runtime` and
-`try-agent`. Tenyard builds the box image, and the box image holds this CLI.
+one Job on Tenyard. The kinds of run are `worker-agent`, `check-run` and `project-runtime`. Tenyard builds the box image, and the box image holds this CLI.
 
 **A lane** is one long piece of work in Tenport: its goal, its phases, the tasks of each phase and
 its handoffs. `tenbox lane open` opens a lane, and `tenbox lane start` starts the lane session.
@@ -70,7 +62,7 @@ handoff with `tenbox handoff` for the session that continues.
 ## Requirements
 
 Tenbox needs Bun, git and Claude Code, on macOS or Linux. The lane clones also need the GitHub
-CLI (`gh`). The backing services of the full checks and Try need Docker. Every command that talks
+CLI (`gh`). The backing services of the full checks need Docker. Every command that talks
 to Tenport needs a Tenport server and your token there.
 
 ## Install
@@ -83,8 +75,7 @@ bun link            # puts `tenbox` on your PATH
 export TENPORT_URL=<your Tenport address> TENPORT_TOKEN=<your tbx_ token>
 ```
 
-Every project runs the `tenbox` of this main checkout, so keep it on `main`. For Try, trust the
-Tenbox home once: run `claude` in `~/.tenbox` and accept the prompt. For runs on the cluster, add
+Every project runs the `tenbox` of this main checkout, so keep it on `main`. For runs on the cluster, add
 your agent with `tenbox agent add <name>` and send your claude.ai login with `tenbox agent login`.
 `machines/login/` keeps that login in sync (see [`machines/README.md`](machines/README.md)).
 
@@ -116,9 +107,8 @@ flags, the output and an example of one command.
 | `tenbox status <id>` | Shows the next step, the gaps of the gate and the open card |
 | `tenbox record` / `tenbox proof` | Write the intent, a decision, a note and the proof of one behaviour |
 | `tenbox check <id>` | Runs the checks of one tier; a failed check runs once more, and Tenport calls it flaky when it passes then |
-| `tenbox try write\|show\|logs\|scenario\|done` | The scenarios of Try and the steps of the try agent |
 | `tenbox done <id>` | Pushes the branch and asks Tenport to pass the gate |
-| `tenbox next <id>` | Starts the step that Tenport names: `worker`, `check`, `try`, `pr-worker` or `none` |
+| `tenbox next <id>` | Starts the step that Tenport names: `worker`, `check`, `pr-worker` or `none` |
 | `tenbox pr <id>` | Asks Tenport to open or update the pull request |
 | `tenbox ask <id>` / `tenbox answer <id>` | Opens a card for the user, and answers it |
 | `tenbox close <id>` | After the merge: stops the sessions and removes the task worktree and the branches |
@@ -134,7 +124,7 @@ Flags and details: [`docs/reference.md`](docs/reference.md#the-cli-tenbox).
 
 `cli/` is the CLI, with one file per command in `cli/commands/`. `domain/` is the pure code: the
 ids, the manifest, the Tenport events and the lanes. The repository root is also the Claude Code
-plugin `tenbox`: `.claude-plugin/`, the agents `tenbox:worker`, `tenbox:reviewer` and `tenbox:try`
+plugin `tenbox`: `.claude-plugin/`, the agents `tenbox:worker` and `tenbox:reviewer`
 in `agents/`, the skills in `skills/` and the hooks in `hooks/`. `rules/` holds the Biome plugins
 of the lint check.
 

@@ -54,17 +54,6 @@ existing tests must still pass.
   result, and before a new name of the rule above; never for what the task already says. After `card-unanswered`, stop.
 - Fix what you broke. Do not silence a failing test or lower a lint rule.
 - Do not rebase, merge or switch branches. Do not start the full stack or any service.
-- When the context shows the errors of a Try run, or a `runtime.failed` with its reason, fix
-  it and pass the gate again; ask with `tenbox ask` when the cause is outside the project (for
-  example Docker is not running).
-- Write Try scenarios (`tenbox try write <id> --scenario S...`) when the task changes behaviour
-  that the running project shows over HTTP; else `tenbox try write <id> --none --reason R`. A
-  scenario names the call, the expected answer and, when the task changes them, the expected
-  rows or schema in the database and the expected side effects. When the project has
-  `docs/try.md`, read it first: it gives the keys and the Try paths a scenario can use. For a
-  CLI project, a scenario may name commands: the try agent runs the CLI of the task worktree and
-  `git` in a new local repo, and checks the output, the exit code, the local files and the
-  records of the sidecar.
 - Never run the `full` checks; after `tenbox done` the check run does it. After `tenbox done` stop; a red full check brings a new worker.
 
 ## Code shape
