@@ -18,8 +18,12 @@ const LANE_EVENT = {
 } as const;
 
 export interface EventLane {
-  organization: string;
+  organization?: string;
   lane: LaneId;
+}
+
+export function organizationOf(lane: { organization?: string }): { organization?: string } {
+  return lane.organization === undefined ? {} : { organization: lane.organization };
 }
 
 export interface EventPhase extends EventLane {
@@ -141,51 +145,36 @@ export type MadeDecision = Omit<DecisionMadeBody, "type">;
 export type ClosedLane = Omit<LaneClosedBody, "type">;
 
 export function laneClosed(closed: ClosedLane): LaneEventBody {
-  const { organization, lane, reason } = closed;
-  return { type: LANE_EVENT.laneClosed, organization, lane, reason };
+  return { type: LANE_EVENT.laneClosed, ...closed };
 }
 
 export function laneOpened(opened: OpenedLane): LaneEventBody {
-  const { organization, lane, goal } = opened;
-  return { type: LANE_EVENT.laneOpened, organization, lane, goal };
+  return { type: LANE_EVENT.laneOpened, ...opened };
 }
 
 export function phaseStarted(started: EventPhase): LaneEventBody {
-  const { organization, lane, phase } = started;
-  return { type: LANE_EVENT.phaseStarted, organization, lane, phase };
+  return { type: LANE_EVENT.phaseStarted, ...started };
 }
 
 export function phaseFinished(finished: FinishedPhase): LaneEventBody {
-  const { organization, lane, phase, evidence } = finished;
-  return { type: LANE_EVENT.phaseFinished, organization, lane, phase, evidence };
+  return { type: LANE_EVENT.phaseFinished, ...finished };
 }
 
 export function phaseSkipped(skipped: SkippedPhase): LaneEventBody {
-  const { organization, lane, phase, reason } = skipped;
-  return { type: LANE_EVENT.phaseSkipped, organization, lane, phase, reason };
+  return { type: LANE_EVENT.phaseSkipped, ...skipped };
 }
 
 export function taskAdded(added: AddedTask): LaneEventBody {
-  const { organization, lane, phase, project, task } = added;
-  return { type: LANE_EVENT.taskAdded, organization, lane, phase, project, task };
+  return { type: LANE_EVENT.taskAdded, ...added };
 }
 
 export function handoffWritten(written: WrittenHandoff): LaneEventBody {
-  const { organization, lane, summary, next, traps, open_questions } = written;
-  return {
-    type: LANE_EVENT.handoffWritten,
-    organization,
-    lane,
-    summary,
-    next,
-    traps,
-    open_questions,
-  };
+  return { type: LANE_EVENT.handoffWritten, ...written };
 }
 
 export function decisionMade(made: MadeDecision): LaneEventBody {
-  const { organization, lane, text, phase } = made;
-  const body = { type: LANE_EVENT.decisionMade, organization, lane, text };
+  const { phase, ...rest } = made;
+  const body = { type: LANE_EVENT.decisionMade, ...rest };
   return phase === undefined ? body : { ...body, phase };
 }
 
@@ -352,11 +341,11 @@ function lanesDir(tenboxHome: string): string {
   return path.join(tenboxHome, "lanes");
 }
 
-export function laneDir(tenboxHome: string, lane: EventLane): string {
+export function laneDir(tenboxHome: string, lane: Required<EventLane>): string {
   return path.join(lanesDir(tenboxHome), lane.organization, lane.lane);
 }
 
-export function laneOfDir(tenboxHome: string, dir: string): EventLane | null {
+export function laneOfDir(tenboxHome: string, dir: string): Required<EventLane> | null {
   const name = path.basename(dir);
   const organizationDir = path.dirname(dir);
   if (path.dirname(organizationDir) !== lanesDir(tenboxHome) || !isLaneId(name)) return null;

@@ -26,6 +26,14 @@ const openLane = () => tenbox(["lane", "open", LANE, "--goal", "Tenbox gets thin
 const planPhase = (name: string) =>
   tenbox(["phase", "plan", LANE, "--name", name, "--done-when", `${name} is done`], cwd);
 
+const sentOrganizations = () =>
+  new Set(
+    tenport.requests().map((request) => {
+      if (Array.isArray(request.body)) return request.body[0]?.organization;
+      return new URLSearchParams(request.query).get("organization") ?? undefined;
+    }),
+  );
+
 const laneEventTypes = () => tenport.lanes.events.map((event) => event.type);
 
 beforeEach(async () => {
@@ -89,28 +97,44 @@ describe("tenbox lane open", () => {
     expect(tenport.requests()).toEqual([]);
   });
 
-  test("with two organizations it needs --organization", async () => {
+  test("without --organization it sends none and prints the one that Tenport gave", async () => {
+    await openLane();
+    const [event] = tenport.lanes.events;
+    expect(event).toMatchObject({ type: "lane.opened", lane: LANE });
+    expect(event).toHaveProperty("organization", ORGANIZATION);
+    expect(sentOrganizations()).toEqual(new Set([undefined]));
+  });
+
+  test("with two organizations and no --organization it is Tenport's refusal", async () => {
     tenport.lanes.organizations.push({ id: OTHER_ORGANIZATION, name: "other", role: "member" });
     const run = await openLane();
     expect(run.exitCode).toBe(FAILURE_EXIT);
-    expect(run.json).toMatchObject({
-      code: "organization-needed",
-      details: { organizations: [ORGANIZATION, OTHER_ORGANIZATION] },
-    });
+    expect(run.json).toMatchObject({ ok: false, code: "http" });
+    expect(String(run.json.error)).toContain(`name an organization: ${ORGANIZATION}`);
     expect(tenport.lanes.events).toEqual([]);
   });
 
-  test("--organization picks one of the organizations of the user", async () => {
+  test("--organization is sent in the event and names the lane dir", async () => {
     tenport.lanes.organizations.push({ id: OTHER_ORGANIZATION, name: "other", role: "member" });
     const args = ["lane", "open", LANE, "--goal", "g", "--organization", OTHER_ORGANIZATION];
     const run = await tenbox(args, cwd);
     expect(run.json).toMatchObject({ ok: true, organization: OTHER_ORGANIZATION });
+    expect(sentOrganizations()).toEqual(new Set([OTHER_ORGANIZATION]));
   });
 
-  test("--organization of which the user is not a member is not-member", async () => {
+  test("--organization of which the user is not a member is Tenport's refusal", async () => {
     const args = ["lane", "open", LANE, "--goal", "g", "--organization", OTHER_ORGANIZATION];
     const run = await tenbox(args, cwd);
-    expect(run.json).toMatchObject({ ok: false, code: "not-member" });
+    expect(run.json).toMatchObject({ ok: false, code: "http" });
+  });
+
+  test("lane close and lane list send no organization when none is given", async () => {
+    await openLane();
+    const listed = await tenbox(["lane", "list"], cwd);
+    const closed = await tenbox(["lane", "close", LANE, "--reason", "done"], cwd);
+    expect(listed.json).toEqual({ ok: true, lanes: expect.any(Array) });
+    expect(closed.json).toEqual({ ok: true, lane: LANE, reason: "done" });
+    expect(sentOrganizations()).toEqual(new Set([undefined]));
   });
 });
 
@@ -135,7 +159,7 @@ describe("tenbox phase", () => {
     expect(tenport.lanes.plannedPhases).toEqual([
       {
         path: `/lanes/${LANE}/phases`,
-        body: { organization: ORGANIZATION, name: "Events", done_when: "Events is done" },
+        body: { name: "Events", done_when: "Events is done" },
       },
     ]);
     expect(run.json).toMatchObject({ ok: true, phase: 1 });
@@ -229,7 +253,6 @@ describe("tenbox task new", () => {
     const sent = tenport.requests().filter((request) => request.method === "POST");
     const created = sent.find((request) => request.path === `/lanes/${LANE}/tasks`);
     expect(created?.body).toEqual({
-      organization: ORGANIZATION,
       phase: 1,
       project_name: "demo",
       title: "Cancel a booking",
@@ -287,7 +310,6 @@ describe("tenbox task add", () => {
     expect(tenport.lanes.createdTasks).toBe(0);
     const sent = tenport.requests().find((request) => request.path === `/lanes/${LANE}/tasks`);
     expect(sent?.body).toEqual({
-      organization: ORGANIZATION,
       phase: 1,
       project_name: "demo",
       task: "T-7",
@@ -366,7 +388,6 @@ describe("tenbox task after", () => {
       .requests()
       .find((request) => request.path === `/lanes/${LANE}/task-orders`);
     expect(sent?.body).toEqual({
-      organization: ORGANIZATION,
       project_name: "demo",
       task: "T-2",
       on_project_name: "demo",
@@ -483,7 +504,6 @@ describe("tenbox lane decision", () => {
     expect(run.exitCode).toBe(0);
     expect(run.json).toEqual({
       ok: true,
-      organization: ORGANIZATION,
       lane: LANE,
       text: "Phases are not steps",
     });
@@ -922,7 +942,6 @@ describe("tenbox lane list", () => {
     const run = await tenbox(["lane", "list"], cwd);
     expect(run.json).toMatchObject({
       ok: true,
-      organization: ORGANIZATION,
       lanes: [
         {
           lane: LANE,
@@ -1078,7 +1097,6 @@ describe("tenbox lane close", () => {
     expect(run.exitCode).toBe(0);
     expect(run.json).toEqual({
       ok: true,
-      organization: ORGANIZATION,
       lane: LANE,
       reason: "All the work is merged",
     });

@@ -1,7 +1,7 @@
 import { manifestError } from "../../domain/errors/manifests.ts";
 import type { ProjectId, TaskId } from "../../domain/ids.ts";
+import { organizationOf } from "../../domain/lanes.ts";
 import { lanes } from "../application/lanes.ts";
-import { organizations } from "../application/organizations.ts";
 import { projects } from "../application/projects.ts";
 import { env } from "../infra/env.ts";
 import { tenport } from "../infra/tenport.ts";
@@ -29,8 +29,7 @@ export interface TaskNewInput extends LaneInput {
 
 export async function newTask(input: TaskNewInput): Promise<TaskNewResult> {
   const { lane, phase, project, title, description } = input;
-  const organization = await organizations.get(input.organization);
-  const plan = { organization, lane, phase, projectName: project, title, description };
+  const plan = { ...organizationOf(input), lane, phase, projectName: project, title, description };
   const added = await lanes.newTask(plan);
   return { ok: true, task: added.task, project: added.project, lane, phase, url: added.url };
 }
@@ -43,8 +42,13 @@ export interface TaskAddInput extends LaneInput {
 
 export async function addTask(input: TaskAddInput): Promise<TaskAddResult> {
   const { lane, phase, project, task } = input;
-  const organization = await organizations.get(input.organization);
-  const added = await lanes.addTask({ organization, lane, phase, projectName: project, task });
+  const added = await lanes.addTask({
+    ...organizationOf(input),
+    lane,
+    phase,
+    projectName: project,
+    task,
+  });
   return { ok: true, task: added.task, project: added.project, lane, phase };
 }
 
@@ -58,8 +62,14 @@ export interface TaskAfterInput extends LaneInput {
 
 export async function orderTask(input: TaskAfterInput): Promise<TaskAfterResult> {
   const { lane, task, project, onProject, onTask, remove } = input;
-  const organization = await organizations.get(input.organization);
-  const plan = { organization, lane, task, projectName: project, onProjectName: onProject, onTask };
+  const plan = {
+    ...organizationOf(input),
+    lane,
+    task,
+    projectName: project,
+    onProjectName: onProject,
+    onTask,
+  };
   const order = await lanes.orderTask({ ...plan, removed: remove });
   return {
     ok: true,

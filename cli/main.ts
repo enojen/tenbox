@@ -275,11 +275,11 @@ const COMMANDS: Record<CommandName, Command> = {
       const [action, lane, ...rest] = positionals;
       if (action === "list" && lane === undefined)
         return listLanes({
-          organization: organizationValue(values),
+          ...organizationValue(values),
           all: flagValue(values, "all"),
         });
       if (lane === undefined || rest.length > 0) throw usageError(`usage: ${LANE_USAGE}`);
-      const input = { lane: laneId(lane), organization: organizationValue(values) };
+      const input = { lane: laneId(lane), ...organizationValue(values) };
       if (action === "show") return values.text === true ? showLaneText(input) : showLane(input);
       if (action === "start") return startLane(input);
       if (action === "close")
@@ -401,7 +401,7 @@ function runTaskNew(values: Values): Promise<TaskNewResult> {
     description: text("description"),
     lane: laneId(text("lane")),
     phase: phaseNumber(text("phase"), TASK_USAGE),
-    organization: organizationValue(values),
+    ...organizationValue(values),
   });
 }
 
@@ -418,7 +418,7 @@ function runTaskAdd(args: TaskAddArgs): Promise<TaskAddResult> {
     project: text("project"),
     lane: laneId(text("lane")),
     phase: phaseNumber(text("phase"), TASK_USAGE),
-    organization: organizationValue(values),
+    ...organizationValue(values),
   });
 }
 
@@ -434,7 +434,7 @@ function runTaskAfter(args: TaskAddArgs): Promise<TaskAfterResult> {
     onTask: taskId(onTask),
     lane: laneId(text("lane")),
     remove: flagValue(values, "remove"),
-    organization: organizationValue(values),
+    ...organizationValue(values),
   });
 }
 
@@ -444,7 +444,7 @@ function runPhase(
 ): Promise<PhasePlanResult | PhaseMoveResult> {
   const [action, lane, phase, ...rest] = positionals;
   if (lane === undefined || rest.length > 0) throw usageError(`usage: ${PHASE_USAGE}`);
-  const input = { lane: laneId(lane), organization: organizationValue(values) };
+  const input = { lane: laneId(lane), ...organizationValue(values) };
   const text = (name: string) => textValue({ values, name, usage: PHASE_USAGE });
   if (action === "plan" && phase === undefined)
     return planPhase({ ...input, name: text("name"), doneWhen: text("done-when") });
@@ -469,8 +469,9 @@ function phaseNumber(raw: string, usage: string): number {
   return phase;
 }
 
-function organizationValue(values: Values): string | null {
-  return stringValue(values, "organization") ?? null;
+function organizationValue(values: Values): { organization?: string } {
+  const organization = stringValue(values, "organization");
+  return organization === undefined ? {} : { organization };
 }
 
 function runRecord(positionals: string[], values: Values): Promise<RecordResult> {
