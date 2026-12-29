@@ -408,7 +408,7 @@ function answerPullRequests(state: FakeState): Response {
 
 function storeEvents(state: FakeState): Response {
   const sent = eventsOf(state.request);
-  if (sent.some((event) => closesAClosedTask(state.storedEvents, event))) return eventRefused();
+  if (sent.some((event) => closesATaskNotOpen(state.storedEvents, event))) return eventRefused();
   state.storedEvents.push(...sent.map(judgedEvent));
   return Response.json({ stored: sent.length, skipped: 0 });
 }
@@ -435,7 +435,7 @@ function judgedEvent(event: Record<string, unknown>): Record<string, unknown> {
   return { ...event, ok: failed.length === 0, summary };
 }
 
-function closesAClosedTask(
+function closesATaskNotOpen(
   storedEvents: Record<string, unknown>[],
   event: Record<string, unknown>,
 ): boolean {
@@ -446,7 +446,7 @@ function closesAClosedTask(
       stored.task === event.task &&
       (stored.type === "task.started" || stored.type === "task.closed"),
   );
-  return last?.type === "task.closed";
+  return last?.type !== "task.started";
 }
 
 function eventRefused(): Response {
@@ -484,7 +484,7 @@ function answerTasks(state: FakeState): Response {
   if (/^\/tasks\/[^/]+\/events$/.test(request.path))
     return Response.json(eventsPage(storedEvents, query));
   const task = request.path.match(/^\/tasks\/([^/]+)$/)?.[1];
-  if (task !== undefined) return Response.json(readTask(task));
+  if (task !== undefined) return Response.json(readTask(task, storedEvents));
   return new Response(null, { status: HTTP_NOT_FOUND });
 }
 
@@ -558,7 +558,9 @@ function sseEvent(event: PositionedEvent): string {
   return `: keep-alive\n\nid: ${event.position}\ndata: ${JSON.stringify(event)}\n\n`;
 }
 
-function readTask(task: string): Record<string, unknown> {
+function readTask(task: string, storedEvents: Record<string, unknown>[]): Record<string, unknown> {
+  const ofTask = storedEvents.filter((event) => event.task === task);
+  const last = ofTask.findLast((event) => event.type === "task.started");
   const url = `https://github.com/enojen/demo/issues/${task}`;
   return {
     id: task,
@@ -566,6 +568,8 @@ function readTask(task: string): Record<string, unknown> {
     description: TASK_DESCRIPTION,
     url,
     comments: [TASK_COMMENT],
+    base: last === undefined ? null : "main",
+    in_progress: ofTask.at(-1)?.type === "task.started",
   };
 }
 

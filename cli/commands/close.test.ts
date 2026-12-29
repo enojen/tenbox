@@ -499,6 +499,15 @@ describe("tenbox close", () => {
     expect(run.err).toContain("Tenport refused task.closed, the task is closed already");
   });
 
+  test("a close of a task that never started fails with the reason of Tenport", async () => {
+    project = await makeTempProject({ "tenbox.yaml": "project: demo\n", "a.txt": "a\n" });
+    const run = await tenbox(["close", "T-1", "--force"], project.mainDir);
+    expect([run.exitCode, run.json.ok]).toEqual([1, false]);
+    expect(run.json.code).toBe("task-not-closed");
+    expect(run.json.error).toContain("the task is not open");
+    expect(run.err).not.toContain("closed already");
+  });
+
   test("a close fails when Tenport refuses task.closed for another reason", async () => {
     await setup();
     project.tenport.answerNext(HTTP_SERVER_ERROR);

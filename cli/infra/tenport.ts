@@ -7,6 +7,7 @@ import {
   WrittenLoginSchema,
 } from "../../domain/agents.ts";
 import { gateRefusedError, noTenportError } from "../../domain/errors/events.ts";
+import { errorMessage } from "../../domain/errors/index.ts";
 import { unexpectedAnswerError } from "../../domain/errors/tools.ts";
 import {
   type EventTask,
@@ -94,6 +95,8 @@ const TaskSchema = z.looseObject({
   description: z.string().nullable().exactOptional(),
   url: z.string(),
   comments: CommentSchema.array(),
+  base: z.string().nullable().exactOptional(),
+  in_progress: z.boolean(),
 });
 
 type Task = z.infer<typeof TaskSchema>;
@@ -154,7 +157,7 @@ const GATE_REFUSED = "gate-refused";
 const EVENT_REFUSED = "event-refused";
 const TASK_IN_PROGRESS = "task-in-progress";
 const NO_AGENT = "no-agent";
-const ProblemCodeSchema = z.looseObject({ code: z.string() });
+const ProblemCodeSchema = z.looseObject({ code: z.string(), detail: z.string().optional() });
 
 interface LaneEventsPage {
   lane: EventLane;
@@ -164,6 +167,7 @@ interface LaneEventsPage {
 export const tenport = {
   sendEvents,
   isEventRefusal,
+  refusalDetail,
   isNoAgent,
   isTaskInProgress,
   startRun,
@@ -197,6 +201,13 @@ async function sendEvents(events: unknown[]): Promise<void> {
 
 function isEventRefusal(error: unknown): boolean {
   return isConflictWithCode(error, EVENT_REFUSED);
+}
+
+function refusalDetail(error: unknown): string {
+  const problem = ProblemCodeSchema.safeParse(failedData(error));
+  return problem.success && problem.data.detail !== undefined
+    ? problem.data.detail
+    : errorMessage(error);
 }
 
 function isTaskInProgress(error: unknown): boolean {
